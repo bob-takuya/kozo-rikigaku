@@ -1,0 +1,890 @@
+<!DOCTYPE html>
+<!-- ============================================================================
+     第8章 応力度とひずみ
+     垂直応力度 σ=N/A・ひずみ ε=ΔL/L・フックの法則 σ=Eε・伸び ΔL=NL/EA、
+     さらにせん断応力度 τ=Q/A とせん断弾性係数 G=E/{2(1+ν)} を可視化する。
+     旗艦インタラクションは「軸力棒ビューア」と「応力-ひずみ線図」。
+     骨格は chapters/_template.html / ch04・ch11 の参照実装に準拠。
+     ============================================================================ -->
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>8章 応力度とひずみ | 構造力学ビジュアル教科書</title>
+
+  <!-- KaTeX（数式）: CSS → JS本体 → auto-render の順で読む -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+
+  <!-- 自作アセット（相対パスは ../assets/） -->
+  <link rel="stylesheet" href="../assets/common.css">
+  <script defer src="../assets/structviz.js"></script>
+  <script defer src="../assets/katex-setup.js"></script>
+
+  <!-- デモ固有の微調整のみ（新デザインは作らない） -->
+  <style>
+    .sv-panel text { font-family: var(--font-sans); }
+    /* ライブラリ未読込時のフォールバック表示 */
+    .sv-fallback {
+      margin: var(--sp-3); padding: var(--sp-4);
+      border: 1px dashed var(--border-strong); border-radius: var(--r-md);
+      color: var(--text-muted); font-size: 0.9rem; background: var(--bg-subtle);
+    }
+    /* 材料セレクト（common.css の .sv-control 内に置く） */
+    .sv-control select {
+      font: inherit; font-size: 0.9rem; padding: 8px 10px; min-height: 38px;
+      border: 1px solid var(--border); border-radius: var(--r-sm);
+      background: var(--bg-elevated); color: var(--text); width: 100%;
+    }
+    /* インライン意味色ラベル（色だけに頼らないための併記） */
+    .tag-t { color: var(--c-tension);     font-weight: 700; }
+    .tag-c { color: var(--c-compression); font-weight: 700; }
+    .tag-n { color: var(--c-axial);       font-weight: 700; }
+    .tag-s { color: var(--c-shear);       font-weight: 700; }
+    /* ライブ数式（代入式）。KaTeX を毎回描き直す領域。 */
+    .live-math {
+      margin: var(--sp-2) var(--sp-3) 0; padding: var(--sp-3);
+      border: 1px solid var(--border); border-radius: var(--r-sm);
+      background: var(--bg-subtle); overflow-x: auto;
+    }
+    .live-math .lm-row {
+      display: flex; align-items: center; gap: 10px;
+      padding: 3px 0; flex-wrap: nowrap;
+    }
+    .live-math .lm-tag {
+      flex: 0 0 auto; font-size: 0.8rem; font-weight: 700;
+      color: var(--text-muted); min-width: 3.6em;
+    }
+    .live-math .lm-eq { flex: 1 1 auto; min-width: 0; }
+    .live-math .lm-eq .katex { font-size: 1.02em; }
+  </style>
+</head>
+
+<!-- data-katex-auto: 読み込み完了後に本文の $...$ を自動描画（katex-setup.js） -->
+<body data-katex-auto>
+
+  <!-- ==========================================================================
+       サイトヘッダ（固定）
+       ========================================================================== -->
+  <header class="site-header">
+    <div class="brand"><span class="ch-no">8章</span>応力度とひずみ</div>
+    <nav>
+      <a class="nav-btn" href="../index.html">ホーム</a>
+      <a class="nav-btn" href="ch07_truss.html">← 前章</a>
+      <a class="nav-btn" href="ch09_section-properties.html">次章 →</a>
+    </nav>
+  </header>
+
+  <main class="content">
+
+    <!-- ====================== 1) 導入 ====================== -->
+    <h1>応力度とひずみ</h1>
+    <p class="lead">
+      同じ $100\,\mathrm{kN}$ の<span class="tag-n">軸力</span>でも、太い棒は平気で細い棒は壊れる。
+      力そのものではなく<strong>「断面積あたりの力」＝応力度</strong>で材料の強さを測るからだ。
+      この章では<strong>垂直応力度 $\sigma=N/A$</strong>・<strong>ひずみ $\varepsilon=\Delta L/L$</strong>・
+      <strong>フックの法則 $\sigma=E\varepsilon$</strong>を結び、
+      軸力棒が伸び縮みする様子と応力-ひずみ線図を<strong>スライダーで動かしながら</strong>体感する。
+      最後にせん断応力度 $\tau=Q/A$ とせん断弾性係数 $G$ も押さえる。
+    </p>
+
+    <!-- ====================== 2) 理論: 垂直応力度（第一原理から導出） ====================== -->
+    <h2>導出①：垂直応力度 σ = N / A</h2>
+    <p>
+      <strong>前提と符号規約</strong>：断面が軸に垂直で、軸力 $N$ が断面（面積 $A$）に
+      <strong>一様に分布</strong>する（サン＝ヴナンの原理により、載荷点から十分離れた断面ではこの仮定が成り立つ）。
+      軸を引き伸ばす向き（<span class="tag-t">引張</span>）を正、押し縮める向き（<span class="tag-c">圧縮</span>）を負とする。
+    </p>
+    <p>
+      断面を微小面積 $dA$ に分割し、各 $dA$ に応力度 $\sigma$ が働くとする。$dA$ が受け持つ内力は $dN=\sigma\,dA$。
+      断面全体を足し合わせた内力が軸力 $N$ に等しい（断面での力のつり合い）：
+    </p>
+    <div class="formula">
+      <span class="formula-label">(1)</span>
+      $$ N=\int_A \sigma\,dA. $$
+    </div>
+    <p>
+      「$\sigma$ は断面上で一定」という仮定を(1)に入れると $\sigma$ は積分の外に出せて $N=\sigma\!\int_A dA=\sigma A$。
+      これを $\sigma$ について解くと、<strong>垂直応力度の定義式</strong>が導ける：
+    </p>
+    <div class="formula">
+      <span class="formula-label">(2)</span>
+      $$ \boxed{\;\sigma=\frac{N}{A}\;}\qquad[\,\mathrm{N/mm^2}=\mathrm{MPa}\,]. $$
+    </div>
+    <div class="callout info">
+      <p class="callout-title">単位に注意：N と mm² で MPa</p>
+      <p>
+        $1\,\mathrm{N/mm^2}=1\,\mathrm{MPa}$。$N$ を $\mathrm{N}$、$A$ を $\mathrm{mm^2}$ で入れれば $\sigma$ は $\mathrm{MPa}$ で出る。
+        例：$N=100\,\mathrm{kN}=100000\,\mathrm{N}$、$A=1000\,\mathrm{mm^2}$ なら
+        $\sigma=100000/1000=100\,\mathrm{MPa}$。
+      </p>
+    </div>
+
+    <!-- ====================== 3) 理論: ひずみ（定義から） ====================== -->
+    <h2>導出②：ひずみ ε = ΔL / L</h2>
+    <p>
+      もとの長さ $L$ の棒が、変形後に $L+\Delta L$ になったとする。棒が一様に伸びるなら、
+      任意の微小区間 $dx$ は変形後 $dx+du$ になり、<strong>局所ひずみ</strong>は
+      $\varepsilon=\dfrac{du}{dx}$ で定義される。一様変形では $\varepsilon$ は $x$ によらず一定なので、
+      全長で積分すると
+    </p>
+    <div class="formula">
+      <span class="formula-label">(3)</span>
+      $$ \Delta L=\int_0^L \varepsilon\,dx=\varepsilon\!\int_0^L dx=\varepsilon L
+         \;\;\Longrightarrow\;\;
+         \boxed{\;\varepsilon=\frac{\Delta L}{L}\;}\quad[\,\text{無次元}\,]. $$
+    </div>
+    <p>
+      長さ同士の比なので<strong>無次元</strong>。引張で正（伸び）、圧縮で負（縮み）。
+      値は非常に小さく、鋼材でも降伏付近で $\varepsilon\approx0.001\sim0.002$ 程度。
+      $2000\,\mathrm{mm}$ の棒が $1\,\mathrm{mm}$ 伸びれば $\varepsilon=1/2000=0.0005$ にすぎない。
+    </p>
+
+    <!-- ====================== 4) 理論: フックの法則 → ΔL=NL/EA を導出 ====================== -->
+    <h2>導出③：フック σ = E ε から 伸び ΔL = NL/(EA) へ</h2>
+    <p>
+      弾性範囲では応力度とひずみが<strong>比例</strong>する（実験事実）。この比例係数が
+      <strong>ヤング係数（弾性係数）$E$</strong> で、材料の「硬さ（変形しにくさ）」を表す。これを<strong>フックの法則</strong>という。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(4)</span>
+      $$ \sigma=E\,\varepsilon
+         \quad\Longleftrightarrow\quad
+         \varepsilon=\frac{\sigma}{E}. $$
+    </div>
+    <p>
+      ここに<strong>導出①</strong>の $\sigma=\dfrac{N}{A}$〔式(2)〕を代入して、ひずみを外力 $N$ で表す：
+    </p>
+    <div class="formula">
+      <span class="formula-label">(5)</span>
+      $$ \varepsilon=\frac{\sigma}{E}=\frac{1}{E}\cdot\frac{N}{A}=\frac{N}{EA}. $$
+    </div>
+    <p>
+      最後に<strong>導出②</strong>の $\Delta L=\varepsilon L$〔式(3)〕へ式(5)を代入すれば、
+      伸びを外力・寸法・材料だけで表す<strong>目標公式</strong>が得られる：
+    </p>
+    <div class="formula">
+      <span class="formula-label">(6)</span>
+      $$ \Delta L=\varepsilon L=\frac{N}{EA}\,L
+         =\boxed{\;\dfrac{NL}{EA}\;}\quad[\,\mathrm{mm}\,]. $$
+    </div>
+    <div class="callout key">
+      <p class="callout-title">要点：導出の流れ（式(2)→(5)→(6)）</p>
+      <ul style="margin:0; padding-left:1.2em;">
+        <li>$\sigma=\dfrac{N}{A}$〔(2)〕 → フックで $\varepsilon=\dfrac{\sigma}{E}=\dfrac{N}{EA}$〔(5)〕 → $\Delta L=\varepsilon L=\dfrac{NL}{EA}$〔(6)〕。</li>
+        <li>$\Delta L$ は $N,L$ に<strong>比例</strong>、$E,A$ に<strong>反比例</strong>。$A$ を細く／$E$ を柔らかくすると伸びが増える。</li>
+        <li>$EA$ を<strong>軸剛性</strong>と呼ぶ。$\Delta L=\dfrac{NL}{EA}$ はバネ $\Delta L=\dfrac{F}{k}$（剛性 $k=EA/L$）と同型。</li>
+        <li>目安：<strong>鋼 $E\approx205000\,\mathrm{MPa}$</strong>、アルミ $\approx70000$、コンクリート $\approx20000\sim30000$、木材 $\approx7000\sim10000$。</li>
+      </ul>
+    </div>
+
+    <!-- ====================== 5) インタラクティブ①: 軸力棒ビューア ====================== -->
+    <h2>インタラクティブ①：軸力棒ビューア</h2>
+    <p>
+      長さ $L=2000\,\mathrm{mm}$ の棒に<span class="tag-n">軸力 $N$</span>・断面積 $A$・材料 $E$ を与える。
+      <strong>$N>0$ で引張（<span class="tag-t">青く伸びる</span>）、$N<0$ で圧縮（<span class="tag-c">赤く縮む</span>）</strong>。
+      式(2)(5)(6)から $\sigma=N/A$、$\varepsilon=\sigma/E$、$\Delta L=NL/(EA)$ を計算し、
+      <strong>棒の伸び量・応力度ブロックの高さ・軸力矢印の長さが、値に比例して</strong>変わる（見やすいよう共通倍率で拡大）。
+      棒の<strong>右端の丸ハンドルをドラッグ</strong>すると $N$ が変わり、図と数値・下のライブ数式が同時に動く（スライダーでも操作可）。
+    </p>
+
+    <figure class="figure-card">
+      <div class="sv-panel">
+        <svg id="bar" viewBox="0 0 640 300" role="img"
+             aria-label="長さLの棒に軸力Nと断面積A・材料Eを与えると、応力度σ・ひずみε・伸びΔLを計算し、棒が伸び縮みする様子を灰色の変形前と藍色の変形後で表示する図。"></svg>
+        <div id="bar-fallback" class="sv-fallback" hidden>
+          図の描画ライブラリ（structviz.js）を読み込めませんでした。数式・本文・数値は下に表示されます。
+        </div>
+      </div>
+
+      <!-- 操作UI -->
+      <div class="sv-controls">
+        <div class="sv-control">
+          <label for="mat">材料（ヤング係数 E）</label>
+          <select id="mat">
+            <option value="205000" selected>鋼  E = 205000 MPa</option>
+            <option value="70000">アルミ  E = 70000 MPa</option>
+            <option value="30000">コンクリート  E = 30000 MPa</option>
+            <option value="10000">木材  E = 10000 MPa</option>
+          </select>
+        </div>
+        <div class="sv-control">
+          <label for="N">軸力 N <span class="val" id="N-val">100 kN</span></label>
+          <input class="sv-slider" type="range" id="N" min="-200" max="200" step="5" value="100">
+        </div>
+        <div class="sv-control">
+          <label for="A">断面積 A <span class="val" id="A-val">1000 mm²</span></label>
+          <input class="sv-slider" type="range" id="A" min="200" max="3000" step="50" value="1000">
+        </div>
+        <button class="sv-btn ghost" id="bar-reset" type="button">検算値に戻す</button>
+      </div>
+
+      <!-- 読み出し -->
+      <div class="sv-readout">
+        <span class="rd"><span class="k">σ = N/A =</span><span class="v num" id="rd-sigma">—</span></span>
+        <span class="rd"><span class="k">ε = σ/E =</span><span class="v num" id="rd-eps">—</span></span>
+        <span class="rd"><span class="k">ΔL = NL/EA =</span><span class="v num" id="rd-dl">—</span></span>
+        <span class="rd"><span class="k">状態：</span><span class="v" id="rd-state">—</span></span>
+      </div>
+
+      <!-- ライブ数式（現在のスライダー値を式に代入した「読み仮名」）。操作で追従。 -->
+      <div class="live-math" aria-live="polite">
+        <div class="lm-row"><span class="lm-tag">式(2):</span><span class="lm-eq" id="lm-sigma"></span></div>
+        <div class="lm-row"><span class="lm-tag">式(6):</span><span class="lm-eq" id="lm-dl"></span></div>
+      </div>
+
+      <!-- 凡例（色だけに頼らずラベル併記） -->
+      <div class="legend">
+        <span class="chip"><span class="swatch" style="background:var(--c-axial)"></span>軸力 N</span>
+        <span class="chip"><span class="swatch line" style="background:var(--c-undeformed)"></span>変形前（長さ L）</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-deformed)"></span>変形後（引張＝伸び）</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-compression)"></span>変形後（圧縮＝縮み）</span>
+      </div>
+
+      <figcaption class="fig-caption">
+        <span class="fig-label">図 1</span>
+        上：軸力 $N$ を受ける棒（灰＝変形前、色付き＝変形後）。伸び量は視認できるよう誇張表示。
+        下：断面に一様に働く応力度 $\sigma$ のイメージ。$N$・$A$・$E$ を変えると数値と図が同時に変わる。
+      </figcaption>
+    </figure>
+
+    <p>
+      $A$ を小さくすると $\sigma$ が上がり、同じ $N$ でも棒がよく伸びる。
+      材料を鋼から木材に替えると $E$ が下がり、$\sigma$ は同じでも $\varepsilon$・$\Delta L$ が大きくなる。
+      $N$ の符号を負にすれば圧縮となり棒は縮む。式(3)の $\Delta L=NL/(EA)$ をそのまま体感できる。
+    </p>
+
+    <!-- ====================== 6) インタラクティブ②: 応力-ひずみ線図 ====================== -->
+    <h2>インタラクティブ②：応力-ひずみ線図</h2>
+    <p>
+      横軸ひずみ $\varepsilon$・縦軸応力度 $\sigma$ の平面に、フックの法則 $\sigma=E\varepsilon$ の
+      <strong>傾き $E$ の直線</strong>を描く。スライダーで現在の $(\varepsilon,\sigma)$ 点を直線上で動かし、
+      材料 $E$ を変えると<strong>直線の傾きが変わる</strong>。傾きが急なほど硬い（同じ $\sigma$ で $\varepsilon$ が小さい）。
+    </p>
+
+    <figure class="figure-card">
+      <div class="sv-panel">
+        <svg id="graph" viewBox="0 0 640 380" role="img"
+             aria-label="ひずみを横軸・応力度を縦軸にとった応力-ひずみ線図。原点を通る傾きEの直線と、スライダーで動く現在の点(ε,σ)を表示する。Eを変えると直線の傾きが変わる。"></svg>
+        <div id="graph-fallback" class="sv-fallback" hidden>
+          図の描画ライブラリを読み込めませんでした。σ=Eε の関係と数値は下に表示されます。
+        </div>
+      </div>
+      <div class="sv-controls">
+        <div class="sv-control">
+          <label for="g-mat">材料（傾き E）</label>
+          <select id="g-mat">
+            <option value="205000" selected>鋼  E = 205000 MPa</option>
+            <option value="70000">アルミ  E = 70000 MPa</option>
+            <option value="30000">コンクリート  E = 30000 MPa</option>
+            <option value="10000">木材  E = 10000 MPa</option>
+          </select>
+        </div>
+        <div class="sv-control" style="flex:1 1 60%;">
+          <label for="g-eps">ひずみ ε <span class="val" id="g-eps-val">0.00050</span></label>
+          <input class="sv-slider" type="range" id="g-eps" min="0" max="0.002" step="0.00005" value="0.0005">
+        </div>
+      </div>
+      <div class="sv-readout">
+        <span class="rd"><span class="k">E（傾き）=</span><span class="v num" id="g-E">—</span></span>
+        <span class="rd"><span class="k">ε =</span><span class="v num" id="g-eps2">—</span></span>
+        <span class="rd"><span class="k">σ = E·ε =</span><span class="v num" id="g-sigma">—</span></span>
+      </div>
+      <div class="live-math" aria-live="polite">
+        <div class="lm-row"><span class="lm-tag">式(4):</span><span class="lm-eq" id="lm-hooke"></span></div>
+      </div>
+      <div class="legend">
+        <span class="chip"><span class="swatch line" style="background:var(--c-tension)"></span>フック直線 σ = E ε</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-load)"></span>現在の点 (ε, σ)</span>
+      </div>
+      <figcaption class="fig-caption">
+        <span class="fig-label">図 2</span>
+        弾性域では $\sigma$-$\varepsilon$ は原点を通る直線で、傾きがヤング係数 $E$。
+        点をスライダーで動かし、材料を替えて傾きの違い（硬さの違い）を比べる。
+      </figcaption>
+    </figure>
+
+    <!-- ====================== 7) 理論: せん断（導出） ====================== -->
+    <h2>導出④：せん断応力度 τ = Q/A とせん断弾性係数 G = E/{2(1+ν)}</h2>
+    <p>
+      断面に<strong>沿って</strong>ずらそうとする力＝<span class="tag-s">せん断力 $Q$</span>を考える。垂直応力度と同じ論法で、
+      断面上でせん断応力度 $\tau$ が一様に働くと仮定すると、断面での力のつり合いは
+      $Q=\int_A \tau\,dA=\tau A$。これを解いて
+    </p>
+    <div class="formula">
+      <span class="formula-label">(7)</span>
+      $$ \boxed{\;\tau=\frac{Q}{A}\;}\qquad[\,\mathrm{MPa}\,]. $$
+    </div>
+    <p>
+      $\tau$ に対応する変形は、直角がずれる角度＝<strong>せん断ひずみ $\gamma$</strong>（無次元）で、
+      弾性域では両者が比例する（せん断版フックの法則）。比例係数が<strong>せん断弾性係数 $G$</strong>：
+    </p>
+    <div class="formula">
+      <span class="formula-label">(8)</span>
+      $$ \tau=G\,\gamma. $$
+    </div>
+    <p>
+      等方弾性体では、独立な弾性定数は2つだけで、$E$（ヤング係数）・$G$・$\nu$（<strong>ポアソン比</strong>：縦に引くと横に縮む割合）
+      の間に次の関係がある（純せん断を45°回した主応力系での縦横ひずみを比べると導ける）：
+    </p>
+    <div class="formula">
+      <span class="formula-label">(9)</span>
+      $$ \boxed{\;G=\frac{E}{2(1+\nu)}\;}. $$
+    </div>
+    <p>
+      鋼は $\nu\approx0.3$。式(9)に代入すると $G=\dfrac{E}{2(1+0.3)}=\dfrac{E}{2.6}\approx0.385\,E$。
+      $E=205000\,\mathrm{MPa}$ なら $G\approx205000/2.6\approx79000\,\mathrm{MPa}$ となる。
+    </p>
+    <div class="callout info">
+      <p class="callout-title">ポアソン比 ν（概説）</p>
+      <p>
+        軸方向ひずみ $\varepsilon$ に対し、直交方向は $-\nu\varepsilon$ だけ変形する
+        （引張なら細く、圧縮なら太くなる）。金属では $\nu\approx0.3$、コンクリートで $0.2$ 前後、ゴムで $0.5$ 近く。
+        $\nu$ が決まれば $E$ と $G$ は互いに換算できる。
+      </p>
+    </div>
+
+    <!-- ====================== 8) 解き方の手順 ====================== -->
+    <h2>応力度・ひずみ計算の手順</h2>
+    <ol class="steps">
+      <li class="step">
+        <p class="step-title">単位をそろえる</p>
+        <p>$N$ は $\mathrm{N}$、$A$ は $\mathrm{mm^2}$、$L$ は $\mathrm{mm}$、$E$ は $\mathrm{MPa}$ に統一する（$1\,\mathrm{kN}=1000\,\mathrm{N}$）。</p>
+      </li>
+      <li class="step">
+        <p class="step-title">応力度を出す</p>
+        <p>$\sigma=N/A$（引張正）。$\mathrm{N}$ と $\mathrm{mm^2}$ なら答えは $\mathrm{MPa}$。</p>
+      </li>
+      <li class="step">
+        <p class="step-title">ひずみと伸びを出す</p>
+        <p>$\varepsilon=\sigma/E$（無次元）、$\Delta L=\varepsilon L=NL/(EA)$。符号（引張=伸び／圧縮=縮み）も確認。</p>
+      </li>
+    </ol>
+
+    <!-- ====================== 9) 演習（quiz） ====================== -->
+    <div class="quiz" id="quiz1">
+      <p class="quiz-q">
+        $N=100\,\mathrm{kN}$、$A=1000\,\mathrm{mm^2}$ の棒の垂直応力度 $\sigma$ は？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">$10\,\mathrm{MPa}$</button>
+        <button class="quiz-opt" type="button" data-correct>$100\,\mathrm{MPa}$</button>
+        <button class="quiz-opt" type="button">$1000\,\mathrm{MPa}$</button>
+        <button class="quiz-opt" type="button">$0.1\,\mathrm{MPa}$</button>
+      </div>
+      <p class="quiz-feedback" id="quiz1-fb"></p>
+    </div>
+
+    <div class="quiz" id="quiz2">
+      <p class="quiz-q">
+        上の棒（$L=2000\,\mathrm{mm}$）の材料が鋼 $E=200000\,\mathrm{MPa}$ のとき、伸び $\Delta L$ は？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">$0.5\,\mathrm{mm}$</button>
+        <button class="quiz-opt" type="button" data-correct>$1.0\,\mathrm{mm}$</button>
+        <button class="quiz-opt" type="button">$2.0\,\mathrm{mm}$</button>
+        <button class="quiz-opt" type="button">$5.0\,\mathrm{mm}$</button>
+      </div>
+      <p class="quiz-feedback" id="quiz2-fb"></p>
+    </div>
+
+    <!-- ====================== 10) まとめ ====================== -->
+    <h2>まとめ</h2>
+    <ul>
+      <li>導出①：断面のつり合い $N=\int_A\sigma\,dA=\sigma A$ から <span class="tag-n">$\sigma=N/A$</span>〔式(2)〕（引張正）。単位 $\mathrm{N/mm^2}=\mathrm{MPa}$。</li>
+      <li>導出②：一様変形で $\Delta L=\int_0^L\varepsilon\,dx=\varepsilon L$ から $\varepsilon=\Delta L/L$〔式(3)〕（無次元、鋼の弾性域で $10^{-3}$ 程度）。</li>
+      <li>導出③：フック $\sigma=E\varepsilon$〔(4)〕に(2)を代入し $\varepsilon=N/(EA)$〔(5)〕、$\Delta L=\varepsilon L=NL/(EA)$〔(6)〕。$\Delta L$ は $N,L$ に比例・$E,A$ に反比例（$EA$＝軸剛性）。</li>
+      <li>導出④：せん断応力度 <span class="tag-s">$\tau=Q/A$</span>〔(7)〕、$\tau=G\gamma$〔(8)〕、$G=E/\{2(1+\nu)\}$〔(9)〕。ポアソン比 $\nu$（鋼 $\approx0.3$）で $E$ と $G$ を換算。</li>
+      <li>検算：$N=100\,\mathrm{kN}$, $A=1000\,\mathrm{mm^2}\Rightarrow\sigma=100\,\mathrm{MPa}$。$E=200000\Rightarrow\varepsilon=0.0005$、$L=2000\Rightarrow\Delta L=1.0\,\mathrm{mm}$。</li>
+      <li>次章（第9章 断面の性質）では、この $A$ に加えて断面二次モーメント $I$ など「断面の効き」を扱う。</li>
+    </ul>
+
+  </main>
+
+  <!-- ==========================================================================
+       章スクリプト
+       - 計算は純粋関数に分離（ライブラリ非依存で検算可能）。
+       - 描画は SV 契約に忠実。未読込・例外でも本文/数式/数値は生かす。
+       ========================================================================== -->
+  <script>
+  (function () {
+    "use strict";
+
+    /* =====================================================================
+       0. モデル定数
+       ===================================================================== */
+    var L_MM = 2000;   // 棒の長さ [mm]（軸力棒ビューア）
+    var N_MIN = -200, N_MAX = 200;   // 軸力スライダー範囲 [kN]（ドラッグ域と一致）
+
+    // ライブ数式で代入値を強調する色（README準拠：値=荷重濃赤、結果=引張青）。
+    var COL_IN  = "#b91c1c";  // 代入した数値（--c-load 相当）
+    var COL_OUT = "#2563eb";  // 計算結果（--c-tension 相当）
+
+    /* =====================================================================
+       1. 純粋計算関数（ライブラリ非依存・検算可能）
+       単位: N=[N], A=[mm^2], L=[mm], E=[MPa=N/mm^2]
+       σ=N/A [MPa], ε=σ/E [-], ΔL=NL/(EA) [mm]
+       ===================================================================== */
+    function stress(N, A) { return (A > 0) ? N / A : 0; }          // σ = N/A [MPa]
+    function strain(N, A, E) {                                     // ε = σ/E [-]
+      var s = stress(N, A);
+      return (E > 0) ? s / E : 0;
+    }
+    function elong(N, A, E, L) {                                   // ΔL = NL/(EA) [mm]
+      return (E > 0 && A > 0) ? (N * L) / (E * A) : 0;
+    }
+
+    /* =====================================================================
+       共通ユーティリティ
+       ===================================================================== */
+    function svReady() {
+      return (typeof window.SV !== "undefined") && (typeof window.SV.Frame === "function");
+    }
+    function showFallback(svgEl, fbEl) {
+      if (svgEl) svgEl.style.display = "none";
+      if (fbEl) fbEl.hidden = false;
+    }
+    var hasSV = svReady();
+
+    /* =====================================================================
+       2. インタラクティブ①：軸力棒ビューア
+       ===================================================================== */
+    var barSvg   = document.getElementById("bar");
+    var barFb    = document.getElementById("bar-fallback");
+    var matSel   = document.getElementById("mat");
+    var nSlider  = document.getElementById("N");
+    var aSlider  = document.getElementById("A");
+    var nVal     = document.getElementById("N-val");
+    var aVal     = document.getElementById("A-val");
+    var barReset = document.getElementById("bar-reset");
+    var rdSigma  = document.getElementById("rd-sigma");
+    var rdEps    = document.getElementById("rd-eps");
+    var rdDl     = document.getElementById("rd-dl");
+    var rdState  = document.getElementById("rd-state");
+    var lmSigma  = document.getElementById("lm-sigma");
+    var lmDl     = document.getElementById("lm-dl");
+
+    // 数値を色付きで LaTeX 化するヘルパ（\textcolor{色}{値}）。
+    function tc(col, v) { return "\\textcolor{" + col + "}{" + v + "}"; }
+
+    // アニメの進捗（0→1）。スライダー操作時に 0 から再生して因果を見せる。
+    var barAnim = null;
+
+    // --- 表示スケール基準（毎回オートフィットしない＝値に比例させるための固定基準） ---
+    // 伸び ΔL の誇張倍率: 実ひずみは微小(≈1e-3)なので画面上は大きく見せる。
+    // dispRatio = eps * EXAGG（±0.42 でクランプ）。クランプ内では ΔL(∝eps) に比例。
+    var EPS_EXAGG = 120;
+    var DISP_CLAMP = 0.42;
+    // 応力度ブロックの基準最大値 [MPa]。σ/SIGMA_REF を高さに写像（固定基準＝値に比例）。
+    var SIGMA_REF = 250;   // これで σ=250MPa がブロック満杯。N=200kN/A=200mm² 等でクランプ。
+
+    // 状態を読む純関数（テスト・ドラッグ・描画で共有）。
+    function readBarState() {
+      var N_kN = parseFloat(nSlider.value);           // [kN]
+      var N = N_kN * 1000;                             // [N]
+      var A = parseFloat(aSlider.value);              // [mm^2]
+      var E = parseFloat(matSel.value);               // [MPa]
+      return {
+        N_kN: N_kN, N: N, A: A, E: E,
+        sigma: stress(N, A),                           // [MPa]
+        eps:   strain(N, A, E),                        // [-]
+        dL:    elong(N, A, E, L_MM)                    // [mm]
+      };
+    }
+
+    // ライブ数式（式(2)(6)に現在値を代入）。KaTeX を毎回描き直す。
+    function updateBarLiveMath(s) {
+      if (!(window.SV && SV.mathLive)) return;
+      var Nsub = tc(COL_IN, s.N_kN.toFixed(0)) + "\\times 10^{3}";
+      // 式(2): σ = N/A = (N)/(A) = 結果
+      SV.mathLive(lmSigma,
+        "\\sigma=\\dfrac{N}{A}=\\dfrac{" + Nsub + "}{" + tc(COL_IN, s.A.toFixed(0)) + "}"
+        + "=" + tc(COL_OUT, s.sigma.toFixed(1)) + "\\ \\text{MPa}");
+      // 式(6): ΔL = NL/EA = (N·L)/(E·A) = 結果
+      SV.mathLive(lmDl,
+        "\\Delta L=\\dfrac{NL}{EA}="
+        + "\\dfrac{" + Nsub + "\\cdot " + tc(COL_IN, L_MM) + "}"
+        + "{" + tc(COL_IN, s.E.toFixed(0)) + "\\cdot " + tc(COL_IN, s.A.toFixed(0)) + "}"
+        + "=" + tc(COL_OUT, s.dL.toFixed(3)) + "\\ \\text{mm}");
+    }
+
+    // state から棒を描く（progress は変形の再生率 0..1）。
+    function drawBar(progress) {
+      var s = readBarState();
+      var N_kN = s.N_kN, A = s.A, sigma = s.sigma, eps = s.eps, dL = s.dL;
+
+      // --- 数値の読み出しは常に更新（ライブラリ有無に無関係） ---
+      nVal.textContent = N_kN.toFixed(0) + " kN";
+      aVal.textContent = A.toFixed(0) + " mm²";
+      rdSigma.textContent = sigma.toFixed(2) + " MPa";
+      rdEps.textContent   = eps.toFixed(6);
+      rdDl.textContent    = dL.toFixed(4) + " mm";
+      rdState.textContent = (N_kN > 0) ? "引張（伸び）" : (N_kN < 0 ? "圧縮（縮み）" : "無載荷");
+      updateBarLiveMath(s);
+
+      if (!hasSV) return;
+      try {
+        SV.clear(barSvg);
+        // モデル座標: x は棒の長さ方向 [0..1] を正規化して使う。
+        var f = SV.Frame(barSvg, {
+          xDomain: [-0.20, 1.30], yDomain: [-1.55, 1.75],
+          padding: { top: 24, right: 24, bottom: 24, left: 24 },
+          width: 640, height: 300, flipY: true
+        });
+
+        var p = (progress == null) ? 1 : progress;
+        // ★伸び量に比例（クランプ内）。eps に EPS_EXAGG を掛けて画面上の伸び率へ。
+        var dispRatio = clampBar(eps * EPS_EXAGG, -DISP_CLAMP, DISP_CLAMP) * p;
+        var xEndDef = 1 + dispRatio;                   // 変形後の右端 x（値に比例）
+
+        var yBar = 0.75;                                // 棒を描く高さ
+        var barH = 0.30;                                // 棒の太さ（モデルy）
+
+        // 断面積 A を棒の見た目の太さに反映（値に比例。破綻しない範囲でクランプ）。
+        var thick = clampBar(barH * (A / 1000), 0.12, 0.52);
+
+        // --- 変形前（灰の外形・破線） ---
+        rectBar(f, 0, 1, yBar, thick, { fill: "none", stroke: "var(--c-undeformed)",
+          "stroke-width": 1.5, "stroke-dasharray": "6 5" });
+
+        // --- 変形後（引張=藍/deformed, 圧縮=赤/compression の塗り） ---
+        var col = (N_kN >= 0) ? "var(--c-deformed)" : "var(--c-compression)";
+        var fillCol = (N_kN >= 0) ? "var(--c-tension-fill)" : "var(--c-compression-fill)";
+        rectBar(f, 0, xEndDef, yBar, thick, { fill: fillCol, stroke: col, "stroke-width": 2.5 });
+
+        // 左端は壁固定（ハッチ）。
+        SV.support(f, 0, yBar, "fixed", { angleDeg: 90, size: 26 });
+
+        // 右端に軸力矢印（軸力=橙）。矢印長を |N| に比例させる（値が見えること）。
+        var arrowLen = clampBar(Math.abs(N_kN) / N_MAX * 0.30, 0, 0.30); // |N|に比例
+        if (Math.abs(N_kN) > 1e-6 && arrowLen > 0.001) {
+          var dir = (N_kN >= 0) ? 1 : -1;
+          var baseX = xEndDef + dir * 0.015;
+          var tipX = baseX + dir * arrowLen;
+          SV.el("line", {
+            x1: f.sx(baseX), y1: f.sy(yBar),
+            x2: f.sx(tipX), y2: f.sy(yBar),
+            stroke: "var(--c-axial)", "stroke-width": 3.5, "marker-end": ch08arrow("var(--c-axial)")
+          }, f.g);
+          SV.text(f.g, f.sx(tipX) + dir * 6, f.sy(yBar) - 9,
+            "N = " + N_kN.toFixed(0) + " kN",
+            { anchor: dir >= 0 ? "start" : "end", size: 12, weight: 700, color: "--c-axial", bg: true });
+        }
+
+        // 長さ寸法 L（変形前）。式(6)の L に対応。
+        SV.dimension(f, 0, 1, yBar + thick / 2 + 0.45, "L = " + L_MM + " mm");
+
+        // 伸び量 ΔL の寸法（変形前右端 → 変形後右端）。値に比例して幅が変わる。
+        if (Math.abs(dispRatio) > 0.006) {
+          var xa = Math.min(1, xEndDef), xb = Math.max(1, xEndDef);
+          SV.dimension(f, xa, xb, yBar + thick / 2 + 0.20,
+            "ΔL = " + dL.toFixed(3) + " mm");
+        }
+
+        // --- 記号↔図の対応（leader）: L・ΔL・σ・N を式と同じ色で結ぶ ---
+        // ΔL の引出線（変形後右端 → 右上ラベル）。式(6)の ΔL。
+        if (Math.abs(dispRatio) > 0.006) {
+          SV.leader(f, xEndDef, yBar + thick / 2, xEndDef + 0.14, yBar + 0.62,
+            { label: "ΔL", color: "deformed" });
+        }
+
+        // --- 下段: 断面に一様に働く応力度 σ（★高さが σ に比例するブロック） ---
+        var yStressBase = -0.65;                        // σブロックの基線
+        var sigFrac = clampBar(Math.abs(sigma) / SIGMA_REF, 0, 1.15); // 値に比例（固定基準）
+        var blockH = sigFrac * 0.85;                    // ブロック高さ（∝σ）
+        var sCol = (sigma >= 0) ? "var(--c-tension)" : "var(--c-compression)";
+        var sFill = (sigma >= 0) ? "var(--c-tension-fill)" : "var(--c-compression-fill)";
+        // σブロック（幅は棒の断面幅と揃える。高さ∝σ）。
+        var bx0 = 0.30, bx1 = 0.70;
+        SV.el("rect", {
+          x: f.sx(bx0), y: f.sy(yStressBase + blockH),
+          width: f.sx(bx1) - f.sx(bx0),
+          height: f.sy(yStressBase) - f.sy(yStressBase + blockH),
+          fill: sFill, stroke: sCol, "stroke-width": 2
+        }, f.g);
+        // 基線。
+        SV.el("line", { x1: f.sx(bx0 - 0.06), y1: f.sy(yStressBase),
+          x2: f.sx(bx1 + 0.06), y2: f.sy(yStressBase),
+          stroke: "var(--text-muted)", "stroke-width": 1 }, f.g);
+        // σ の大きさに応じた本数の矢印（一様分布のイメージ）。長さ∝σ。
+        var nArr = 5;
+        var aLen = 0.02 + 0.16 * sigFrac;               // 矢印長（∝σ）
+        var sdir = (sigma >= 0) ? 1 : -1;
+        for (var i = 0; i < nArr; i++) {
+          var yy = yStressBase + blockH * (0.15 + 0.7 * (i / (nArr - 1)));
+          SV.el("line", {
+            x1: f.sx(bx1 + 0.02), y1: f.sy(yy),
+            x2: f.sx(bx1 + 0.02 + sdir * aLen), y2: f.sy(yy),
+            stroke: sCol, "stroke-width": 2, "marker-end": ch08arrow(sCol)
+          }, f.g);
+        }
+        SV.text(f.g, f.sx(0.5), f.sy(yStressBase) + 26,
+          "断面の応力度 σ = " + sigma.toFixed(1) + " MPa（高さ∝σ・一様分布）",
+          { anchor: "middle", size: 12, weight: 600, color: (sigma >= 0) ? "--c-tension" : "--c-compression" });
+        // σ の引出線（ブロック頂部 → 左ラベル）。式(2)の σ。
+        SV.leader(f, bx0, yStressBase + blockH, bx0 - 0.18, yStressBase + blockH + 0.28,
+          { label: "σ", color: sCol, labelAnchor: "end" });
+
+        if (SV.renderMath) SV.renderMath(barSvg);
+
+        // ドラッグハンドル（右端）。掴んで N を変える。draw の最後に最前面へ。
+        placeDragHandle(f, xEndDef, yBar);
+      } catch (e) {
+        if (window.console) console.warn("[bar] 描画に失敗:", e);
+        hasSV = false;
+        showFallback(barSvg, barFb);
+      }
+    }
+
+    // 章ローカルの小ヘルパ群。
+    function clampBar(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
+    // 中心 yBar・太さ thick の水平バー矩形を x1..x2 に描く。
+    function rectBar(f, x1, x2, yBar, thick, attrs) {
+      var yTop = f.sy(yBar + thick / 2), yBot = f.sy(yBar - thick / 2);
+      var a = { x: f.sx(x1), y: yTop, width: f.sx(x2) - f.sx(x1), height: yBot - yTop };
+      for (var k in attrs) if (Object.prototype.hasOwnProperty.call(attrs, k)) a[k] = attrs[k];
+      return SV.el("rect", a, f.g);
+    }
+    // 章ローカルの矢じり marker（色ごとにキャッシュ）。
+    function ch08arrow(col) {
+      var svg = barSvg;
+      var defs = svg.querySelector("defs.ch08-defs");
+      if (!defs) {
+        defs = SV.el("defs", { "class": "ch08-defs" });
+        if (svg.firstChild) svg.insertBefore(defs, svg.firstChild); else svg.appendChild(defs);
+        defs._cache = {};
+      }
+      if (!defs._cache) defs._cache = {};
+      if (defs._cache[col]) return "url(#" + defs._cache[col] + ")";
+      var id = "ch08arrow-" + (Object.keys(defs._cache).length + 1) + "-" + Math.floor(Math.random() * 1e6);
+      var m = SV.el("marker", {
+        id: id, viewBox: "0 0 10 10", refX: 9, refY: 5,
+        markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse",
+        markerUnits: "userSpaceOnUse"
+      }, defs);
+      SV.el("path", { d: "M0,0 L10,5 L0,10 L2.5,5 Z", fill: col }, m);
+      defs._cache[col] = id;
+      return "url(#" + id + ")";
+    }
+
+    // ドラッグハンドル。毎回 SV.clear するので毎 draw で作り直す（位置=変形後右端）。
+    function placeDragHandle(f, xEndDef, yBar) {
+      if (!(window.SV && SV.dragHandle)) return;
+      SV.dragHandle(f, xEndDef, yBar, {
+        color: "load", r: 8, hitR: 22, label: "N",
+        onDrag: function (mx) {
+          // 変形後右端 x（モデル）→ 伸び率 → ひずみ → N を逆算。ドラッグで N を変える。
+          var s = readBarState();
+          var dispRatio = clampBar(mx - 1, -DISP_CLAMP, DISP_CLAMP);
+          var epsWanted = dispRatio / EPS_EXAGG;        // ε = dispRatio / EXAGG
+          // ε = N/(EA) → N = ε·E·A [N] → kN。
+          var N_wanted = epsWanted * s.E * s.A / 1000;  // [kN]
+          N_wanted = clampBar(N_wanted, N_MIN, N_MAX);
+          // スライダーstep(5)に丸めて反映。
+          N_wanted = Math.round(N_wanted / 5) * 5;
+          if (String(N_wanted) !== nSlider.value) {
+            nSlider.value = String(N_wanted);
+          }
+          drawBar(1);   // ドラッグ中はアニメせず即時追従。
+        }
+      });
+    }
+
+    // スライダー/セレクト操作で伸びを 0→最終値へ再生（因果の演出）。静止時も最終状態で読める。
+    function playBar() {
+      // 数値は即時更新したいので、まず progress=1 で読み出しを確定してからアニメで見せる。
+      drawBar(1);
+      if (barAnim) barAnim.cancel();
+      if (!hasSV || !(SV.animate)) return;
+      barAnim = SV.animate({
+        duration: 500, ease: "outCubic",
+        onUpdate: function (t, e) { drawBar(e); },
+        onDone: function () { drawBar(1); }
+      });
+    }
+
+    /* =====================================================================
+       3. インタラクティブ②：応力-ひずみ線図
+       ===================================================================== */
+    var gSvg    = document.getElementById("graph");
+    var gFb     = document.getElementById("graph-fallback");
+    var gMat    = document.getElementById("g-mat");
+    var gEps    = document.getElementById("g-eps");
+    var gEpsVal = document.getElementById("g-eps-val");
+    var gE      = document.getElementById("g-E");
+    var gEps2   = document.getElementById("g-eps2");
+    var gSigma  = document.getElementById("g-sigma");
+    var lmHooke = document.getElementById("lm-hooke");
+
+    var EPS_MAX = 0.002;    // 横軸最大ひずみ
+
+    function drawGraph() {
+      var E   = parseFloat(gMat.value);      // [MPa]
+      var eps = parseFloat(gEps.value);      // [-]
+      var sigma = E * eps;                   // [MPa]
+
+      // 縦軸レンジ: 一番硬い材料でも収まるよう、選択 E での最大 σ に少し余裕。
+      var sigMaxAxis = E * EPS_MAX;          // この材料の右端での σ
+      // 見やすさのため軸最大は 50 MPa 単位で切り上げ（最低 50）。
+      var yMax = Math.max(50, Math.ceil((sigMaxAxis) / 50) * 50);
+
+      // --- 数値の読み出しは常に更新 ---
+      gEpsVal.textContent = eps.toFixed(5);
+      gE.textContent     = E.toFixed(0) + " MPa";
+      gEps2.textContent  = eps.toFixed(5);
+      gSigma.textContent = sigma.toFixed(2) + " MPa";
+      // ライブ数式（式(4): σ = Eε に代入）。
+      if (lmHooke && window.SV && SV.mathLive) {
+        SV.mathLive(lmHooke,
+          "\\sigma=E\\,\\varepsilon="
+          + tc(COL_IN, E.toFixed(0)) + "\\times " + tc(COL_IN, eps.toFixed(5))
+          + "=" + tc(COL_OUT, sigma.toFixed(2)) + "\\ \\text{MPa}");
+      }
+
+      if (!hasSV) return;
+      try {
+        SV.clear(gSvg);
+        var f = SV.Frame(gSvg, {
+          xDomain: [0, EPS_MAX], yDomain: [0, yMax],
+          padding: { top: 30, right: 30, bottom: 48, left: 74 },
+          width: 640, height: 380, flipY: true
+        });
+
+        // --- 軸 ---
+        // x軸（ε）
+        SV.el("line", {
+          x1: f.sx(0), y1: f.sy(0), x2: f.sx(EPS_MAX), y2: f.sy(0),
+          stroke: "var(--text-muted)", "stroke-width": 1.5
+        }, f.g);
+        // y軸（σ）
+        SV.el("line", {
+          x1: f.sx(0), y1: f.sy(0), x2: f.sx(0), y2: f.sy(yMax),
+          stroke: "var(--text-muted)", "stroke-width": 1.5
+        }, f.g);
+        // 目盛り（x: 0.0005刻み, y: yMax/4刻み）
+        for (var xi = 0; xi <= 4; xi++) {
+          var xv = EPS_MAX * xi / 4;
+          SV.el("line", { x1: f.sx(xv), y1: f.sy(0), x2: f.sx(xv), y2: f.sy(0) + 5,
+            stroke: "var(--text-muted)", "stroke-width": 1 }, f.g);
+          SV.text(f.g, f.sx(xv), f.sy(0) + 18, xv.toFixed(4),
+            { anchor: "middle", size: 10, color: "--text-muted" });
+        }
+        for (var yi = 1; yi <= 4; yi++) {
+          var yv = yMax * yi / 4;
+          SV.el("line", { x1: f.sx(0) - 5, y1: f.sy(yv), x2: f.sx(0), y2: f.sy(yv),
+            stroke: "var(--text-muted)", "stroke-width": 1 }, f.g);
+          SV.text(f.g, f.sx(0) - 9, f.sy(yv) + 4, yv.toFixed(0),
+            { anchor: "end", size: 10, color: "--text-muted" });
+        }
+        // 軸ラベル
+        SV.text(f.g, f.sx(EPS_MAX), f.sy(0) + 38, "ひずみ ε",
+          { anchor: "end", size: 12, weight: 600, color: "--text" });
+        SV.text(f.g, f.sx(0) - 60, f.sy(yMax) - 4, "σ [MPa]",
+          { anchor: "start", size: 12, weight: 600, color: "--text" });
+
+        // --- フック直線 σ = E ε（引張色=青） ---
+        // 直線は原点から、y=yMax に達する点まで（軸内に収める）。
+        var epsAtYmax = yMax / E;                 // σ=yMax となる ε
+        var epsEnd = Math.min(EPS_MAX, epsAtYmax);
+        SV.el("line", {
+          x1: f.sx(0), y1: f.sy(0),
+          x2: f.sx(epsEnd), y2: f.sy(E * epsEnd),
+          stroke: "var(--c-tension)", "stroke-width": 3, "stroke-linecap": "round"
+        }, f.g);
+        SV.text(f.g, f.sx(epsEnd) - 6, f.sy(E * epsEnd) - 8, "傾き E = " + E.toFixed(0),
+          { anchor: "end", size: 12, weight: 700, color: "--c-tension", bg: true });
+
+        // --- 現在の点 (ε, σ)。軸内にクランプして表示 ---
+        var epsShow = Math.min(eps, EPS_MAX);
+        var sigShow = Math.min(sigma, yMax);
+        var px = f.sx(epsShow), py = f.sy(sigShow);
+        // 破線ガイド（原点方向へ）
+        SV.el("line", { x1: px, y1: f.sy(0), x2: px, y2: py,
+          stroke: "var(--c-load)", "stroke-width": 1, "stroke-dasharray": "4 4", opacity: 0.7 }, f.g);
+        SV.el("line", { x1: f.sx(0), y1: py, x2: px, y2: py,
+          stroke: "var(--c-load)", "stroke-width": 1, "stroke-dasharray": "4 4", opacity: 0.7 }, f.g);
+        SV.el("circle", { cx: px, cy: py, r: 6,
+          fill: "var(--c-load)", stroke: "#fff", "stroke-width": 2 }, f.g);
+        SV.text(f.g, px, py - 12,
+          "(" + eps.toFixed(5) + ", " + sigma.toFixed(1) + ")",
+          { anchor: "middle", size: 11, weight: 600, color: "--c-load", bg: true });
+
+        // 記号↔軸の対応: x軸射影に「ε」, y軸射影に「σ」（式(4)の記号と一致）。
+        SV.text(f.g, px, f.sy(0) + 34, "ε", { anchor: "middle", size: 13, weight: 700, color: "--c-load", bg: true });
+        SV.text(f.g, f.sx(0) - 28, py + 4, "σ", { anchor: "middle", size: 13, weight: 700, color: "--c-load", bg: true });
+
+        if (SV.renderMath) SV.renderMath(gSvg);
+      } catch (e) {
+        if (window.console) console.warn("[graph] 描画に失敗:", e);
+        hasSV = false;
+        showFallback(gSvg, gFb);
+      }
+    }
+
+    /* =====================================================================
+       4. イベント配線
+       ===================================================================== */
+    if (nSlider)  nSlider.addEventListener("input", playBar);
+    if (aSlider)  aSlider.addEventListener("input", playBar);
+    if (matSel)   matSel.addEventListener("change", playBar);
+    if (barReset) barReset.addEventListener("click", function () {
+      matSel.value = "205000";       // 鋼 E≈200000 相当（検算は 200000）
+      nSlider.value = "100";
+      aSlider.value = "1000";
+      playBar();
+    });
+
+    if (gMat) gMat.addEventListener("change", drawGraph);
+    if (gEps) gEps.addEventListener("input", drawGraph);
+
+    /* =====================================================================
+       5. 初期化
+       ===================================================================== */
+    function init() {
+      hasSV = svReady();
+      if (!hasSV) {
+        showFallback(barSvg, barFb);
+        showFallback(gSvg, gFb);
+      }
+      drawBar(1);
+      drawGraph();
+    }
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", init, { once: true });
+    } else {
+      init();
+    }
+
+    /* =====================================================================
+       6. 演習の採点
+       ===================================================================== */
+    function wireQuiz(quizId, fbId, feedbackCorrect, feedbackWrong) {
+      var quiz = document.getElementById(quizId);
+      if (!quiz) return;
+      var fb = document.getElementById(fbId);
+      quiz.querySelectorAll(".quiz-opt").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          quiz.querySelectorAll(".quiz-opt").forEach(function (b) {
+            b.classList.remove("correct", "wrong");
+          });
+          var correct = btn.hasAttribute("data-correct");
+          btn.classList.add(correct ? "correct" : "wrong");
+          if (correct) {
+            quiz.querySelector(".quiz-opt[data-correct]").classList.add("correct");
+          }
+          if (fb) fb.textContent = correct ? feedbackCorrect : feedbackWrong;
+        });
+      });
+    }
+    wireQuiz("quiz1", "quiz1-fb",
+      "正解。σ = N/A = 100000 N / 1000 mm² = 100 MPa。kN は N に直す（×1000）のを忘れずに。",
+      "もう一度。N=100 kN=100000 N、A=1000 mm² なので σ=100000/1000=100 MPa。");
+    wireQuiz("quiz2", "quiz2-fb",
+      "正解。ε=σ/E=100/200000=0.0005、ΔL=εL=0.0005×2000=1.0 mm（=NL/EA）。",
+      "違う。ΔL=NL/(EA)=100000×2000/(200000×1000)=1.0 mm。まず ε=0.0005 を出すと速い。");
+  })();
+  </script>
+
+</body>
+</html>

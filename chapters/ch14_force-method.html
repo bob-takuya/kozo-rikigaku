@@ -1,0 +1,975 @@
+<!DOCTYPE html>
+<!-- ============================================================================
+     第14章 応力法（適合法・重ね合わせ）
+     基盤（common.css / structviz.js / katex-setup.js）の上に構築。
+     符号規約:
+       ・たわみ δ は「下向きを正」（第11章と一貫）。
+       ・曲げモーメント M はサギング（下に凸）を正、ホギング（上に凸）を負。
+       ・余力 X は先端ローラの鉛直反力（上向きを正）。
+     参照実装: ch11_deflection.html / ch04_section-forces.html
+     ============================================================================ -->
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>14章 応力法（適合法・重ね合わせ）| 構造力学ビジュアル教科書</title>
+
+  <!-- KaTeX（数式）: CSS → JS本体 → auto-render の順で読む -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+
+  <!-- 自作アセット（相対パスは ../assets/） -->
+  <link rel="stylesheet" href="../assets/common.css">
+  <script defer src="../assets/structviz.js"></script>
+  <script defer src="../assets/katex-setup.js"></script>
+
+  <!-- デモ固有の微調整のみ（新デザインは作らない） -->
+  <style>
+    .sv-panel svg text { font-family: var(--font-sans); }
+    /* ライブラリ未読込時のフォールバック表示 */
+    .sv-fallback {
+      margin: var(--sp-3); padding: var(--sp-4);
+      border: 1px dashed var(--border-strong); border-radius: var(--r-md);
+      color: var(--text-muted); font-size: 0.9rem; background: var(--bg-subtle);
+    }
+    /* トグル（セグメント）ボタン群 */
+    .seg {
+      display: inline-flex; flex-wrap: wrap; gap: 2px;
+      padding: 3px; border-radius: var(--r-sm);
+      background: var(--bg-subtle); border: 1px solid var(--border);
+    }
+    .seg button {
+      appearance: none; border: none; cursor: pointer;
+      padding: 6px 12px; border-radius: 4px; min-height: 34px;
+      font: inherit; font-size: 0.85rem; color: var(--text-muted);
+      background: transparent; line-height: 1;
+    }
+    .seg button[aria-pressed="true"] {
+      background: var(--bg-elevated); color: var(--accent);
+      font-weight: 700; box-shadow: var(--shadow-sm);
+    }
+    .seg button:hover:not([aria-pressed="true"]) { color: var(--text); }
+    .seg-label { font-size: 0.8rem; color: var(--text-muted); margin-bottom: 4px; display: block; }
+    /* 適合状態バッジ */
+    .fit-badge {
+      display: inline-block; padding: 2px 10px; border-radius: var(--r-pill);
+      font-size: 0.82rem; font-weight: 700; font-family: var(--font-mono);
+    }
+    .fit-badge.ok  { color: #fff; background: var(--ok); }
+    .fit-badge.off { color: #fff; background: var(--warn); }
+    @media (pointer: coarse) { .seg button { min-height: 44px; } }
+  </style>
+</head>
+
+<!-- data-katex-auto: 読み込み完了後に本文の $...$ を自動描画（katex-setup.js） -->
+<body data-katex-auto>
+
+  <!-- ==========================================================================
+       サイトヘッダ（固定）
+       ========================================================================== -->
+  <header class="site-header">
+    <div class="brand"><span class="ch-no">14章</span>応力法（適合法・重ね合わせ）</div>
+    <nav>
+      <a class="nav-btn" href="../index.html">ホーム</a>
+      <a class="nav-btn" href="ch13_unit-load.html">← 前章</a>
+      <a class="nav-btn" href="ch15_slope-deflection.html">次章 →</a>
+    </nav>
+  </header>
+
+  <main class="content">
+
+    <!-- ====================== 1) 導入 ====================== -->
+    <h1>応力法 — 余力で静定化し、適合条件で解く</h1>
+    <p class="lead">
+      これまで扱ってきた静定構造は、つり合い式だけで反力・断面力が決まった。しかし支点や部材が
+      「余分」にある<strong>不静定構造</strong>では、つり合い式が足りず解けない。応力法（適合法）は、
+      余分な拘束力を未知の<strong>余力 $X$</strong>（不静定力）とみなして一旦取り除き、静定な基本系に直してから、
+      「取り除いた点の変位は本当は $0$」という<strong>適合条件</strong>で $X$ を決める方法だ。
+      1次不静定の代表例・先端支持片持梁（propped cantilever）で、余力 $X$ を動かすと先端たわみと $M$ 図が
+      どう変わるかを体感しよう。
+    </p>
+
+    <!-- ====================== 2) 理論①: 考え方 ====================== -->
+    <h2>理論①：余力で静定化する（重ね合わせ）</h2>
+    <p>
+      $n$ 次不静定の構造は、余分な拘束を $n$ 個外すとちょうど静定になる。外した拘束が担っていた力を
+      未知の<strong>余力 $X_1,\dots,X_n$</strong> として復活させる。1次不静定なら余力は1つ $X$ である。
+      こうしてできた静定構造を<strong>静定基本系</strong>と呼ぶ。
+    </p>
+    <p>
+      静定基本系に対して、次の2つの状態を別々に解いて<strong>重ね合わせる</strong>のが応力法の核心である。
+    </p>
+    <ul>
+      <li><strong>0系</strong>：実荷重だけを載せ、余力は $X=0$ とした静定系。</li>
+      <li><strong>1系</strong>：実荷重を外し、余力の位置に単位荷重 $X=1$ だけを載せた静定系。</li>
+    </ul>
+    <p>
+      実際の状態は「0系」＋「$X$ 倍した1系」の重ね合わせで表せる。線形（弾性・微小変形）だからこそ
+      成り立つ重ね合わせの原理である。
+    </p>
+    <div class="callout key">
+      <p class="callout-title">要点：不静定 → 静定 ×（重ね合わせ）</p>
+      <p>
+        余力 $X$ を「未知の外力」として取り出せば、あとは<strong>静定構造の計算</strong>だけで済む。
+        0系と1系はどちらも静定なので、これまで学んだ反力・断面力・たわみの手法がそのまま使える。
+      </p>
+    </div>
+
+    <!-- ====================== 3) 理論②: 適合条件 ====================== -->
+    <h2>理論②：適合条件から $X$ を解く</h2>
+    <p>
+      余力 $X$ を求める鍵は、<strong>「取り除いた拘束点の変位は、実際には $0$」</strong>という条件だ。
+      これを<strong>適合条件（変位の適合性）</strong>という。先端支持片持梁なら、外したローラ位置の
+      鉛直たわみは本来 $0$（ローラがあるので沈まない）でなければならない。
+    </p>
+    <p>
+      その点の変位を、0系での変位 $\delta_{10}$ と、1系での変位 $\delta_{11}$（単位余力あたり）で表すと、
+      重ね合わせにより実際の変位は $\delta_{10} + X\,\delta_{11}$。これが $0$ に等しい。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(1)</span>
+      $$ \delta_{10} + X\,\delta_{11} = 0 \quad\Longrightarrow\quad X = -\,\frac{\delta_{10}}{\delta_{11}} $$
+    </div>
+    <p>
+      ここで $\delta_{10}$ は「0系で余力位置に生じる変位」、$\delta_{11}$ は「1系（$X=1$）で余力位置に生じる変位」。
+      いずれも<strong>単位荷重法</strong>（前章）で計算できる。添字の読み方は「$\delta_{ij}$＝$j$ 系が作る $i$ 番目の余力位置の変位」。
+      1次不静定なら $i=j=1$ の1式だけである。
+    </p>
+    <div class="callout info">
+      <p class="callout-title">$\delta_{11}$ は必ず正（柔性係数）</p>
+      <p>
+        $\delta_{11}$ は「単位の余力方向に単位荷重を載せたときの、その方向の変位」なので、
+        仮想仕事の性質から<strong>必ず正</strong>になる（構造の<strong>柔性</strong>を表す）。
+        したがって $X$ の符号は $-\delta_{10}$ の符号、すなわち実荷重が余力位置を
+        どちら向きに動かすかで決まる。
+      </p>
+    </div>
+
+    <!-- ====================== 4) 理論③: 応力の重ね合わせ ====================== -->
+    <h2>理論③：断面力も重ね合わせる</h2>
+    <p>
+      余力 $X$ が決まれば、任意点の曲げモーメント（や軸力・せん断力）も同じ重ね合わせで求まる。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(2)</span>
+      $$ M(x) = M_0(x) + X\,M_1(x) $$
+    </div>
+    <p>
+      $M_0$ は0系（実荷重）の $M$ 図、$M_1$ は1系（$X=1$）の $M$ 図。$X$ を掛けた1系を0系に足すと、
+      不静定構造の本当の $M$ 図が現れる。この考え方は $\delta_{10},\delta_{11}$ を単位荷重法で
+      $\displaystyle \delta_{10}=\int\frac{M_0 M_1}{EI}dx,\quad \delta_{11}=\int\frac{M_1^2}{EI}dx$
+      と計算するときにも直結する。
+    </p>
+
+    <!-- ====================== 4.5) 導出: propped cantilever を第一原理から ====================== -->
+    <h2>導出：先端支持片持梁を第一原理から解く</h2>
+    <p>
+      抽象論を、代表例（等分布 $w$ を受ける先端支持片持梁、スパン $L$、$EI$ 一定）で最後まで手を動かして導く。
+      結論の $X=\tfrac{3wL}{8}$、固定端 $M=-\tfrac{wL^2}{8}$ が「なぜそうなるか」を、
+      単位荷重法の積分から一段ずつ追う。
+    </p>
+
+    <div class="callout key">
+      <p class="callout-title">前提・符号規約（この導出で一貫）</p>
+      <ul>
+        <li>座標 $x$ は<strong>固定端 $x=0$</strong> から<strong>先端 $x=L$</strong>（ローラ位置）へ取る。</li>
+        <li>曲げモーメント $M$：サギング（下に凸）を正、ホギング（上に凸）を負。</li>
+        <li>たわみ $\delta$：<strong>下向きを正</strong>。余力 $X$：先端の鉛直反力、<strong>上向きを正</strong>。</li>
+        <li>静定基本系＝ローラを外した<strong>片持梁</strong>（左端固定・右端自由）。$EI$ は一定。</li>
+      </ul>
+    </div>
+
+    <h3>ステップ1：0系・1系の曲げモーメント $M_0(x),\ M_1(x)$</h3>
+    <p>
+      静定基本系の先端 $x=L$ を自由端とし、そこから距離 $s=L-x$ で切って残った側のモーメントを数える。
+      <strong>0系</strong>は実荷重 $w$ のみ。先端から $s$ の区間に載る等分布の合力 $ws$ が重心 $s/2$ に作用するので、
+      切断点まわりのモーメントは（ホギング＝負）
+    </p>
+    <div class="formula">
+      <span class="formula-label">(3)</span>
+      $$ M_0(x) = -\,\frac{w\,(L-x)^2}{2} \qquad\Bigl(=-\tfrac{w}{2}s^2,\ \ s=L-x\Bigr) $$
+    </div>
+    <p>
+      <strong>1系</strong>は先端に上向き単位荷重 $X{=}1$ のみ。先端から距離 $s=L-x$ の点では、
+      上向き単位力が距離 $s$ のてこ腕で<strong>サギング＝正</strong>のモーメントを作る。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(4)</span>
+      $$ M_1(x) = +\,(L-x) \qquad\Bigl(=s\Bigr) $$
+    </div>
+
+    <h3>ステップ2：単位荷重法で $\delta_{10}$ と $\delta_{11}$ を積分する</h3>
+    <p>
+      余力位置（先端）の変位は単位荷重法 $\displaystyle \delta=\int_0^L \frac{M\,M_1}{EI}\,dx$ で得る。
+      掛ける「仮想単位荷重の $M$ 図」はどちらも $M_1=L-x$ である。まず $\delta_{10}$（0系が作る先端たわみ）：
+    </p>
+    <div class="formula">
+      <span class="formula-label">(5)</span>
+      $$ \delta_{10} = \int_0^L \frac{M_0\,M_1}{EI}\,dx
+        = \frac{1}{EI}\int_0^L \Bigl(-\tfrac{w}{2}(L-x)^2\Bigr)\,(L-x)\,dx
+        = -\frac{w}{2EI}\int_0^L (L-x)^3\,dx $$
+    </div>
+    <p>
+      置換 $s=L-x,\ ds=-dx$ で $\displaystyle \int_0^L (L-x)^3 dx=\int_0^L s^3 ds=\tfrac{L^4}{4}$。したがって
+    </p>
+    <div class="formula">
+      <span class="formula-label">(6)</span>
+      $$ \delta_{10} = -\frac{w}{2EI}\cdot\frac{L^4}{4} = -\,\frac{wL^4}{8EI} $$
+    </div>
+    <p>
+      符号は<strong>負</strong>＝仮想仕事の座標系（$M_1>0$ の向き＝上向き）に対して負、
+      すなわち実際は<strong>下向きに $\dfrac{wL^4}{8EI}$ 沈む</strong>という意味。以後は「下向き正」で
+      $\delta_{10}=+\dfrac{wL^4}{8EI}$ と扱う。次に柔性 $\delta_{11}$（1系が作る先端たわみ）：
+    </p>
+    <div class="formula">
+      <span class="formula-label">(7)</span>
+      $$ \delta_{11} = \int_0^L \frac{M_1^2}{EI}\,dx
+        = \frac{1}{EI}\int_0^L (L-x)^2\,dx
+        = \frac{1}{EI}\int_0^L s^2\,ds
+        = \frac{L^3}{3EI} \;>\;0 $$
+    </div>
+    <p>
+      $M_1^2\ge 0$ を積分するので $\delta_{11}$ は<strong>必ず正</strong>（構造の柔性）。これで材料公式に頼らず、
+      $\delta_{10}=\dfrac{wL^4}{8EI}$ と $\delta_{11}=\dfrac{L^3}{3EI}$ を積分から導けた。
+    </p>
+
+    <h3>ステップ3：適合条件で余力 $X$ を解く</h3>
+    <p>
+      「先端の実際のたわみは $0$」＝適合条件(1) $\delta_{10}+X\,\delta_{11}=0$ に代入する。ここで $X$ は上向き反力で、
+      下向き $\delta_{10}$ を打ち消すから $\delta = \delta_{10}-X\,\delta_{11}=0$ と書いてもよい（符号は同じ結論）。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(8)</span>
+      $$ X = \frac{\delta_{10}}{\delta_{11}}
+        = \frac{\;wL^4/(8EI)\;}{\;L^3/(3EI)\;}
+        = \frac{wL^4}{8EI}\cdot\frac{3EI}{L^3}
+        = \frac{3wL}{8} $$
+    </div>
+    <p>
+      $EI$ が約分で消えることに注目。<strong>不静定力 $X$ は剛性 $EI$ によらず、荷重と幾何だけで決まる</strong>
+      （$EI$ 一様のとき）。これが不静定でも「反力比」が材料に依存しない理由だ。
+    </p>
+
+    <h3>ステップ4：断面力を重ね合わせ、固定端モーメントを得る</h3>
+    <p>
+      $M(x)=M_0(x)+X\,M_1(x)$ に(3)(4)(8)を代入。固定端 $x=0$ では $M_0(0)=-\dfrac{wL^2}{2}$、$M_1(0)=L$ なので
+    </p>
+    <div class="formula">
+      <span class="formula-label">(9)</span>
+      $$ M(0) = -\frac{wL^2}{2} + \frac{3wL}{8}\cdot L
+        = -\frac{wL^2}{2} + \frac{3wL^2}{8}
+        = -\frac{4wL^2}{8}+\frac{3wL^2}{8}
+        = -\,\frac{wL^2}{8} $$
+    </div>
+    <p>
+      これが有名な propped cantilever の固定端モーメント $-\dfrac{wL^2}{8}$。中央集中 $P$（$x=L/2$）でも
+      同じ手順で $\delta_{10}=\dfrac{5PL^3}{48EI}$、$X=\dfrac{5P}{16}$、固定端 $M=-\dfrac{3PL}{16}$ が得られる
+      （下のビューアで数値検算できる）。
+    </p>
+
+    <!-- ====================== 5) インタラクティブ①: 適合法ビューア ====================== -->
+    <h2>インタラクティブ①：適合法ビューア（先端支持片持梁）</h2>
+    <p>
+      左端固定・右端ローラの<strong>1次不静定梁</strong>。ローラを外した静定基本系（片持梁）を考え、
+      ローラ反力を余力 $X$（上向き正）とする。スライダーで $X$ を変えると、先端たわみ
+      $\delta = \delta_{10} - X\,\delta_{11}$（下向き正）と $M$ 図（$M=M_0+X\,M_1$）がその場で変化する。
+      <strong>先端のティール色のドットを上下にドラッグ</strong>しても $X$ を直接動かせる（スライダーと連動）。
+      荷重の大きさを2倍にすれば、荷重矢印・$M$ 図の高さ・たわみ量もおよそ2倍に伸びる。
+      $\delta = 0$ になる $X$ が正解の反力だ。「$\delta=0$ を自動で探す」を押すと理論値へ吸い付く。
+    </p>
+
+    <figure class="figure-card">
+      <div class="sv-panel">
+        <svg id="fig1" viewBox="0 0 720 360" role="img"
+             aria-label="先端支持片持梁の適合法ビューア。余力Xを変えると先端たわみとM図（M0+X·M1）が変化する図"></svg>
+        <div id="fig1-fallback" class="sv-fallback" hidden>
+          図の描画ライブラリ（structviz.js）を読み込めませんでした。数式・本文・数値は表示されます。
+        </div>
+      </div>
+
+      <div class="sv-controls">
+        <div class="sv-control" style="flex-basis:100%;">
+          <span class="seg-label">実荷重の種類</span>
+          <div class="seg" id="seg-load" role="group" aria-label="実荷重の選択">
+            <button type="button" data-val="udl" aria-pressed="true">等分布荷重 w</button>
+            <button type="button" data-val="point" aria-pressed="false">中央集中荷重 P</button>
+          </div>
+        </div>
+        <div class="sv-control">
+          <label for="mag">荷重の大きさ <span class="val" id="mag-val">6 kN/m</span></label>
+          <input class="sv-slider" type="range" id="mag" min="2" max="12" step="1" value="6">
+        </div>
+        <div class="sv-control">
+          <label for="xred">余力 X（先端反力・上向き） <span class="val" id="xred-val">0.0 kN</span></label>
+          <input class="sv-slider" type="range" id="xred" min="0" max="24" step="0.5" value="0">
+        </div>
+        <button class="sv-btn" id="solve" type="button">δ=0 を自動で探す ▶</button>
+        <button class="sv-btn ghost" id="reset" type="button">X=0 に戻す</button>
+      </div>
+
+      <div class="sv-readout">
+        <span class="rd"><span class="k" id="mag-k">w =</span><span class="v num" id="rd-mag">6 kN/m</span></span>
+        <span class="rd"><span class="k">L =</span><span class="v num">4.0 m</span></span>
+        <span class="rd"><span class="k">δ₁₀ =</span><span class="v num" id="rd-d10">—</span></span>
+        <span class="rd"><span class="k">δ₁₁ =</span><span class="v num" id="rd-d11">—</span></span>
+        <span class="rd"><span class="k">δ =</span><span class="v num" id="rd-delta">—</span></span>
+        <span class="rd"><span class="k">正解 X =</span><span class="v num" id="rd-xstar">—</span></span>
+        <span class="rd"><span class="k">M(固定端) =</span><span class="v num" id="rd-mfix">—</span></span>
+        <span class="rd"><span id="rd-fit" class="fit-badge off">未適合</span></span>
+      </div>
+
+      <!-- (3) ライブ代入数式：スライダー/ドラッグに追従して X と δ を数値で描き直す -->
+      <div class="mathlive-wrap" style="padding:var(--sp-3) var(--sp-4); border-top:1px solid var(--border); background:var(--bg-subtle); overflow-x:auto;">
+        <div class="seg-label" style="margin-bottom:6px;">ライブ代入（現在値を式に代入）</div>
+        <div id="live-xstar" style="min-height:2.2em;">X* = δ₁₀/δ₁₁ = …</div>
+        <div id="live-delta" style="min-height:2.0em; margin-top:6px;">δ = δ₁₀ − X·δ₁₁ = …</div>
+        <div id="live-mfix" style="min-height:2.0em; margin-top:6px;">M(固定端) = M₀+X·M₁ = …</div>
+        <p style="font-size:0.78rem; color:var(--text-muted); margin:6px 0 0;">
+          <span style="color:#b91c1c; font-weight:700;">赤字</span>＝代入した現在値、
+          <span style="color:#2563eb; font-weight:700;">青字</span>＝計算結果。スライダーやドラッグを動かすと各数値と結果が変わる。
+        </p>
+      </div>
+
+      <div class="legend">
+        <span class="chip"><span class="swatch" style="background:var(--c-load)"></span>実荷重</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-reaction)"></span>余力 X（先端反力）</span>
+        <span class="chip"><span class="swatch line" style="background:var(--c-undeformed)"></span>変形前</span>
+        <span class="chip"><span class="swatch line" style="background:var(--c-deformed)"></span>変形後（先端たわみ δ）</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-moment)"></span>M図（M₀+X·M₁）</span>
+      </div>
+
+      <figcaption class="fig-caption">
+        <span class="fig-label">図 1</span>
+        余力 $X$ を動かすと先端たわみ $\delta$ と $M$ 図が連動して変化する。$\delta$ が $0$（緑バッジ）になる
+        $X$ が真の先端反力。等分布では $X = \tfrac{3wL}{8}$、固定端モーメントは $-\tfrac{wL^2}{8}$ に一致する。
+        （たわみの表示倍率は自動調整、数値は実スケール。$EI$ は一定。）
+      </figcaption>
+    </figure>
+
+    <div class="callout info">
+      <p class="callout-title">ビューアが使う閉形式（数値検算に使用）</p>
+      <p>静定基本系＝左端固定の片持梁（スパン $L$、先端＝ローラ位置）。0系変位 $\delta_{10}$（下向き正）と柔性 $\delta_{11}$：</p>
+      <p>
+        等分布 $w$：$\delta_{10}=\dfrac{wL^4}{8EI}$、集中 $P$（中央 $x=L/2$）：$\delta_{10}=\dfrac{5PL^3}{48EI}$、
+        単位先端荷重：$\delta_{11}=\dfrac{L^3}{3EI}$
+      </p>
+      <p>
+        よって余力 $X=-\dfrac{\delta_{10}}{\delta_{11}}$（下向き $\delta_{10}$ を上向き $X$ で打ち消す）：
+        等分布 $X=\dfrac{3wL}{8}$、中央集中 $X=\dfrac{5P}{16}$。
+      </p>
+      <p>
+        断面力は $M(x)=M_0(x)+X\,M_1(x)$。固定端モーメントは等分布で $-\dfrac{wL^2}{8}$、
+        中央集中で $-\dfrac{3PL}{16}$。
+      </p>
+    </div>
+
+    <!-- ====================== 6) インタラクティブ②: 重ね合わせスライダー ====================== -->
+    <h2>インタラクティブ②：$M$ 図の重ね合わせ</h2>
+    <p>
+      $M = M_0 + X\,M_1$ を「図」で分解して見よう。左に<strong>0系の $M_0$ 図</strong>、
+      中央に<strong>$X$ 倍した1系の $X\,M_1$ 図</strong>、右にその<strong>合成 $M$ 図</strong>を並べる。
+      $X$ スライダーを動かすと、中央と右の図が連動して変わる。正解の $X$（$=3wL/8$）にすると、
+      合成 $M$ 図が本当の不静定 $M$ 図（固定端 $-wL^2/8$、途中で符号反転）になる。
+    </p>
+
+    <figure class="figure-card">
+      <div class="sv-panel">
+        <svg id="fig2" viewBox="0 0 720 300" role="img"
+             aria-label="0系M0図・X倍1系XM1図・合成M図を並べて重ね合わせを示す図"></svg>
+        <div id="fig2-fallback" class="sv-fallback" hidden>
+          図の描画ライブラリ（structviz.js）を読み込めませんでした。数式・本文・数値は表示されます。
+        </div>
+      </div>
+
+      <div class="sv-controls">
+        <div class="sv-control">
+          <label for="xred2">余力 X <span class="val" id="xred2-val">4.0 kN</span></label>
+          <input class="sv-slider" type="range" id="xred2" min="0" max="24" step="0.5" value="4">
+        </div>
+        <button class="sv-btn" id="setstar" type="button">正解 X = 3wL/8 にする</button>
+      </div>
+
+      <div class="sv-readout">
+        <span class="rd"><span class="k">w =</span><span class="v num">6 kN/m</span></span>
+        <span class="rd"><span class="k">L =</span><span class="v num">4.0 m</span></span>
+        <span class="rd"><span class="k">X =</span><span class="v num" id="rd2-x">4.0 kN</span></span>
+        <span class="rd"><span class="k">M(固定端) = M₀+X·M₁ =</span><span class="v num" id="rd2-mfix">—</span></span>
+      </div>
+
+      <div class="legend">
+        <span class="chip"><span class="swatch" style="background:var(--c-moment)"></span>M₀（0系・紫）</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-reaction)"></span>X·M₁（1系×X・ティール）</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-tension)"></span>M = M₀+X·M₁（合成・青）</span>
+      </div>
+
+      <figcaption class="fig-caption">
+        <span class="fig-label">図 2</span>
+        $M_0$（実荷重・単純片持ちのホギング）と $X\,M_1$（先端上向き反力のサギング）を足すと合成 $M$ 図になる。
+        $X$ を大きくすると固定端モーメントが $-wL^2/2$ 側から $0$ 側へ、正解 $X=3wL/8$ で $-wL^2/8$ に落ち着く。
+      </figcaption>
+    </figure>
+
+    <!-- ====================== 7) 解き方の手順 ====================== -->
+    <h2>解き方の手順（1次不静定）</h2>
+    <ol class="steps">
+      <li class="step">
+        <p class="step-title">余力を選び、静定基本系を作る</p>
+        <p>
+          不静定次数だけ拘束を外す。1次なら1つ。外した拘束力を余力 $X$ とし、残りが静定になるよう選ぶ
+          （先端支持片持梁ならローラを外して片持梁に）。選び方は自由だが、$\delta$ が計算しやすい系を選ぶと楽。
+        </p>
+      </li>
+      <li class="step">
+        <p class="step-title">0系・1系で変位係数を求める</p>
+        <p>
+          0系（実荷重のみ）で余力位置の変位 $\delta_{10}$、1系（$X=1$）で $\delta_{11}$ を単位荷重法で計算する。
+          $\displaystyle \delta_{10}=\int\frac{M_0M_1}{EI}dx,\ \delta_{11}=\int\frac{M_1^2}{EI}dx$。
+        </p>
+      </li>
+      <li class="step">
+        <p class="step-title">適合条件で $X$ を解き、断面力を重ね合わせる</p>
+        <p>
+          $\delta_{10}+X\delta_{11}=0$ より $X=-\delta_{10}/\delta_{11}$。得た $X$ を用いて
+          $M=M_0+XM_1$ で最終 $M$ 図を作り、必要なら反力・せん断力も同様に重ね合わせて完成。
+        </p>
+      </li>
+    </ol>
+
+    <!-- ====================== 8) 演習（quiz） ====================== -->
+    <h2>演習</h2>
+
+    <div class="quiz" id="quiz1">
+      <p class="quiz-q">
+        1次不静定構造を応力法で解くとき、余力 $X$ を決める条件は次のどれ？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">全断面でつり合い $\sum F=0$</button>
+        <button class="quiz-opt" type="button" data-correct>取り除いた拘束点の変位が $0$（適合条件）</button>
+        <button class="quiz-opt" type="button">最大たわみが最小になること</button>
+        <button class="quiz-opt" type="button">曲げモーメントが $0$ になること</button>
+      </div>
+      <p class="quiz-feedback" id="quiz1-fb"></p>
+    </div>
+
+    <div class="quiz" id="quiz2">
+      <p class="quiz-q">
+        等分布荷重 $w$ を受ける先端支持片持梁（スパン $L$）の<strong>先端反力</strong> $X$ は？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">$\dfrac{wL}{2}$</button>
+        <button class="quiz-opt" type="button" data-correct>$\dfrac{3wL}{8}$</button>
+        <button class="quiz-opt" type="button">$\dfrac{5wL}{8}$</button>
+        <button class="quiz-opt" type="button">$\dfrac{wL}{8}$</button>
+      </div>
+      <p class="quiz-feedback" id="quiz2-fb"></p>
+    </div>
+
+    <div class="quiz" id="quiz3">
+      <p class="quiz-q">
+        適合条件 $\delta_{10}+X\delta_{11}=0$ の $\delta_{11}$ について正しいのは？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">実荷重の大きさに比例する</button>
+        <button class="quiz-opt" type="button">符号は正にも負にもなる</button>
+        <button class="quiz-opt" type="button" data-correct>常に正（構造の柔性）で、$EI$ が大きいほど小さい</button>
+        <button class="quiz-opt" type="button">$X$ の値に依存して変わる</button>
+      </div>
+      <p class="quiz-feedback" id="quiz3-fb"></p>
+    </div>
+
+    <!-- ====================== 9) まとめ ====================== -->
+    <h2>まとめ</h2>
+    <ul>
+      <li>応力法（適合法）：不静定次数だけ拘束を外して余力 $X$ とし、静定基本系に直す。</li>
+      <li>0系（実荷重）と1系（$X=1$）を重ね合わせ。実状態 ＝ 0系 ＋ $X$×1系。</li>
+      <li>適合条件：取り除いた拘束点の変位は $0$ → $\delta_{10}+X\delta_{11}=0$ → $X=-\delta_{10}/\delta_{11}$。</li>
+      <li>$\delta_{10}=\int\frac{M_0M_1}{EI}dx$、$\delta_{11}=\int\frac{M_1^2}{EI}dx$（単位荷重法）。$\delta_{11}>0$。</li>
+      <li>断面力も重ね合わせ：$M=M_0+XM_1$。等分布 propped cantilever は $X=\tfrac{3wL}{8}$、固定端 $M=-\tfrac{wL^2}{8}$。</li>
+      <li><strong>次章（第15章・たわみ角法）への橋渡し</strong>：応力法は「力（余力）」を未知数にした。
+          次章では逆に「たわみ角・変位」を未知数にする<strong>変位法</strong>を学び、両者の対比で不静定解法の全体像をつかむ。</li>
+    </ul>
+
+  </main>
+
+  <!-- ==========================================================================
+       章スクリプト。structviz.js 未読込でも本文・数式・数値が壊れない安全設計。
+       数値計算（純粋関数）は描画から分離。読み出しは常時更新、描画は try/catch。
+       ========================================================================== -->
+  <script>
+  (function () {
+    "use strict";
+
+    /* ---- 共通定数 ---- */
+    var L = 4;        // スパン [m]
+    var EI = 1;       // 曲げ剛性（相対値。δの比だけが物理的に意味を持つ）
+
+    /* =========================================================================
+       純粋関数：先端支持片持梁の応力法。静定基本系＝左端固定の片持梁。
+       x は固定端 x=0 から先端 x=L。M サギング正・ホギング負。δ 下向き正。
+       ========================================================================= */
+    var fm = {
+      // 0系変位 δ10（先端たわみ・下向き正）。load:'udl'(w) / 'point'(中央集中P)
+      d10: function (load, mag) {
+        if (load === "udl") return mag * Math.pow(L, 4) / (8 * EI);       // wL^4/8EI
+        return 5 * mag * Math.pow(L, 3) / (48 * EI);                       // 中央集中: 5PL^3/48EI
+      },
+      // 1系柔性 δ11（先端単位上向き荷重による先端たわみの大きさ）= L^3/3EI
+      d11: function () { return Math.pow(L, 3) / (3 * EI); },
+      // 正解余力 X* = δ10/δ11（上向きで下向きδ10を打ち消す）
+      xStar: function (load, mag) { return fm.d10(load, mag) / fm.d11(); },
+      // 実際の先端たわみ δ = δ10 - X·δ11（下向き正; 上向きXは沈みを減らす）
+      delta: function (load, mag, X) { return fm.d10(load, mag) - X * fm.d11(); },
+
+      // 0系 M0(x)（実荷重のみ, 片持ち固定端0）。ホギング負。
+      M0: function (x, load, mag) {
+        if (load === "udl") {
+          var a = L - x;
+          return -mag * a * a / 2;                     // -w(L-x)^2/2
+        } else {
+          // 中央集中 P at x=L/2。固定端側 x<=L/2 のみモーメント発生。
+          var b = L / 2;
+          return (x <= b) ? -mag * (b - x) : 0;         // -P(L/2 - x)
+        }
+      },
+      // 1系 M1(x): 先端上向き単位荷重。M1 = +(L-x)（サギング正）
+      M1: function (x) { return (L - x); },
+      // 合成 M(x) = M0 + X·M1
+      M: function (x, load, mag, X) { return fm.M0(x, load, mag) + X * fm.M1(x); }
+    };
+
+    function svReady() {
+      return (typeof window.SV !== "undefined") && (typeof window.SV.Frame === "function");
+    }
+    function showFallback(svg, fb) {
+      if (svg) svg.style.display = "none";
+      if (fb) fb.hidden = false;
+    }
+    function ready(fn) {
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", fn, { once: true });
+      } else { fn(); }
+    }
+
+    /* =========================================================================
+       図1：適合法ビューア
+       ========================================================================= */
+    (function fig1() {
+      var svg = document.getElementById("fig1");
+      var fb = document.getElementById("fig1-fallback");
+      var segLoad = document.getElementById("seg-load");
+      var magSlider = document.getElementById("mag");
+      var xSlider = document.getElementById("xred");
+      var magVal = document.getElementById("mag-val");
+      var xVal = document.getElementById("xred-val");
+      var magK = document.getElementById("mag-k");
+      var rdMag = document.getElementById("rd-mag");
+      var rdD10 = document.getElementById("rd-d10");
+      var rdD11 = document.getElementById("rd-d11");
+      var rdDelta = document.getElementById("rd-delta");
+      var rdXstar = document.getElementById("rd-xstar");
+      var rdMfix = document.getElementById("rd-mfix");
+      var rdFit = document.getElementById("rd-fit");
+      var solveBtn = document.getElementById("solve");
+      var resetBtn = document.getElementById("reset");
+      var liveXstar = document.getElementById("live-xstar");
+      var liveDelta = document.getElementById("live-delta");
+      var liveMfix = document.getElementById("live-mfix");
+
+      var state = { load: "udl", mag: 6, X: 0 };
+      var hasSV = svReady();
+      var anim = null;
+
+      /* ★(2)比例化のための固定スケール（オートフィット廃止）。
+         状態に依存しない定数。荷重・X を変えると図形が値に比例して動く。
+         - MSC: M[kN·m] → model単位（下段M図の高さ）。基準 |M0(0)|_max=wL^2/2 の
+                最大想定(w=12)=96 が model高 1.9 になるよう固定。
+         - DSC: δ[/EI] → model単位（先端たわみの描画高さ）。基準 δ10_max(w=12)=384 が
+                model高 1.4 になるよう固定。→ w や X に厳密比例。
+         - 荷重矢印長も mag に比例（px, 視認クランプ付き）。 */
+      var MSC = 1.9 / (12 * L * L / 2);        // = 1.9/96
+      var DSC = 1.4 / (12 * Math.pow(L, 4) / (8 * EI)); // = 1.4/384
+      function loadLenPx() {                    // 集中/分布の矢印長[px]、mag比例
+        return Math.max(20, Math.min(66, 12 + state.mag * 2.2));
+      }
+
+      function loadUnit() { return state.load === "udl" ? "kN/m" : "kN"; }
+      function loadSym() { return state.load === "udl" ? "w" : "P"; }
+
+      // 読み出し（ライブラリ非依存で常時更新）
+      function updateReadout() {
+        var d10 = fm.d10(state.load, state.mag);
+        var d11 = fm.d11();
+        var delta = fm.delta(state.load, state.mag, state.X);
+        var xstar = fm.xStar(state.load, state.mag);
+        var mfix = fm.M(0, state.load, state.mag, state.X);
+        magVal.textContent = state.mag + " " + loadUnit();
+        xVal.textContent = state.X.toFixed(1) + " kN";
+        magK.textContent = loadSym() + " =";
+        rdMag.textContent = state.mag + " " + loadUnit();
+        rdD10.textContent = d10.toFixed(1) + " /EI";   // 下向き正
+        rdD11.textContent = d11.toFixed(2) + " /EI";
+        rdDelta.textContent = delta.toFixed(2) + " /EI";
+        rdXstar.textContent = xstar.toFixed(2) + " kN";
+        rdMfix.textContent = mfix.toFixed(2) + " kN·m";
+        var fit = Math.abs(delta) < 0.05 * Math.max(1, Math.abs(d10));
+        rdFit.textContent = fit ? "適合 δ≈0" : "未適合";
+        rdFit.className = "fit-badge " + (fit ? "ok" : "off");
+        updateLiveMath(d10, d11, delta, xstar, mfix);
+      }
+
+      /* (3) ライブ代入数式：記号式 = 代入式 = 結果 を毎回描き直す。
+         赤字=代入した現在値、青字=計算結果。X* / δ / M(固定端) の3本。 */
+      function updateLiveMath(d10, d11, delta, xstar, mfix) {
+        if (!liveXstar) return;
+        var R = "\\textcolor{#b91c1c}{";   // 赤（代入値）
+        var B = "\\textcolor{#2563eb}{";   // 青（結果）
+        var d10Tex, xTex;
+        if (state.load === "udl") {
+          // δ10 = wL^4/8EI, δ11 = L^3/3EI, X* = 3wL/8
+          d10Tex = "\\delta_{10}=\\dfrac{wL^4}{8EI}"
+            + "=\\dfrac{" + R + state.mag + "}\\cdot " + R + L + "}^4}{8\\,EI}"
+            + "=" + B + d10.toFixed(1) + "}/EI";
+          xTex = "X^\\ast=\\dfrac{\\delta_{10}}{\\delta_{11}}=\\dfrac{3wL}{8}"
+            + "=\\dfrac{3\\cdot" + R + state.mag + "}\\cdot" + R + L + "}}{8}"
+            + "=" + B + xstar.toFixed(2) + "}\\ \\text{kN}";
+        } else {
+          // δ10 = 5PL^3/48EI, X* = 5P/16
+          d10Tex = "\\delta_{10}=\\dfrac{5PL^3}{48EI}"
+            + "=\\dfrac{5\\cdot" + R + state.mag + "}\\cdot " + R + L + "}^3}{48\\,EI}"
+            + "=" + B + d10.toFixed(1) + "}/EI";
+          xTex = "X^\\ast=\\dfrac{\\delta_{10}}{\\delta_{11}}=\\dfrac{5P}{16}"
+            + "=\\dfrac{5\\cdot" + R + state.mag + "}}{16}"
+            + "=" + B + xstar.toFixed(2) + "}\\ \\text{kN}";
+        }
+        var dTex = "\\delta=\\delta_{10}-X\\,\\delta_{11}"
+          + "=" + R + d10.toFixed(1) + "}-" + R + state.X.toFixed(1) + "}\\cdot" + R + d11.toFixed(2) + "}"
+          + "=" + B + delta.toFixed(2) + "}/EI";
+        var mfix0 = fm.M0(0, state.load, state.mag);
+        var mTex = "M_{\\text{固}}=M_0+X\\,M_1"
+          + "=" + R + mfix0.toFixed(1) + "}+" + R + state.X.toFixed(1) + "}\\cdot" + R + L + "}"
+          + "=" + B + mfix.toFixed(2) + "}\\ \\text{kN}\\!\\cdot\\!\\text{m}";
+        if (window.SV && SV.mathLive) {
+          SV.mathLive(liveXstar, "\\;" + d10Tex + "\\quad " + xTex);
+          SV.mathLive(liveDelta, dTex);
+          SV.mathLive(liveMfix, mTex);
+        } else {
+          liveXstar.textContent = "X* = " + xstar.toFixed(2) + " kN";
+          liveDelta.textContent = "δ = " + delta.toFixed(2) + " /EI";
+          liveMfix.textContent = "M(固定端) = " + mfix.toFixed(2) + " kN·m";
+        }
+      }
+
+      // M(x) を点列化。固定端集中は折れ点があるので分割を細かく。
+      function mPoints(n) {
+        var pts = [];
+        for (var i = 0; i <= n; i++) {
+          var x = L * i / n;
+          pts.push({ x: x, val: fm.M(x, state.load, state.mag, state.X) });
+        }
+        // 中央集中の折れ点 x=L/2 を明示追加
+        if (state.load === "point") {
+          pts.push({ x: L / 2 - 1e-6, val: fm.M(L / 2 - 1e-6, state.load, state.mag, state.X) });
+          pts.push({ x: L / 2 + 1e-6, val: fm.M(L / 2 + 1e-6, state.load, state.mag, state.X) });
+          pts.sort(function (a, b) { return a.x - b.x; });
+        }
+        return pts;
+      }
+
+      var dragH = null;  // ドラッグハンドル（先端 X 用）
+
+      function draw() {
+        updateReadout();
+        if (!hasSV) return;
+        try {
+          SV.clear(svg);
+          dragH = null;
+          // 上段：梁モデル(中心 y=2.4)、下段：M図(基線 y=-1.6)
+          var f = SV.Frame(svg, {
+            xDomain: [-0.7, L + 0.9],
+            yDomain: [-4.2, 4.2],
+            padding: { top: 26, right: 40, bottom: 30, left: 40 },
+            flipY: true, width: 720, height: 360
+          });
+          var BEAM = 2.4;   // 梁の基準高さ
+
+          // --- 梁モデル（上段） ---
+          // 変形前（灰・破線）を先に
+          SV.member(f, 0, BEAM, L, BEAM, { color: "undeformed", width: 2, dashed: true });
+          SV.member(f, 0, BEAM, L, BEAM, { color: "undeformed", width: 4 });
+          SV.support(f, 0, BEAM, "fixed", { angleDeg: -90 });   // 左端固定（鉛直壁）
+          SV.support(f, L, BEAM, "roller", { size: 16 });        // 右端ローラ
+
+          // 実荷重（★矢印長を mag に比例。UDL は高さ、集中は矢印長）
+          if (state.load === "udl") {
+            SV.udl(f, 0, L, BEAM, { w: state.mag, label: "w=" + state.mag });
+          } else {
+            SV.pointLoad(f, L / 2, BEAM, { mag: state.mag, angleDeg: 90,
+              label: "P=" + state.mag, len: loadLenPx() });
+          }
+          // 余力 X（先端反力・上向き・ティール）。矢印長も X に比例（視認クランプ）。
+          var delta = fm.delta(state.load, state.mag, state.X); // 下向き正
+          var d10 = fm.d10(state.load, state.mag);
+          if (state.X > 1e-6) {
+            SV.reaction(f, L, BEAM, { comp: "V", dir: 1, label: "X=" + state.X.toFixed(1) + "kN", mag: state.X });
+          }
+
+          // --- 変形後の先端たわみ（藍・下向き）★固定スケール DSC で δ に比例 ---
+          var yTip = BEAM - clampModel(delta * DSC);   // 下向き正 → 画面下(=BEAMから下)
+          var dpts = [];
+          for (var i = 0; i <= 40; i++) {
+            var x = L * i / 40;
+            // 形状：片持ち先端たわみの相似形 y(x)=x^2(3L-x)/(2L^3)·δtip（先端で δtip）
+            var shape = x * x * (3 * L - x) / (2 * Math.pow(L, 3));
+            dpts.push({ x: x, y: BEAM - clampModel(shape * delta * DSC) });
+          }
+          SV.curve(f, dpts, { stroke: "deformed", width: 3 });
+          // 先端たわみ量マーカー＋引出線ラベル（(4)式の δ と対応・藍）
+          SV.el("circle", { cx: f.sx(L), cy: f.sy(yTip), r: 3.5, fill: "var(--c-deformed)" }, f.g);
+          SV.leader(f, L, yTip, L - 1.3, yTip - 0.55,
+            { label: "δ = " + delta.toFixed(1) + "/EI", color: "deformed", labelAnchor: "end" });
+
+          // (4) 対応ラベル：荷重記号・寸法 L を式と同じ記号で
+          SV.dimension(f, 0, L, BEAM - 2.9, "L = " + L + " m");
+
+          // ★ドラッグハンドル：先端の X を上下ドラッグで変える（掴みやすい当たり判定）。
+          // ハンドルの縦位置 = 反力矢印の高さ相当（X に比例, 視認クランプ）。上向き。
+          var hy = BEAM + clampModel(state.X * DSC * fm.d11());   // X·δ11 を DSC で高さ換算
+          var xmax = parseFloat(xSlider.max), xmin = parseFloat(xSlider.min);
+          // ドラッグの y→X 変換係数（hy = BEAM + X·d11·DSC の逆）
+          var k = fm.d11() * DSC;
+          dragH = SV.dragHandle(f, L, hy, {
+            color: "reaction", label: "Xをドラッグ", r: 7, hitR: 20, axis: "y",
+            bounds: { yMin: BEAM + xmin * k, yMax: BEAM + xmax * k },
+            onDrag: function (mx, my) {
+              var nx = (my - BEAM) / (k || 1);
+              nx = Math.max(xmin, Math.min(xmax, Math.round(nx * 2) / 2));
+              state.X = nx; xSlider.value = String(nx); draw();
+            }
+          });
+
+          // --- M図（下段, 基線 y=-1.6）★固定スケール MSC で M に比例 ---
+          var BASE = -1.6;
+          var pts = mPoints(60);
+          var dpix = pts.map(function (p) { return { x: p.x, val: BASE + p.val * MSC }; });
+          SV.diagram(f, dpix, { type: "M", baseline: BASE, stroke: "moment",
+            fill: "--c-moment-fill" });
+          // 固定端モーメント値：引出線で式の M(固定端) と対応（紫）
+          var mfix = fm.M(0, state.load, state.mag, state.X);
+          var yMfix = BASE + mfix * MSC;
+          SV.leader(f, 0.03, yMfix, 0.9, yMfix + (mfix < 0 ? -0.55 : 0.55),
+            { label: "M固=" + mfix.toFixed(1), color: "moment", labelAnchor: "start" });
+          SV.text(f.g, f.sx(L * 0.5), f.sy(BASE - 2.55),
+            "M図  M = M₀ + X·M₁", { anchor: "middle", size: 12, color: "moment", weight: 700 });
+
+          if (SV.renderMath) SV.renderMath(svg);
+        } catch (e) {
+          if (window.console) console.warn("[fig1] 描画失敗:", e);
+          hasSV = false; showFallback(svg, fb);
+        }
+      }
+      // model高クランプ（枠内に収めるが比例は保つ）
+      function clampModel(v) {
+        var lim = 1.75;
+        return v < -lim ? -lim : (v > lim ? lim : v);
+      }
+
+      // δ=0 を自動で探す（正解 X* へアニメで吸着）
+      function autoSolve() {
+        var xstar = fm.xStar(state.load, state.mag);
+        // スライダ範囲にクランプ
+        var xmax = parseFloat(xSlider.max), xmin = parseFloat(xSlider.min);
+        var target = Math.min(xmax, Math.max(xmin, xstar));
+        var start = state.X;
+        if (anim && anim.cancel) anim.cancel();
+        if (!hasSV) { state.X = target; xSlider.value = String(target); draw(); return; }
+        anim = SV.animate({
+          duration: 800, ease: "inOutCubic",
+          onUpdate: function (t, e) {
+            state.X = start + (target - start) * e;
+            xSlider.value = String(Math.round(state.X * 2) / 2);
+            draw();
+          },
+          onDone: function () { state.X = target; xSlider.value = String(Math.round(target * 2) / 2); draw(); }
+        });
+      }
+
+      /* --- トグル配線 --- */
+      function wireSeg(group, key) {
+        if (!group) return;
+        group.querySelectorAll("button").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            group.querySelectorAll("button").forEach(function (b) {
+              b.setAttribute("aria-pressed", b === btn ? "true" : "false");
+            });
+            state[key] = btn.getAttribute("data-val");
+            // 荷重種別で単位/既定値レンジ調整
+            if (key === "load") {
+              if (state.load === "udl") { magSlider.min = 2; magSlider.max = 12; magSlider.step = 1; }
+              else { magSlider.min = 4; magSlider.max = 24; magSlider.step = 1; }
+              state.mag = parseFloat(magSlider.value);
+            }
+            draw();
+          });
+        });
+      }
+      wireSeg(segLoad, "load");
+
+      if (magSlider) magSlider.addEventListener("input", function () {
+        state.mag = parseFloat(magSlider.value); draw();
+      });
+      if (xSlider) xSlider.addEventListener("input", function () {
+        state.X = parseFloat(xSlider.value); draw();
+      });
+      if (solveBtn) solveBtn.addEventListener("click", autoSolve);
+      if (resetBtn) resetBtn.addEventListener("click", function () {
+        if (anim && anim.cancel) anim.cancel();
+        state.X = 0; xSlider.value = "0"; draw();
+      });
+
+      function init() {
+        hasSV = svReady();
+        if (!hasSV) showFallback(svg, fb);
+        draw();
+      }
+      ready(init);
+    })();
+
+    /* =========================================================================
+       図2：M図の重ね合わせ（等分布固定, w=6, L=4）。3枚並置。
+       ========================================================================= */
+    (function fig2() {
+      var svg = document.getElementById("fig2");
+      var fb = document.getElementById("fig2-fallback");
+      var xSlider = document.getElementById("xred2");
+      var xVal = document.getElementById("xred2-val");
+      var setStarBtn = document.getElementById("setstar");
+      var rdX = document.getElementById("rd2-x");
+      var rdMfix = document.getElementById("rd2-mfix");
+
+      var W = 6;                      // 固定の等分布荷重
+      var state = { X: 4 };           // 既定は非正解(4)。ボタンで正解 3wL/8=9 に
+      var hasSV = svReady();
+
+      function updateReadout() {
+        var mfix = fm.M(0, "udl", W, state.X);
+        xVal.textContent = state.X.toFixed(1) + " kN";
+        rdX.textContent = state.X.toFixed(1) + " kN";
+        rdMfix.textContent = mfix.toFixed(2) + " kN·m";
+      }
+
+      // 3つのミニM図を1つのSVGに描く共通ヘルパ
+      function drawMini(f, cx0, cx1, baseY, valFn, colorName, title, msc) {
+        // 梁基線
+        SV.el("line", { x1: f.sx(cx0), y1: f.sy(baseY), x2: f.sx(cx1), y2: f.sy(baseY),
+          stroke: "var(--text-muted)", "stroke-width": 1 }, f.g);
+        var pts = [];
+        for (var i = 0; i <= 40; i++) {
+          var t = i / 40;
+          var xModel = cx0 + (cx1 - cx0) * t;       // 描画x
+          var xBeam = L * t;                         // 力学x（0..L）
+          pts.push({ x: xModel, val: baseY + valFn(xBeam) * msc });
+        }
+        SV.diagram(f, pts, { type: "M", baseline: baseY, stroke: colorName, fill: null });
+        SV.text(f.g, f.sx((cx0 + cx1) / 2), f.sy(baseY - 1.9), title,
+          { anchor: "middle", size: 11.5, color: colorName, weight: 700 });
+      }
+
+      function draw() {
+        updateReadout();
+        if (!hasSV) return;
+        try {
+          SV.clear(svg);
+          // 3列レイアウト。各列は幅Lのモデルx区間を持たせる。全体 x: 0..(3L+2gap)
+          var gap = 1.2;
+          var totalX = 3 * L + 2 * gap;
+          var f = SV.Frame(svg, {
+            xDomain: [-0.6, totalX + 0.6],
+            yDomain: [-3.4, 3.4],
+            padding: { top: 22, right: 24, bottom: 26, left: 24 },
+            flipY: true, width: 720, height: 300
+          });
+
+          var baseY = 0.2;
+          // 全図共通の縦スケール：|M0(0)|=wL^2/2 を基準に固定（列間で相対比較できる）
+          var refMax = W * L * L / 2;               // = 48
+          var msc = 1.7 / refMax;
+
+          // 列1：M0（0系, 紫）
+          drawMini(f, 0, L, baseY,
+            function (x) { return fm.M0(x, "udl", W); }, "moment", "M₀（0系）", msc);
+          // 列2：X·M1（1系×X, ティール=reaction）
+          var c0 = L + gap;
+          drawMini(f, c0, c0 + L, baseY,
+            function (x) { return state.X * fm.M1(x); }, "reaction", "X·M₁（1系×X）", msc);
+          // 列3：合成 M（青=tension系）
+          var d0 = 2 * (L + gap);
+          drawMini(f, d0, d0 + L, baseY,
+            function (x) { return fm.M(x, "udl", W, state.X); }, "tension", "M = M₀+X·M₁", msc);
+
+          // 「＋」「＝」記号
+          SV.text(f.g, f.sx(L + gap / 2), f.sy(baseY), "＋",
+            { anchor: "middle", size: 20, color: "--text-muted", weight: 700 });
+          SV.text(f.g, f.sx(2 * L + 1.5 * gap), f.sy(baseY), "＝",
+            { anchor: "middle", size: 20, color: "--text-muted", weight: 700 });
+
+          // 固定端値（合成列の左端）
+          var mfix = fm.M(0, "udl", W, state.X);
+          SV.text(f.g, f.sx(d0 + 0.05), f.sy(baseY + mfix * msc) + (mfix < 0 ? 14 : -6),
+            mfix.toFixed(1), { anchor: "start", size: 11, color: "tension", weight: 700, bg: true });
+
+          if (SV.renderMath) SV.renderMath(svg);
+        } catch (e) {
+          if (window.console) console.warn("[fig2] 描画失敗:", e);
+          hasSV = false; showFallback(svg, fb);
+        }
+      }
+
+      if (xSlider) xSlider.addEventListener("input", function () {
+        state.X = parseFloat(xSlider.value); draw();
+      });
+      if (setStarBtn) setStarBtn.addEventListener("click", function () {
+        var xstar = fm.xStar("udl", W);   // 3wL/8 = 9
+        state.X = xstar; xSlider.value = String(xstar); draw();
+      });
+
+      function init() {
+        hasSV = svReady();
+        if (!hasSV) showFallback(svg, fb);
+        draw();
+      }
+      ready(init);
+    })();
+
+    /* =========================================================================
+       演習の採点
+       ========================================================================= */
+    function wireQuiz(id, fbId, okMsg, ngMsg) {
+      var quiz = document.getElementById(id);
+      if (!quiz) return;
+      var fb = document.getElementById(fbId);
+      quiz.querySelectorAll(".quiz-opt").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var correct = btn.hasAttribute("data-correct");
+          btn.classList.add(correct ? "correct" : "wrong");
+          if (fb) fb.textContent = correct ? okMsg : ngMsg;
+        });
+      });
+    }
+    ready(function () {
+      wireQuiz("quiz1", "quiz1-fb",
+        "正解。応力法は「取り除いた拘束点の変位＝0」という適合条件で余力を決める。",
+        "つり合いだけでは不静定は解けない。決め手は適合条件（変位が0）。");
+      wireQuiz("quiz2", "quiz2-fb",
+        "正解。δ10=wL⁴/8EI, δ11=L³/3EI より X=δ10/δ11=3wL/8。",
+        "X=-δ10/δ11。δ10=wL⁴/8EI, δ11=L³/3EI を代入すると 3wL/8。");
+      wireQuiz("quiz3", "quiz3-fb",
+        "正解。δ11=∫M₁²/EI dx>0（柔性）。EIが大きいほど小さく、実荷重やXには依存しない。",
+        "δ11=∫M₁²/EI dx は M₁² を積分するので常に正。実荷重・X には依存しない。");
+    });
+
+  })();
+  </script>
+
+</body>
+</html>

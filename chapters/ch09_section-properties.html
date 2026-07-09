@@ -1,0 +1,1031 @@
+<!DOCTYPE html>
+<!-- ============================================================================
+     第9章 断面の性質
+     図心・断面二次モーメント I・断面係数 Z・断面二次半径 i と平行軸の定理。
+     断面プロパティ計算機（矩形/合成/H形）と y² 寄与の可視化（平行軸放物線）を
+     ライブビューアとして提供する。骨格は chapters/_template.html に準拠。
+     ============================================================================ -->
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>9章 断面の性質 | 構造力学ビジュアル教科書</title>
+
+  <!-- KaTeX（数式）: CSS → JS本体 → auto-render の順で読む -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+
+  <!-- 自作アセット（相対パスは ../assets/） -->
+  <link rel="stylesheet" href="../assets/common.css">
+  <script defer src="../assets/structviz.js"></script>
+  <script defer src="../assets/katex-setup.js"></script>
+
+  <!-- デモ固有の微調整のみ（新デザインは作らない） -->
+  <style>
+    .sv-panel text { font-family: var(--font-sans); }
+    .sv-fallback {
+      margin: var(--sp-3); padding: var(--sp-4);
+      border: 1px dashed var(--border-strong); border-radius: var(--r-md);
+      color: var(--text-muted); font-size: 0.9rem; background: var(--bg-subtle);
+    }
+    /* 断面種類トグル（セグメント風ボタン） */
+    .seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--r-sm); overflow: hidden; flex-wrap: wrap; }
+    .seg button {
+      font: inherit; font-size: 0.85rem; padding: 8px 14px; min-height: 38px;
+      border: none; background: var(--bg-elevated); color: var(--text-muted);
+      cursor: pointer; line-height: 1;
+    }
+    .seg button + button { border-left: 1px solid var(--border); }
+    .seg button[aria-pressed="true"] { background: var(--accent); color: #fff; font-weight: 600; }
+    /* インライン意味色ラベル（色だけに頼らないための併記） */
+    .tag-cx { color: var(--c-moment); font-weight: 700; }   /* 図心軸 = 紫 */
+    .tag-t  { color: var(--c-tension); font-weight: 700; }   /* 遠い=寄与大 側の強調 */
+
+    /* ライブ数式（読み仮名）ボックス */
+    .livemath-box {
+      margin: var(--sp-3) 0 0; padding: var(--sp-3) var(--sp-4);
+      border: 1px solid var(--border); border-radius: var(--r-md);
+      background: var(--bg-subtle);
+    }
+    .livemath-cap { margin: 0 0 var(--sp-2); font-size: 0.85rem; color: var(--text-muted); }
+    .livemath { overflow-x: auto; overflow-y: hidden; padding: 4px 0; }
+    .livemath + .livemath { margin-top: 6px; }
+    .livemath-note { margin: var(--sp-2) 0 0; font-size: 0.82rem; color: var(--text-muted); }
+    /* 代入値=濃赤(荷重色系の強調)、結果=青。凡例テキストの色チップ */
+    .num-t { color: #b91c1c; font-weight: 700; }
+    .num-r { color: #2563eb; font-weight: 700; }
+  </style>
+</head>
+
+<!-- data-katex-auto: 読み込み完了後に本文の $...$ を自動描画（katex-setup.js） -->
+<body data-katex-auto>
+
+  <!-- ==========================================================================
+       サイトヘッダ（固定）
+       ========================================================================== -->
+  <header class="site-header">
+    <div class="brand"><span class="ch-no">9章</span>断面の性質</div>
+    <nav>
+      <a class="nav-btn" href="../index.html">ホーム</a>
+      <a class="nav-btn" href="ch08_stress-strain.html">← 前章</a>
+      <a class="nav-btn" href="ch10_bending-shear-stress.html">次章 →</a>
+    </nav>
+  </header>
+
+  <main class="content">
+
+    <!-- ====================== 1) 導入 ====================== -->
+    <h1>断面の性質</h1>
+    <p class="lead">
+      同じ材料・同じ荷重でも、<strong>断面の形と向き</strong>で梁の強さ・硬さはまったく変わる。
+      その「形の効き目」を数値化したのが<strong>図心</strong>・<strong>断面二次モーメント $I$</strong>・
+      <strong>断面係数 $Z$</strong>・<strong>断面二次半径 $i$</strong> だ。
+      この章では、断面プロパティ計算機と「$y^2$ 寄与の可視化」を動かしながら、
+      <strong>軸から遠い材料ほど効く</strong>こと、そして<strong>平行軸の定理</strong>で $I$ が図心軸で最小になることを体感する。
+    </p>
+
+    <!-- ====================== 2) 理論: 断面一次モーメントと図心 ====================== -->
+    <h2>断面一次モーメントと図心</h2>
+    <p>
+      ある基準軸から微小面積 $dA$ までの距離を $y$ とするとき、
+      $y$ を重み付けして足し合わせた量を<strong>断面一次モーメント</strong> $S$ という。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(1)</span>
+      $$ S=\int_A y\,dA,\qquad A=\int_A dA $$
+    </div>
+    <p>
+      基準軸を平行移動して $S=0$ になる位置がある。その軸を<strong>図心軸</strong>と呼び、
+      任意基準軸からの図心位置 $\bar{y}$ は次で求まる。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(2)</span>
+      $$ \bar{y}=\frac{S}{A}=\frac{\int_A y\,dA}{\int_A dA}
+        \;\;\left(=\frac{\sum A_i\,y_i}{\sum A_i}\ \text{合成断面}\right) $$
+    </div>
+    <div class="callout key">
+      <p class="callout-title">要点：図心軸とは $S=0$ の軸</p>
+      <p style="margin:0;">
+        図心まわりでは断面一次モーメントがゼロ。合成断面では、各部分の面積 $A_i$ と
+        その図心位置 $y_i$ の<strong>面積による加重平均</strong>が全体の図心 $\bar{y}$ になる。
+      </p>
+    </div>
+
+    <!-- ▼導出①: 図心が S=0 の軸である／ȳ=S/A の第一原理導出 -->
+    <div class="callout info">
+      <p class="callout-title">導出①：なぜ $\bar{y}=S/A$ か（軸の平行移動で $S=0$ を課す）</p>
+      <p>
+        <strong>前提・符号規約：</strong>下向きを正の $y$ とし、任意の基準軸（下縁 $y=0$）を採る。
+        いま基準軸を上方へ $\bar{y}$ だけ平行移動した新軸を考え、新軸から測った座標を $y'=y-\bar{y}$ とおく。
+        この新軸まわりの一次モーメント $S'$ を計算する。
+      </p>
+      <div class="formula">
+        <span class="formula-label">(2a)</span>
+        $$ S'=\int_A y'\,dA=\int_A (y-\bar{y})\,dA=\int_A y\,dA-\bar{y}\int_A dA=S-\bar{y}A $$
+      </div>
+      <p>
+        新軸を<strong>図心軸</strong>にする条件は $S'=0$。式(2a)に代入して $\;S-\bar{y}A=0\;$、
+        すなわち移動量を
+      </p>
+      <div class="formula">
+        <span class="formula-label">(2b)</span>
+        $$ \bar{y}=\frac{S}{A}=\frac{\displaystyle\int_A y\,dA}{\displaystyle\int_A dA} $$
+      </div>
+      <p style="margin:0;">
+        とすればよい。つまり $\bar{y}=S/A$ は「一次モーメントをゼロにする軸位置」そのもの。
+        合成断面では $\int y\,dA=\sum A_i y_i$、$\int dA=\sum A_i$ となり、加重平均 $\bar{y}=\dfrac{\sum A_i y_i}{\sum A_i}$ を得る。
+      </p>
+    </div>
+
+    <!-- ====================== 3) 理論: 断面二次モーメント ====================== -->
+    <h2>断面二次モーメント $I$</h2>
+    <p>
+      距離 $y$ を<strong>2乗</strong>して重み付けした量が<strong>断面二次モーメント</strong> $I$ である。
+      2乗ゆえ、軸から離れた材料ほど二次的に強く効く（曲げ剛性・曲げ強さの本質）。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(3)</span>
+      $$ I=\int_A y^2\,dA $$
+    </div>
+    <!-- ▼導出②: 矩形の I=bh³/12 を ∫y²dA から積分で導く -->
+    <div class="callout info">
+      <p class="callout-title">導出②：矩形 $I=\dfrac{bh^3}{12}$ を積分で導く</p>
+      <p>
+        <strong>前提・符号規約：</strong>幅 $b$・高さ $h$ の矩形。図心軸を原点にとり、
+        $y$ は図心軸から測る（$-h/2\le y\le h/2$）。高さ方向の微小ストリップ $dA=b\,dy$ を積み上げる。
+      </p>
+      <div class="formula">
+        <span class="formula-label">(4a)</span>
+        $$ I=\int_A y^2\,dA=\int_{-h/2}^{\,h/2} y^2\,(b\,dy)=b\int_{-h/2}^{\,h/2} y^2\,dy $$
+      </div>
+      <div class="formula">
+        <span class="formula-label">(4b)</span>
+        $$ =b\left[\frac{y^3}{3}\right]_{-h/2}^{\,h/2}
+          =b\left(\frac{(h/2)^3}{3}-\frac{(-h/2)^3}{3}\right)
+          =b\cdot\frac{2}{3}\cdot\frac{h^3}{8}=\frac{b\,h^3}{12} $$
+      </div>
+      <p style="margin:0;">
+        ステップの意味：微小面積 $dA=b\,dy$ に距離の2乗 $y^2$ を掛けて全高で足す。
+        積分の上端 $(h/2)^3$ が効くので、$h$ が3乗で効く（$I\propto h^3$）ことが式から直接読める。
+      </p>
+    </div>
+
+    <p>代表的な断面（図心軸まわり）の公式：</p>
+    <div class="formula">
+      <span class="formula-label">(4)</span>
+      $$ \text{矩形 } I=\frac{b\,h^3}{12},\qquad \text{円 } I=\frac{\pi d^4}{64} $$
+    </div>
+    <div class="callout info">
+      <p class="callout-title">なぜ $h^3$ か</p>
+      <p style="margin:0;">
+        高さ $h$ を 2 倍にすると、面積は 2 倍だが「軸からの距離 $y$」の分布も 2 倍に広がり、
+        $y^2$ の重みで効くため $I$ は $2^3=8$ 倍になる。<strong>背を高くするほど劇的に硬く・強くなる</strong>。
+      </p>
+    </div>
+
+    <!-- ====================== 4) 理論: 平行軸の定理 ====================== -->
+    <h2>平行軸の定理</h2>
+    <p>
+      図心軸まわりの $I_G$ が分かれば、そこから距離 $d$ だけ離れた<strong>平行な軸</strong>まわりの
+      $I$ は次で得られる。合成断面の $I$ を「部分ごとの $I_G$ ＋ 移動分 $A d^2$」で組み立てる道具だ。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(5)</span>
+      $$ I = I_G + A\,d^2 $$
+    </div>
+
+    <!-- ▼導出③: 平行軸 I=∫(y+d)²dA を展開して交差項が0になることを示す -->
+    <div class="callout info">
+      <p class="callout-title">導出③：$I=I_G+Ad^2$ を展開で導く（交差項が消える理由）</p>
+      <p>
+        <strong>前提・符号規約：</strong>図心軸から測った座標を $y$（$\int_A y\,dA=0$ が成立）、
+        図心軸から距離 $d$ 離れた平行軸から測った座標を $y+d$ とする。
+        新軸まわりの $I$ を定義どおり積分し、二項を展開する。
+      </p>
+      <div class="formula">
+        <span class="formula-label">(5a)</span>
+        $$ I=\int_A (y+d)^2\,dA=\int_A \left(y^2+2\,d\,y+d^2\right)dA
+          =\underbrace{\int_A y^2 dA}_{I_G}+2d\underbrace{\int_A y\,dA}_{=\,0}+d^2\underbrace{\int_A dA}_{A} $$
+      </div>
+      <p>
+        <strong>交差項が 0 になる理由：</strong>中央項 $\displaystyle 2d\int_A y\,dA$ は一次モーメント $S=\int y\,dA$ を含むが、
+        $y$ を<strong>図心軸から</strong>測っているので $S=0$（導出①）。よって中央項は消える。残るのは
+      </p>
+      <div class="formula">
+        <span class="formula-label">(5b)</span>
+        $$ I = I_G + A\,d^2 $$
+      </div>
+      <p style="margin:0;">
+        $A d^2\ge 0$ ゆえ $I$ は $d=0$（図心軸）で最小、$d$ に対して放物線で増える。後半のビューア②でこの放物線を実際に描く。
+      </p>
+    </div>
+
+    <div class="callout key">
+      <p class="callout-title">要点：$I$ は図心軸で最小</p>
+      <p style="margin:0;">
+        $A d^2\ge 0$ なので、平行なあらゆる軸の中で<strong>図心軸まわりの $I$ が最小</strong>。
+        軸を図心から $d$ だけずらすと $I(d)=I_G+A d^2$ の<strong>放物線</strong>で増える。
+        後半のビューアでこの放物線を実際に描く。
+      </p>
+    </div>
+
+    <!-- ====================== 5) 理論: 断面係数と断面二次半径 ====================== -->
+    <h2>断面係数 $Z$ と断面二次半径 $i$</h2>
+    <p>
+      曲げ応力度は $\sigma=M/Z$（次章）。この $Z$ が<strong>断面係数</strong>で、
+      図心軸まわりの $I$ を縁までの距離 $e$ で割ったもの。座屈で使う<strong>断面二次半径</strong> $i$ も併せて定義する。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(6)</span>
+      $$ Z=\frac{I}{e},\qquad i=\sqrt{\frac{I}{A}} $$
+    </div>
+    <div class="formula">
+      <span class="formula-label">(7)</span>
+      $$ \text{矩形 } Z=\frac{b\,h^2}{6},\qquad i=\frac{h}{\sqrt{12}}\approx 0.289\,h $$
+    </div>
+
+    <!-- ▼導出④: Z=I/e と矩形 Z=bh²/6 を導く -->
+    <div class="callout info">
+      <p class="callout-title">導出④：$Z=I/e$ と矩形 $Z=\dfrac{bh^2}{6}$</p>
+      <p>
+        次章で示すとおり、曲げによる縁応力は $\sigma_{\max}=\dfrac{M\,e}{I}$（$e$＝図心軸から最外縁までの距離）。
+        これを $\sigma_{\max}=\dfrac{M}{Z}$ の形に整理すると、断面係数は
+      </p>
+      <div class="formula">
+        <span class="formula-label">(6a)</span>
+        $$ Z=\frac{I}{e} $$
+      </div>
+      <p>
+        矩形では図心軸が中央なので縁距離は $e=\dfrac{h}{2}$。$I=\dfrac{bh^3}{12}$（導出②）を代入して
+      </p>
+      <div class="formula">
+        <span class="formula-label">(7a)</span>
+        $$ Z=\frac{I}{e}=\frac{bh^3/12}{h/2}=\frac{bh^3}{12}\cdot\frac{2}{h}=\frac{bh^2}{6} $$
+      </div>
+      <p style="margin:0;">
+        よって矩形は $Z\propto h^2$。断面二次半径は定義 $i=\sqrt{I/A}=\sqrt{\dfrac{bh^3/12}{bh}}=\dfrac{h}{\sqrt{12}}$。
+      </p>
+    </div>
+
+    <!-- ====================== 6) インタラクティブ①: 断面プロパティ計算機 ====================== -->
+    <h2>インタラクティブ①：断面プロパティ計算機</h2>
+    <p>
+      断面の種類を<strong>矩形</strong>・<strong>合成（2矩形）</strong>・<strong>H形</strong>で切り替え、
+      幅 $b$・高さ $h$ をスライダーで変えると、<span class="tag-cx">図心軸</span>・断面積 $A$・
+      $I$・$Z$・$i$ がリアルタイムに再計算される。断面図には<span class="tag-cx">図心軸（紫の水平線）</span>を描く。
+    </p>
+
+    <figure class="figure-card">
+      <div class="sv-panel">
+        <svg id="calc" viewBox="0 0 640 380" role="img"
+             aria-label="矩形・合成・H形の断面図。幅と高さを変えると図心軸の位置と断面二次モーメント・断面係数・断面二次半径がリアルタイムに更新される。"></svg>
+        <div id="calc-fallback" class="sv-fallback" hidden>
+          図の描画ライブラリ（structviz.js）を読み込めませんでした。
+          ネットワーク接続とファイルパスを確認してください。数式・本文・数値は下に表示されます。
+        </div>
+      </div>
+
+      <!-- 操作UI -->
+      <div class="sv-controls">
+        <div class="sv-control" style="flex-basis:100%;">
+          <label id="shape-label">断面の種類</label>
+          <div class="seg" role="group" aria-labelledby="shape-label">
+            <button type="button" id="shape-rect" aria-pressed="true">矩形</button>
+            <button type="button" id="shape-two"  aria-pressed="false">合成（2矩形）</button>
+            <button type="button" id="shape-h"    aria-pressed="false">H形</button>
+          </div>
+        </div>
+        <div class="sv-control">
+          <label for="bw">幅 b <span class="val" id="bw-val">100 mm</span></label>
+          <input class="sv-slider" type="range" id="bw" min="40" max="300" step="5" value="100">
+        </div>
+        <div class="sv-control">
+          <label for="hh">高さ h <span class="val" id="hh-val">200 mm</span></label>
+          <input class="sv-slider" type="range" id="hh" min="40" max="360" step="5" value="200">
+        </div>
+        <div class="sv-control" id="flange-ctl" hidden>
+          <label for="tf">フランジ厚 / 上矩形高 t <span class="val" id="tf-val">30 mm</span></label>
+          <input class="sv-slider" type="range" id="tf" min="10" max="80" step="5" value="30">
+        </div>
+        <button class="sv-btn ghost" id="calc-reset" type="button">既定に戻す</button>
+      </div>
+
+      <!-- 読み出し: A, ȳ, I, Z, i -->
+      <div class="sv-readout">
+        <span class="rd"><span class="k">A =</span><span class="v num" id="rd-a">—</span></span>
+        <span class="rd"><span class="k">ȳ（下縁から）=</span><span class="v num" id="rd-yc">—</span></span>
+        <span class="rd"><span class="k">I =</span><span class="v num" id="rd-i">—</span></span>
+        <span class="rd"><span class="k">Z =</span><span class="v num" id="rd-z">—</span></span>
+        <span class="rd"><span class="k">i =</span><span class="v num" id="rd-r">—</span></span>
+      </div>
+
+      <!-- ライブ数式（読み仮名）: 記号式→現在値代入→結果。矩形のときのみ公式代入を表示 -->
+      <div class="livemath-box">
+        <p class="livemath-cap">現在の $b,\ h$ を式に代入（<span class="num-t">代入値</span> / <span class="num-r">結果</span>）</p>
+        <div id="calc-live-i" class="livemath"></div>
+        <div id="calc-live-z" class="livemath"></div>
+        <p id="calc-live-note" class="livemath-note"></p>
+      </div>
+
+      <!-- 凡例（色だけに頼らずラベル併記） -->
+      <div class="legend">
+        <span class="chip"><span class="swatch" style="background:var(--c-moment)"></span>図心軸（$S=0$ の軸）</span>
+        <span class="chip"><span class="swatch" style="background:var(--accent-soft)"></span>断面（材料）</span>
+        <span class="chip"><span class="swatch line" style="background:var(--text-muted)"></span>寸法線</span>
+      </div>
+
+      <figcaption class="fig-caption">
+        <span class="fig-label">図 1</span>
+        断面図と<span class="tag-cx">図心軸</span>。矩形なら $\bar{y}=h/2$、$I=bh^3/12$、$Z=bh^2/6$。
+        合成・H形では平行軸の定理で各部分の $I$ を足し合わせて全体の $I$ を求める。
+      </figcaption>
+    </figure>
+
+    <p>
+      矩形で $b=100,\ h=200$ にすると $I=bh^3/12=6.667\times10^{7}\,\mathrm{mm^4}$、
+      $Z=bh^2/6=6.667\times10^{5}\,\mathrm{mm^3}$ になることを確認しよう。
+      $h$ を上げると $I$ が $h^3$ で跳ね上がり、$b$ は $I$ に比例（1乗）でしか効かないことも見える。
+    </p>
+
+    <!-- ====================== 7) インタラクティブ②: y²寄与の可視化 ====================== -->
+    <h2>インタラクティブ②：$y^2$ 寄与の可視化と平行軸の定理</h2>
+    <p>
+      矩形断面を水平ストリップ（薄い層 $dA$）に分け、各層の $y^2\,dA$ 寄与を
+      <span class="tag-t">横棒</span>で表示する。<strong>基準軸の位置 $d$</strong> は
+      <strong>紫の軸線を直接ドラッグ</strong>して（または下のスライダーで）図心から上下に動かせる。動かすと
+      その軸まわりの $I(d)=I_G+A d^2$ が右のグラフ（放物線）上を動く。
+      <strong>軸から遠い層ほど寄与が大きい</strong>こと、<strong>$d=0$（図心軸）で $I$ が最小</strong>になることを体感しよう。
+    </p>
+
+    <figure class="figure-card">
+      <div class="sv-panel">
+        <svg id="strip" viewBox="0 0 640 400" role="img"
+             aria-label="矩形断面を水平ストリップに分け、各層のy二乗寄与を横棒で示す。基準軸を上下に動かすと平行軸の定理I=IG+Ad^2の放物線上を現在のIが動き、図心軸で最小になる。"></svg>
+        <div id="strip-fallback" class="sv-fallback" hidden>
+          図の描画ライブラリを読み込めませんでした。$I(d)=I_G+A d^2$ の数値は下に表示されます。
+        </div>
+      </div>
+      <div class="sv-controls">
+        <div class="sv-control" style="flex-basis:100%;">
+          <label for="axis">基準軸の位置 d（図心軸からの距離） <span class="val" id="axis-val">0 mm</span></label>
+          <input class="sv-slider" type="range" id="axis" min="-150" max="150" step="5" value="0">
+        </div>
+        <button class="sv-btn ghost" id="axis-center" type="button">図心軸に合わせる（d=0）</button>
+      </div>
+      <div class="sv-readout">
+        <span class="rd"><span class="k">I_G（図心軸）=</span><span class="v num" id="s-ig">—</span></span>
+        <span class="rd"><span class="k">A·d² =</span><span class="v num" id="s-ad2">—</span></span>
+        <span class="rd"><span class="k">I = I_G + A·d² =</span><span class="v num" id="s-i">—</span></span>
+        <span class="rd"><span class="k">最小か？</span><span class="v" id="s-min">—</span></span>
+      </div>
+
+      <!-- ライブ数式（読み仮名）: I=I_G+Ad² に現在の d を代入 -->
+      <div class="livemath-box">
+        <p class="livemath-cap">平行軸の定理に現在の $d$ を代入（<span class="num-t">代入値</span> / <span class="num-r">結果</span>）</p>
+        <div id="strip-live" class="livemath"></div>
+      </div>
+      <div class="legend">
+        <span class="chip"><span class="swatch" style="background:var(--c-tension-fill)"></span>各層の $y^2 dA$ 寄与</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-moment)"></span>現在の基準軸</span>
+        <span class="chip"><span class="swatch line" style="background:var(--c-moment)"></span>放物線 $I(d)=I_G+Ad^2$</span>
+      </div>
+      <figcaption class="fig-caption">
+        <span class="fig-label">図 2</span>
+        左：断面のストリップと $y^2 dA$ 寄与（基準軸から遠いほど長い）。
+        右：$I(d)=I_G+A d^2$ の放物線と現在点。谷（最小）が図心軸 $d=0$。
+      </figcaption>
+    </figure>
+
+    <!-- ====================== 8) 解き方の手順 ====================== -->
+    <h2>断面の性質を求める手順</h2>
+    <ol class="steps">
+      <li class="step">
+        <p class="step-title">図心を求める</p>
+        <p>合成断面を単純図形に分割し、基準軸からの $\bar{y}=\dfrac{\sum A_i y_i}{\sum A_i}$ で図心位置を出す。</p>
+      </li>
+      <li class="step">
+        <p class="step-title">各部分の $I_G$ を出す</p>
+        <p>各単純図形の<strong>自分の図心軸</strong>まわりの $I_{Gi}=\dfrac{b_i h_i^3}{12}$ 等を求める。</p>
+      </li>
+      <li class="step">
+        <p class="step-title">平行軸で全体軸へ移す</p>
+        <p>各部分を全体図心軸へ移して $I=\sum\left(I_{Gi}+A_i d_i^2\right)$。ここで $d_i$ は部分図心と全体図心の距離。</p>
+      </li>
+      <li class="step">
+        <p class="step-title">$Z$・$i$ を求める</p>
+        <p>縁までの距離 $e$（＝図心から遠い方の縁）で $Z=I/e$、$i=\sqrt{I/A}$ を計算する。</p>
+      </li>
+    </ol>
+
+    <!-- ====================== 9) 演習（quiz） ====================== -->
+    <div class="quiz" id="quiz1">
+      <p class="quiz-q">
+        矩形断面 $b=100,\ h=200\,\mathrm{mm}$ の図心軸まわりの断面二次モーメント $I$ は？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">$3.33\times10^{7}\,\mathrm{mm^4}$</button>
+        <button class="quiz-opt" type="button" data-correct>$6.67\times10^{7}\,\mathrm{mm^4}$</button>
+        <button class="quiz-opt" type="button">$1.33\times10^{8}\,\mathrm{mm^4}$</button>
+        <button class="quiz-opt" type="button">$6.67\times10^{5}\,\mathrm{mm^4}$</button>
+      </div>
+      <p class="quiz-feedback" id="quiz1-fb"></p>
+    </div>
+
+    <div class="quiz" id="quiz2">
+      <p class="quiz-q">
+        平行軸の定理 $I=I_G+A d^2$ について<strong>正しい</strong>のはどれ？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">図心軸まわりの $I_G$ は平行な軸の中で最大になる</button>
+        <button class="quiz-opt" type="button" data-correct>軸を図心から離すほど $I$ は $d^2$ に比例して増える</button>
+        <button class="quiz-opt" type="button">$d$ を大きくすると $I$ は小さくなる</button>
+      </div>
+      <p class="quiz-feedback" id="quiz2-fb"></p>
+    </div>
+
+    <div class="quiz" id="quiz3">
+      <p class="quiz-q">
+        断面の高さ $h$ を 2 倍にすると（$b$ は一定）、矩形の $I=bh^3/12$ は何倍になる？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">2 倍</button>
+        <button class="quiz-opt" type="button">4 倍</button>
+        <button class="quiz-opt" type="button" data-correct>8 倍</button>
+      </div>
+      <p class="quiz-feedback" id="quiz3-fb"></p>
+    </div>
+
+    <!-- ====================== 10) まとめ ====================== -->
+    <h2>まとめ</h2>
+    <ul>
+      <li>断面一次モーメント $S=\int y\,dA$。$S=0$ となる軸が<span class="tag-cx">図心軸</span>で、$\bar{y}=S/A$。</li>
+      <li>断面二次モーメント $I=\int y^2\,dA$。矩形 $I=bh^3/12$、円 $I=\pi d^4/64$。$y^2$ の重みで<strong>軸から遠い材料ほど効く</strong>。</li>
+      <li>平行軸の定理 $I=I_G+A d^2$。$Ad^2\ge0$ より $I$ は<strong>図心軸で最小</strong>、$d$ に対し放物線で増える。</li>
+      <li>断面係数 $Z=I/e$（矩形 $bh^2/6$）で曲げ応力 $\sigma=M/Z$。断面二次半径 $i=\sqrt{I/A}$（矩形 $h/\sqrt{12}$）。</li>
+      <li>次章（第10章 曲げ・せん断応力度）では、この $I$・$Z$ を使って断面内の応力分布を求める。</li>
+    </ul>
+
+  </main>
+
+  <!-- ==========================================================================
+       章スクリプト
+       - 断面性質の計算は純粋関数に分離（ライブラリ非依存で検算可能）。
+       - 描画は SV 契約に忠実。未読込・例外でも本文/数式/数値は生かす。
+       ========================================================================== -->
+  <script>
+  (function () {
+    "use strict";
+
+    /* =====================================================================
+       1. 断面性質の純粋計算関数（ライブラリ非依存・検算可能）
+       すべて mm 単位。断面は「矩形の集合」で表現する。
+       各矩形 = { b, h, yc }（yc は下縁基準の矩形図心高さ）。
+       ===================================================================== */
+
+    // 矩形集合から断面性質を算出（下縁 y=0 基準）。
+    // 返り値 { A, ybar, I, Z, i, htotal, rects }
+    function sectionProps(rects) {
+      var A = 0, Sy = 0;
+      var yTop = 0;
+      for (var i = 0; i < rects.length; i++) {
+        var r = rects[i];
+        var a = r.b * r.h;
+        A += a;
+        Sy += a * r.yc;                 // 一次モーメント（下縁基準）
+        if (r.yc + r.h / 2 > yTop) yTop = r.yc + r.h / 2;
+      }
+      var ybar = (A > 0) ? Sy / A : 0;   // 図心（下縁から）
+      // 全体図心軸まわり I = Σ( b h³/12 + a·d² )
+      var I = 0;
+      for (var j = 0; j < rects.length; j++) {
+        var rr = rects[j];
+        var aj = rr.b * rr.h;
+        var Igj = rr.b * rr.h * rr.h * rr.h / 12;
+        var dj = rr.yc - ybar;
+        I += Igj + aj * dj * dj;
+      }
+      // 縁までの距離 e = 図心から遠い方の縁まで
+      var e = Math.max(ybar, yTop - ybar);
+      var Z = (e > 1e-9) ? I / e : 0;
+      var iRad = (A > 1e-9) ? Math.sqrt(I / A) : 0;
+      return { A: A, ybar: ybar, I: I, Z: Z, i: iRad, htotal: yTop, e: e, rects: rects };
+    }
+
+    // 断面種類ごとに矩形集合を作る（下縁 y=0 基準）。
+    function buildRects(shape, b, h, t) {
+      if (shape === "rect") {
+        return [{ b: b, h: h, yc: h / 2 }];
+      }
+      if (shape === "two") {
+        // 下に幅 b の矩形(高さ h)、上に幅 b*0.5 の矩形(高さ t) を積む → 図心が下寄りにずれる合成断面
+        var bTop = Math.max(20, b * 0.5);
+        return [
+          { b: b,    h: h, yc: h / 2 },
+          { b: bTop, h: t, yc: h + t / 2 }
+        ];
+      }
+      // H形（I形）: 上下フランジ(幅 b, 高さ t) + 中央ウェブ(幅 b*0.25, 高さ h)
+      var web = Math.max(15, b * 0.25);
+      return [
+        { b: b,   h: t, yc: t / 2 },              // 下フランジ
+        { b: web, h: h, yc: t + h / 2 },          // ウェブ
+        { b: b,   h: t, yc: t + h + t / 2 }       // 上フランジ
+      ];
+    }
+
+    /* =====================================================================
+       2. 指数表記フォーマッタ（大きな mm⁴ 等を読みやすく）
+       ===================================================================== */
+    function fmtSci(v, unit) {
+      if (!isFinite(v)) return "—";
+      var av = Math.abs(v);
+      if (av === 0) return "0 " + unit;
+      if (av >= 1e5 || av < 1e-2) {
+        var exp = Math.floor(Math.log10(av));
+        var mant = v / Math.pow(10, exp);
+        return mant.toFixed(3) + "×10^" + exp + " " + unit;
+      }
+      return v.toFixed(2) + " " + unit;
+    }
+    function fmtNum(v, unit, digits) {
+      if (!isFinite(v)) return "—";
+      return v.toFixed(digits == null ? 1 : digits) + " " + unit;
+    }
+
+    /* =====================================================================
+       3. SV 準備判定
+       ===================================================================== */
+    function svReady() {
+      return (typeof window.SV !== "undefined") && (typeof window.SV.Frame === "function");
+    }
+    var hasSV = svReady();
+    function showFallback(svgEl, fbEl) {
+      if (svgEl) svgEl.style.display = "none";
+      if (fbEl) fbEl.hidden = false;
+    }
+    // ライブ数式を描く（SV.mathLive→無ければ KaTeX 直接→最終フォールバックは生テキスト）。
+    function drawLive(el, latex) {
+      if (!el) return;
+      if (window.SV && typeof SV.mathLive === "function") { SV.mathLive(el, latex); return; }
+      if (window.katex && typeof katex.render === "function") {
+        try { katex.render(latex, el, { displayMode: true, throwOnError: false }); return; } catch (e) {}
+      }
+      el.textContent = latex; // 最悪でも式は見える。
+    }
+
+    /* =====================================================================
+       4. ビューア①：断面プロパティ計算機
+       ===================================================================== */
+    var calcSvg = document.getElementById("calc");
+    var calcFb  = document.getElementById("calc-fallback");
+    var bw = document.getElementById("bw"), hh = document.getElementById("hh"), tf = document.getElementById("tf");
+    var bwVal = document.getElementById("bw-val"), hhVal = document.getElementById("hh-val"), tfVal = document.getElementById("tf-val");
+    var flangeCtl = document.getElementById("flange-ctl");
+    var btnRect = document.getElementById("shape-rect");
+    var btnTwo  = document.getElementById("shape-two");
+    var btnH    = document.getElementById("shape-h");
+    var calcReset = document.getElementById("calc-reset");
+    var rdA = document.getElementById("rd-a"), rdYc = document.getElementById("rd-yc"),
+        rdI = document.getElementById("rd-i"), rdZ = document.getElementById("rd-z"), rdR = document.getElementById("rd-r");
+    var liveI = document.getElementById("calc-live-i"),
+        liveZ = document.getElementById("calc-live-z"),
+        liveNote = document.getElementById("calc-live-note");
+
+    var shape = "rect";
+
+    // 色つき数値ヘルパ（ライブ数式用）。代入値=濃赤 \textcolor{#b91c1c}, 結果=青 \textcolor{#2563eb}
+    var CT = "#b91c1c", CR = "#2563eb";
+    function texVal(v) { return "\\textcolor{" + CT + "}{" + v + "}"; }
+    function texRes(v) { return "\\textcolor{" + CR + "}{" + v + "}"; }
+    // 大きな数を「係数×10^exp」LaTeX に（結果用）。
+    function texSci(v) {
+      if (!isFinite(v) || v === 0) return "0";
+      var exp = Math.floor(Math.log10(Math.abs(v)));
+      var mant = v / Math.pow(10, exp);
+      return mant.toFixed(3) + "\\times 10^{" + exp + "}";
+    }
+
+    function drawCalc() {
+      var b = parseFloat(bw.value), h = parseFloat(hh.value), t = parseFloat(tf.value);
+      var rects = buildRects(shape, b, h, t);
+      var p = sectionProps(rects);
+
+      // --- 数値読み出しは常に更新（ライブラリ非依存） ---
+      bwVal.textContent = b.toFixed(0) + " mm";
+      hhVal.textContent = h.toFixed(0) + " mm";
+      tfVal.textContent = t.toFixed(0) + " mm";
+      rdA.textContent  = fmtSci(p.A, "mm²");
+      rdYc.textContent = fmtNum(p.ybar, "mm", 1);
+      rdI.textContent  = fmtSci(p.I, "mm⁴");
+      rdZ.textContent  = fmtSci(p.Z, "mm³");
+      rdR.textContent  = fmtNum(p.i, "mm", 2);
+
+      // --- ライブ数式（読み仮名）: 記号式→現在値代入→結果 ---
+      // SV.mathLive があれば KaTeX、無ければ SV.tex フォールバック（ライブラリ非依存で常に更新）。
+      var b0 = b.toFixed(0), h0 = h.toFixed(0);
+      if (shape === "rect") {
+        // I = bh³/12 = ( b·h³ )/12 = 結果
+        var texILive = "I=\\dfrac{b\\,h^3}{12}"
+          + "=\\dfrac{" + texVal(b0) + "\\cdot " + texVal(h0) + "^3}{12}"
+          + "=" + texRes(texSci(p.I)) + "\\ \\text{mm}^4";
+        var texZLive = "Z=\\dfrac{b\\,h^2}{6}"
+          + "=\\dfrac{" + texVal(b0) + "\\cdot " + texVal(h0) + "^2}{6}"
+          + "=" + texRes(texSci(p.Z)) + "\\ \\text{mm}^3";
+        if (liveNote) liveNote.textContent = "";
+        drawLive(liveI, texILive);
+        drawLive(liveZ, texZLive);
+      } else {
+        // 合成・H形は単一公式にならないため、平行軸の総和で I・Z を提示。
+        var shapeName = (shape === "two") ? "合成（2矩形）" : "H形";
+        var texIsum = "I=\\sum\\left(\\dfrac{b_i h_i^3}{12}+A_i d_i^2\\right)"
+          + "=" + texRes(texSci(p.I)) + "\\ \\text{mm}^4";
+        var texZsum = "Z=\\dfrac{I}{e}"
+          + "=\\dfrac{" + texVal(texSci(p.I)) + "}{" + texVal(p.e.toFixed(1)) + "}"
+          + "=" + texRes(texSci(p.Z)) + "\\ \\text{mm}^3";
+        if (liveNote) liveNote.textContent = shapeName + "：単一公式にならないので平行軸の定理で各部分を合算。e は図心から遠い縁までの距離。";
+        drawLive(liveI, texIsum);
+        drawLive(liveZ, texZsum);
+      }
+
+      if (!hasSV) return;
+      try {
+        SV.clear(calcSvg);
+        // モデル座標: 断面は mm。x 中心を 0 に、y は下縁0〜htotal。表示域に余白。
+        var maxW = 0;
+        for (var k = 0; k < rects.length; k++) maxW = Math.max(maxW, rects[k].b);
+        var halfW = maxW / 2;
+        var VW = 640, VH = 380;
+        var f = SV.Frame(calcSvg, {
+          xDomain: [-halfW * 1.9 - 20, halfW * 1.9 + 20],
+          yDomain: [-30, p.htotal + 30],
+          padding: { top: 30, right: 30, bottom: 30, left: 30 },
+          width: VW, height: VH, flipY: true
+        });
+
+        // 断面の各矩形を塗る（x中心そろえ）
+        for (var m = 0; m < rects.length; m++) {
+          var r = rects[m];
+          var x0 = f.sx(-r.b / 2), x1 = f.sx(r.b / 2);
+          var yTopPx = f.sy(r.yc + r.h / 2), yBotPx = f.sy(r.yc - r.h / 2);
+          SV.el("rect", {
+            x: Math.min(x0, x1), y: Math.min(yTopPx, yBotPx),
+            width: Math.abs(x1 - x0), height: Math.abs(yBotPx - yTopPx),
+            fill: "var(--accent-soft)", stroke: "var(--accent)", "stroke-width": 1.5
+          }, f.g);
+        }
+
+        // 図心軸（紫の水平線）＋ラベル
+        var yc = p.ybar;
+        var xLeft = f.sx(-halfW * 1.6), xRight = f.sx(halfW * 1.6);
+        SV.el("line", {
+          x1: xLeft, y1: f.sy(yc), x2: xRight, y2: f.sy(yc),
+          stroke: "var(--c-moment)", "stroke-width": 2, "stroke-dasharray": "8 5"
+        }, f.g);
+        SV.text(f.g, xRight, f.sy(yc) - 6, "図心軸 (S=0)", {
+          anchor: "end", size: 12, color: "--c-moment", weight: 700, bg: true
+        });
+
+        // 図心マーカー（中心）
+        SV.el("circle", { cx: f.sx(0), cy: f.sy(yc), r: 4, fill: "var(--c-moment)", stroke: "#fff", "stroke-width": 1.5 }, f.g);
+
+        // 寸法線：全体高さ（左側）と底部幅（下側）
+        // 幅寸法（最下矩形の幅）
+        SV.dimension(f, -rects[0].b / 2, rects[0].b / 2, -18, "b = " + rects[0].b.toFixed(0));
+        // 高さ寸法（左に縦寸法を手動で）
+        var xd = f.sx(-halfW * 1.55);
+        SV.el("line", { x1: xd, y1: f.sy(0), x2: xd, y2: f.sy(p.htotal),
+          stroke: "var(--text-muted)", "stroke-width": 1.2,
+          "marker-start": null, "marker-end": null }, f.g);
+        SV.el("line", { x1: xd - 5, y1: f.sy(0), x2: xd + 5, y2: f.sy(0), stroke: "var(--text-muted)", "stroke-width": 1 }, f.g);
+        SV.el("line", { x1: xd - 5, y1: f.sy(p.htotal), x2: xd + 5, y2: f.sy(p.htotal), stroke: "var(--text-muted)", "stroke-width": 1 }, f.g);
+        SV.text(f.g, xd - 8, (f.sy(0) + f.sy(p.htotal)) / 2, "H = " + p.htotal.toFixed(0), {
+          anchor: "end", size: 11, color: "--text-muted", bg: true
+        });
+        // ȳ 表示（図心の下縁からの高さ）
+        SV.text(f.g, f.sx(0), f.sy(yc) + 16, "ȳ = " + yc.toFixed(1) + " mm", {
+          anchor: "middle", size: 11, color: "--c-moment", weight: 600, bg: true
+        });
+
+        // --- 式↔図の対応（SV.leader）: 記号 b, h, ȳ, e, dA を図の位置に結ぶ ---
+        // 記号 b（下矩形の幅）を寸法線から引き出す
+        SV.leader(f, 0, -12, halfW * 0.7, -6, { label: "b", color: "--text-secondary", dashed: true });
+        // 記号 h/H（全体高さ）を左の高さ寸法から引き出す
+        SV.leader(f, -halfW * 1.55, p.htotal * 0.6, -halfW * 1.2, p.htotal * 0.72,
+          { label: (shape === "rect" ? "h" : "H"), color: "--text-secondary", dashed: true });
+        // 記号 ȳ（図心軸=紫）を式(2)の ȳ に対応づけ
+        SV.leader(f, halfW * 1.15, yc, halfW * 1.35, yc + p.htotal * 0.16,
+          { label: "ȳ (図心軸)", color: "--c-moment", dashed: false });
+        // 記号 e（図心から遠い縁までの距離）: Z=I/e の e。図心軸→最遠縁 を紫の矢羽で示す
+        var eFar = (p.htotal - yc >= yc) ? p.htotal : 0;  // 遠い縁の y（下縁 or 上縁）
+        var xE = -halfW * 0.28;
+        SV.el("line", { x1: f.sx(xE), y1: f.sy(yc), x2: f.sx(xE), y2: f.sy(eFar),
+          stroke: "var(--c-moment)", "stroke-width": 1.4 }, f.g);
+        SV.el("line", { x1: f.sx(xE) - 4, y1: f.sy(eFar), x2: f.sx(xE) + 4, y2: f.sy(eFar), stroke: "var(--c-moment)", "stroke-width": 1.2 }, f.g);
+        SV.text(f.g, f.sx(xE) - 6, (f.sy(yc) + f.sy(eFar)) / 2, "e = " + p.e.toFixed(0), {
+          anchor: "end", size: 10, color: "--c-moment", weight: 600, bg: true
+        });
+        // 記号 dA（微小面積・引張色）: 図心上の薄い水平ストリップを1枚描いて I=∫y²dA の dA を示す
+        var dAy = yc + (p.htotal - yc) * 0.55;         // 図心より上のどこか
+        var dAstripH = Math.max(6, p.htotal * 0.035);
+        var dAb = rects[0].b;
+        SV.el("rect", {
+          x: f.sx(-dAb / 2), y: f.sy(dAy + dAstripH / 2),
+          width: Math.abs(f.sx(dAb / 2) - f.sx(-dAb / 2)),
+          height: Math.abs(f.sy(dAy - dAstripH / 2) - f.sy(dAy + dAstripH / 2)),
+          fill: "var(--c-tension-fill)", stroke: "var(--c-tension)", "stroke-width": 1
+        }, f.g);
+        SV.leader(f, dAb * 0.25, dAy, halfW * 1.15, dAy - p.htotal * 0.08,
+          { label: "dA (距離 y)", color: "--c-tension", dashed: true });
+
+        if (SV.renderMath) SV.renderMath(calcSvg);
+      } catch (e) {
+        if (window.console) console.warn("[calc] 描画失敗:", e);
+        hasSV = false;
+        showFallback(calcSvg, calcFb);
+      }
+    }
+
+    function setShape(s) {
+      shape = s;
+      btnRect.setAttribute("aria-pressed", s === "rect" ? "true" : "false");
+      btnTwo.setAttribute("aria-pressed",  s === "two"  ? "true" : "false");
+      btnH.setAttribute("aria-pressed",    s === "h"    ? "true" : "false");
+      // 矩形以外はフランジ厚スライダーを表示
+      flangeCtl.hidden = (s === "rect");
+      drawCalc();
+    }
+
+    /* =====================================================================
+       5. ビューア②：y²寄与の可視化 ＋ 平行軸の放物線
+       固定の矩形断面（b=100, h=240）でストリップ分割。
+       ===================================================================== */
+    var stripSvg = document.getElementById("strip");
+    var stripFb  = document.getElementById("strip-fallback");
+    var axis = document.getElementById("axis");
+    var axisVal = document.getElementById("axis-val");
+    var axisCenter = document.getElementById("axis-center");
+    var sIg = document.getElementById("s-ig"), sAd2 = document.getElementById("s-ad2"),
+        sI = document.getElementById("s-i"), sMin = document.getElementById("s-min");
+    var stripLive = document.getElementById("strip-live");
+
+    var SB = 100, SH = 240;                 // 固定断面 [mm]
+    var A_S = SB * SH;                       // 面積
+    var IG_S = SB * SH * SH * SH / 12;       // 図心軸まわり I_G
+    var NSTRIP = 12;                         // ストリップ数
+
+    function drawStrip() {
+      var d = parseFloat(axis.value);        // 図心軸からの基準軸オフセット [mm]
+      var Ad2 = A_S * d * d;
+      var I = IG_S + Ad2;
+
+      // --- 数値読み出しは常に更新 ---
+      axisVal.textContent = d.toFixed(0) + " mm";
+      sIg.textContent  = fmtSci(IG_S, "mm⁴");
+      sAd2.textContent = fmtSci(Ad2, "mm⁴");
+      sI.textContent   = fmtSci(I, "mm⁴");
+      sMin.textContent = (Math.abs(d) < 1e-6) ? "はい（図心軸で最小）" : "いいえ（d≠0 で増加）";
+
+      // --- ライブ数式（読み仮名）: I=I_G+A d² に現在の d を代入 ---
+      var texStrip = "I=I_G+A\\,d^2"
+        + "=" + texVal(texSci(IG_S)) + "+" + texVal(A_S.toFixed(0)) + "\\cdot(" + texVal(d.toFixed(0)) + ")^2"
+        + "=" + texRes(texSci(I)) + "\\ \\text{mm}^4";
+      drawLive(stripLive, texStrip);
+
+      if (!hasSV) return;
+      try {
+        SV.clear(stripSvg);
+        var VW = 640, VH = 400;
+
+        // ---- 左パネル：断面ストリップ（px 域を padding で左半分に） ----
+        // モデル: x=断面幅(mm), y=高さ(mm, 図心中心 -SH/2..SH/2)
+        var fL = SV.Frame(stripSvg, {
+          xDomain: [-SB / 2 - 90, SB / 2 + 40],   // 左に寄与棒の余白
+          yDomain: [-SH / 2 - 25, SH / 2 + 25],
+          padding: { top: 24, right: 330, bottom: 30, left: 30 },
+          width: VW, height: VH, flipY: true
+        });
+        // 断面外形
+        SV.el("rect", {
+          x: fL.sx(-SB / 2), y: fL.sy(SH / 2),
+          width: fL.pxPerX * SB, height: fL.pxPerY * SH,
+          fill: "none", stroke: "var(--accent)", "stroke-width": 1.5
+        }, fL.g);
+
+        // ストリップと y² 寄与棒（基準軸 = 図心 + d）。寄与は (y_strip - d)² dA で
+        // 基準軸まわりの寄与を表現。棒は断面左に伸ばす。
+        var dyStrip = SH / NSTRIP;
+        var dA = SB * dyStrip;
+        var contribs = [];
+        for (var s = 0; s < NSTRIP; s++) {
+          var yc = -SH / 2 + (s + 0.5) * dyStrip;   // 層中心（図心中心座標）
+          var dist = yc - d;                         // 基準軸からの距離
+          var c = dist * dist * dA;                  // この層の y²dA 寄与
+          contribs.push({ yc: yc, c: c, dist: dist });
+        }
+        // ★磁束の“大きさ”を見せるため、棒長は【固定の基準 BAR_REF】に対する比で描く。
+        //   毎回オートフィットすると d を変えても最長棒が常に満杯になり「大きさが伝わらない」。
+        //   最悪ケース: 最外層(|yc|=SH/2) が基準軸 d=±dMax の反対側に来たとき dist=SH/2+dMax。
+        var DMAX_REF = 150;
+        var distRefMax = (SH / 2 + DMAX_REF);          // 想定最大距離
+        var BAR_REF = distRefMax * distRefMax * dA;    // 固定基準寄与
+        var barMaxPx = fL.pxPerX * 80;                // BAR_REF に対応する最長棒(px)
+        for (var s2 = 0; s2 < contribs.length; s2++) {
+          var ct = contribs[s2];
+          var yTopPx = fL.sy(ct.yc + dyStrip / 2 * 0.9);
+          var hPx = Math.abs(fL.pxPerY * dyStrip * 0.9);
+          // 層の薄い塗り
+          SV.el("rect", {
+            x: fL.sx(-SB / 2), y: yTopPx,
+            width: fL.pxPerX * SB, height: hPx,
+            fill: "var(--c-tension-fill)", stroke: "var(--accent)", "stroke-width": 0.4, opacity: 0.6
+          }, fL.g);
+          // 寄与棒（断面左端からさらに左へ）: 固定基準に対する比 → d を変えると長さが比例して変わる
+          var barLen = (BAR_REF > 0) ? barMaxPx * Math.min(1, ct.c / BAR_REF) : 0;
+          var xR = fL.sx(-SB / 2);
+          SV.el("rect", {
+            x: xR - barLen, y: yTopPx + hPx * 0.15,
+            width: barLen, height: hPx * 0.7,
+            fill: "var(--c-tension)", opacity: 0.75
+          }, fL.g);
+        }
+        // 基準軸（紫）
+        SV.el("line", {
+          x1: fL.sx(-SB / 2 - 85), y1: fL.sy(d), x2: fL.sx(SB / 2 + 30), y2: fL.sy(d),
+          stroke: "var(--c-moment)", "stroke-width": 2, "stroke-dasharray": "8 5"
+        }, fL.g);
+        SV.text(fL.g, fL.sx(SB / 2 + 30), fL.sy(d) - 5, "基準軸 d=" + d.toFixed(0), {
+          anchor: "end", size: 11, color: "--c-moment", weight: 700, bg: true
+        });
+        // 図心軸（灰の細線・参照）
+        SV.el("line", {
+          x1: fL.sx(-SB / 2 - 85), y1: fL.sy(0), x2: fL.sx(SB / 2 + 30), y2: fL.sy(0),
+          stroke: "var(--text-faint)", "stroke-width": 1, "stroke-dasharray": "3 4"
+        }, fL.g);
+        SV.text(fL.g, fL.sx(-SB / 2 - 85), fL.sy(0) - 4, "図心軸", {
+          anchor: "start", size: 10, color: "--text-faint", bg: true
+        });
+        SV.text(fL.g, fL.sx(-SB / 2 - 45), fL.sy(SH / 2 + 12), "← y²dA 寄与", {
+          anchor: "middle", size: 10, color: "--c-tension", weight: 600
+        });
+
+        // --- 式↔図の対応（SV.leader）: 記号 dA と (y−d) を最外層に結ぶ ---
+        // 最外（一番上）の層を代表として、その dA と 基準軸からの距離(y−d) を示す
+        var topStrip = contribs[contribs.length - 1];
+        SV.leader(fL, -SB / 2, topStrip.yc, -SB / 2 + 34, topStrip.yc,
+          { label: "dA = b·dy", color: "--c-tension", dashed: true, labelAnchor: "start" });
+        // 距離 (y−d) を右側の細い縦線で示す（この層中心 → 基準軸）
+        var xDist = SB / 2 + 14;
+        SV.el("line", { x1: fL.sx(xDist), y1: fL.sy(topStrip.yc), x2: fL.sx(xDist), y2: fL.sy(d),
+          stroke: "var(--c-tension)", "stroke-width": 1.3 }, fL.g);
+        SV.el("line", { x1: fL.sx(xDist) - 4, y1: fL.sy(topStrip.yc), x2: fL.sx(xDist) + 4, y2: fL.sy(topStrip.yc), stroke: "var(--c-tension)", "stroke-width": 1.1 }, fL.g);
+        SV.text(fL.g, fL.sx(xDist) + 6, (fL.sy(topStrip.yc) + fL.sy(d)) / 2, "y−d", {
+          anchor: "start", size: 10, color: "--c-tension", weight: 600, bg: true
+        });
+
+        // --- ドラッグ操作: 基準軸(紫)を掴んで上下に動かす（SV.dragHandle） ---
+        // 掴みやすい当たり判定つき。ドラッグで axis スライダー値と全図・数値が連動更新される。
+        SV.dragHandle(fL, SB / 2 + 30, d, {
+          color: "--c-moment", label: "d", axis: "y",
+          bounds: { yMin: -150, yMax: 150 },
+          onDrag: function (mx, my) {
+            var nd = Math.round(my / 5) * 5;
+            if (nd < -150) nd = -150; if (nd > 150) nd = 150;
+            axis.value = String(nd);
+            drawStrip();
+          }
+        });
+
+        // ---- 右パネル：放物線 I(d)=I_G+A d² ----
+        var dMax = 150;
+        var Imax = IG_S + A_S * dMax * dMax;
+        var fR = SV.Frame(stripSvg, {
+          xDomain: [-dMax * 1.1, dMax * 1.1],
+          yDomain: [0, Imax * 1.08],
+          padding: { top: 40, right: 30, bottom: 40, left: 340 },
+          width: VW, height: VH, flipY: true
+        });
+        // 軸線
+        SV.el("line", { x1: fR.sx(-dMax * 1.1), y1: fR.sy(0), x2: fR.sx(dMax * 1.1), y2: fR.sy(0),
+          stroke: "var(--text-muted)", "stroke-width": 1 }, fR.g);
+        SV.el("line", { x1: fR.sx(0), y1: fR.sy(0), x2: fR.sx(0), y2: fR.sy(Imax * 1.08),
+          stroke: "var(--text-faint)", "stroke-width": 1, "stroke-dasharray": "3 4" }, fR.g);
+        // 放物線
+        var pts = [];
+        for (var q = -dMax; q <= dMax; q += 10) pts.push({ x: q, y: IG_S + A_S * q * q });
+        var dPath = "M" + fR.sx(pts[0].x) + "," + fR.sy(pts[0].y);
+        for (var w = 1; w < pts.length; w++) dPath += " L" + fR.sx(pts[w].x) + "," + fR.sy(pts[w].y);
+        SV.el("path", { d: dPath, fill: "none", stroke: "var(--c-moment)", "stroke-width": 2.5 }, fR.g);
+        // 現在点
+        SV.el("circle", { cx: fR.sx(d), cy: fR.sy(I), r: 5, fill: "var(--c-tension)", stroke: "#fff", "stroke-width": 1.5 }, fR.g);
+        // 谷（最小）マーカー
+        SV.el("circle", { cx: fR.sx(0), cy: fR.sy(IG_S), r: 4, fill: "var(--c-moment)", stroke: "#fff", "stroke-width": 1.5 }, fR.g);
+        SV.text(fR.g, fR.sx(0), fR.sy(IG_S) + 16, "最小 I_G (d=0)", {
+          anchor: "middle", size: 11, color: "--c-moment", weight: 700, bg: true
+        });
+        // 軸ラベル
+        SV.text(fR.g, fR.sx(dMax), fR.sy(0) + 16, "d [mm]", { anchor: "end", size: 11, color: "--text-muted" });
+        SV.text(fR.g, fR.sx(0) + 6, fR.sy(Imax * 1.02), "I(d)=I_G+A d²", { anchor: "start", size: 11, color: "--c-moment", weight: 700, bg: true });
+        // 現在点の縦ガイド
+        SV.el("line", { x1: fR.sx(d), y1: fR.sy(0), x2: fR.sx(d), y2: fR.sy(I),
+          stroke: "var(--c-tension)", "stroke-width": 1, "stroke-dasharray": "4 4", opacity: 0.7 }, fR.g);
+
+        if (SV.renderMath) SV.renderMath(stripSvg);
+      } catch (e) {
+        if (window.console) console.warn("[strip] 描画失敗:", e);
+        hasSV = false;
+        showFallback(stripSvg, stripFb);
+      }
+    }
+
+    /* =====================================================================
+       6. イベント配線
+       ===================================================================== */
+    if (bw) bw.addEventListener("input", drawCalc);
+    if (hh) hh.addEventListener("input", drawCalc);
+    if (tf) tf.addEventListener("input", drawCalc);
+    if (btnRect) btnRect.addEventListener("click", function () { setShape("rect"); });
+    if (btnTwo)  btnTwo.addEventListener("click",  function () { setShape("two"); });
+    if (btnH)    btnH.addEventListener("click",    function () { setShape("h"); });
+    if (calcReset) calcReset.addEventListener("click", function () {
+      bw.value = "100"; hh.value = "200"; tf.value = "30";
+      if (shape !== "rect") setShape("rect"); else drawCalc();
+    });
+
+    if (axis) axis.addEventListener("input", drawStrip);
+    if (axisCenter) axisCenter.addEventListener("click", function () {
+      // 因果アニメ：現在位置 → いったん最大(+150)まで振って放物線を登り、
+      // そこから図心軸(d=0, 谷=最小)へ滑らかに戻す。d=0 から押しても必ず図が動く。
+      var from = parseFloat(axis.value);
+      var peak = 150;                          // 一度振る先（放物線の右端）
+      if (!hasSV || typeof SV.animate !== "function") {
+        axis.value = "0"; drawStrip(); return;
+      }
+      SV.animate({                             // 第1段：現在→peak
+        duration: 320,
+        onUpdate: function (t, e) {
+          axis.value = String(Math.round((from + (peak - from) * e) / 5) * 5);
+          drawStrip();
+        },
+        onDone: function () {
+          SV.animate({                         // 第2段：peak→0（谷へ着地）
+            duration: 520,
+            onUpdate: function (t, e2) {
+              axis.value = String(Math.round(peak * (1 - e2) / 5) * 5);
+              drawStrip();
+            },
+            onDone: function () { axis.value = "0"; drawStrip(); }
+          });
+        }
+      });
+    });
+
+    /* =====================================================================
+       7. 初期化
+       ===================================================================== */
+    function init() {
+      hasSV = svReady();
+      if (!hasSV) {
+        showFallback(calcSvg, calcFb);
+        showFallback(stripSvg, stripFb);
+      }
+      drawCalc();
+      drawStrip();
+    }
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", init, { once: true });
+    } else {
+      init();
+    }
+
+    /* =====================================================================
+       8. 演習の採点
+       ===================================================================== */
+    function wireQuiz(quizId, fbId, feedbackCorrect, feedbackWrong) {
+      var quiz = document.getElementById(quizId);
+      if (!quiz) return;
+      var fb = document.getElementById(fbId);
+      quiz.querySelectorAll(".quiz-opt").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          quiz.querySelectorAll(".quiz-opt").forEach(function (b) { b.classList.remove("correct", "wrong"); });
+          var correct = btn.hasAttribute("data-correct");
+          btn.classList.add(correct ? "correct" : "wrong");
+          if (correct) quiz.querySelector(".quiz-opt[data-correct]").classList.add("correct");
+          if (fb) fb.textContent = correct ? feedbackCorrect : feedbackWrong;
+        });
+      });
+    }
+    wireQuiz("quiz1", "quiz1-fb",
+      "正解。I = bh³/12 = 100×200³/12 = 100×8×10⁶/12 = 6.667×10⁷ mm⁴。",
+      "もう一度。I=bh³/12 に b=100, h=200 を代入すると 100×8×10⁶/12 = 6.667×10⁷ mm⁴。h は3乗で効く。");
+    wireQuiz("quiz2", "quiz2-fb",
+      "正解。I=I_G+A d²、Ad²≥0 なので図心軸(d=0)で最小、離れるほど d² に比例して増える。",
+      "違う。I_G は最小、A d²≥0 なので軸を離すほど I は d² に比例して増える。");
+    wireQuiz("quiz3", "quiz3-fb",
+      "正解。h が2倍なら h³ は 2³=8 倍。面積は2倍でも y² の重みで効くため I は8倍になる。",
+      "違う。I∝h³ なので h を2倍にすると 2³=8 倍。b は1乗（比例）でしか効かない。");
+  })();
+  </script>
+
+</body>
+</html>

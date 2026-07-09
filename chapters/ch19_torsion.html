@@ -1,0 +1,1345 @@
+<!DOCTYPE html>
+<!-- ============================================================================
+     第19章 サンブナンのねじり（Saint-Venant torsion）
+     共通基盤（common.css / structviz.js / katex-setup.js）の上に構築。
+     到達目標: 純ねじりの応力・変形、開断面と閉断面のねじり剛性の桁違いの差。
+     符号規約: トルク T [kN·m], せん断応力 τ [MPa], ねじれ角 φ [rad]。
+     ============================================================================ -->
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>19章 サンブナンのねじり | 構造力学ビジュアル教科書</title>
+
+  <!-- KaTeX（数式）: CSS → JS本体 → auto-render の順で読む -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+
+  <!-- 自作アセット（相対パスは ../assets/） -->
+  <link rel="stylesheet" href="../assets/common.css">
+  <script defer src="../assets/structviz.js"></script>
+  <script defer src="../assets/katex-setup.js"></script>
+
+  <!-- デモ固有の微調整のみ（新デザインは作らない） -->
+  <style>
+    .sv-panel svg text { font-family: var(--font-sans); }
+    /* ライブラリ未読込時のフォールバック表示 */
+    .sv-fallback {
+      margin: var(--sp-3); padding: var(--sp-4);
+      border: 1px dashed var(--border-strong); border-radius: var(--r-md);
+      color: var(--text-muted); font-size: 0.9rem; background: var(--bg-subtle);
+    }
+    /* トグル（セグメント）ボタン群 */
+    .seg {
+      display: inline-flex; flex-wrap: wrap; gap: 2px;
+      padding: 3px; border-radius: var(--r-sm);
+      background: var(--bg-subtle); border: 1px solid var(--border);
+    }
+    .seg button {
+      appearance: none; border: none; cursor: pointer;
+      padding: 6px 12px; border-radius: 4px; min-height: 34px;
+      font: inherit; font-size: 0.85rem; color: var(--text-muted);
+      background: transparent; line-height: 1;
+    }
+    .seg button[aria-pressed="true"] {
+      background: var(--bg-elevated); color: var(--accent);
+      font-weight: 700; box-shadow: var(--shadow-sm);
+    }
+    .seg button:hover:not([aria-pressed="true"]) { color: var(--text); }
+    .seg-label { font-size: 0.8rem; color: var(--text-muted); margin-bottom: 4px; display: block; }
+    /* 早見表 */
+    table.ref { width: 100%; border-collapse: collapse; margin: var(--sp-4) 0; font-size: 0.92rem; }
+    table.ref th, table.ref td {
+      border: 1px solid var(--border); padding: var(--sp-2) var(--sp-3); text-align: left;
+    }
+    table.ref thead th { background: var(--bg-subtle); font-size: 0.85rem; }
+    table.ref td.c { text-align: center; }
+    table.ref tbody th { background: var(--bg-elevated); font-weight: 700; white-space: nowrap; }
+    /* 狭幅（スマホ）で早見表を確実に枠内へ収める */
+    @media (max-width: 400px) {
+      table.ref { font-size: 0.82rem; }
+      table.ref th, table.ref td { padding: 4px 6px; }
+    }
+    @media (pointer: coarse) { .seg button { min-height: 44px; } }
+  </style>
+</head>
+
+<!-- data-katex-auto: 読み込み完了後に本文の $...$ を自動描画（katex-setup.js） -->
+<body data-katex-auto>
+
+  <!-- ==========================================================================
+       サイトヘッダ（固定）
+       ========================================================================== -->
+  <header class="site-header">
+    <div class="brand"><span class="ch-no">19章</span>サンブナンのねじり</div>
+    <nav>
+      <a class="nav-btn" href="../index.html">ホーム</a>
+      <a class="nav-btn" href="ch18_buckling.html">← 前章</a>
+      <a class="nav-btn" href="ch20_plastic.html">次章 →</a>
+    </nav>
+  </header>
+
+  <main class="content">
+
+    <!-- ====================== 1) 導入 ====================== -->
+    <h1>サンブナンのねじり — 純ねじりと断面形状の支配力</h1>
+    <p class="lead">
+      軸まわりにトルク $T$ を受けた棒はねじれる。曲げが $EI$ に支配されたように、
+      ねじりは<strong>ねじり剛性 $GJ$</strong> に支配される。ここで $G$ はせん断弾性係数、
+      $J$ は<strong>ねじり定数</strong>だ。本章の核心は「$J$ は断面形状で桁違いに変わる」こと。
+      同じ寸法でも<strong>開断面（スリット入りの管）</strong>は<strong>閉断面（閉じた管）</strong>より
+      数百〜数千倍もねじりに弱い。スライダーでトルクを与え、その差を体感しよう。
+    </p>
+
+    <!-- ====================== 2) 理論①: 純ねじり ====================== -->
+    <h2>理論①：純ねじり（サンブナンねじり）</h2>
+    <p>
+      端部の<strong>そり（warping、軸方向のうねり）が自由</strong>で、断面が軸方向に一様にねじれる状態を
+      <strong>純ねじり（サンブナンねじり）</strong>と呼ぶ。このとき断面には軸方向応力は生じず、
+      トルクは<strong>せん断応力 $\tau$ だけ</strong>で伝えられる。単位長さあたりのねじれ量
+      （ねじり率）$\theta'=\dfrac{d\varphi}{dz}$ はトルクに比例する。
+    </p>
+
+    <div class="callout info">
+      <p class="callout-title">前提・符号規約・境界条件（本章共通）</p>
+      <p>
+        (i) 材料は等方線形弾性（せん断は $\tau=G\gamma$）。(ii) トルク $T$ は軸 $z$ まわりに一定、
+        断面は $z$ に沿って一様（プリズマティック）。(iii) <strong>そりは拘束されない</strong>
+        （自由そり＝サンブナン仮定）ので軸方向応力 $\sigma_z=0$。(iv) 変形は微小、$\varphi$ は $z$ の1次関数
+        $\varphi(z)=\theta' z$（$\theta'=$const）。(v) 符号は右ねじ（$+z$ に対し反時計回りを正）。
+        固定端 $z=0$ で $\varphi=0$、自由端 $z=L$ で $\varphi=\varphi_L$。
+      </p>
+    </div>
+
+    <details class="callout key" open>
+      <summary class="callout-title" style="cursor:pointer;">導出①：ねじり率 $\theta'=T/GJ$ を第一原理から（式(1)）</summary>
+      <p><strong>ステップ1（運動学）：</strong> 断面がまるごと角 $\varphi(z)$ だけ剛体回転すると仮定する。
+        軸から距離 $\rho$ の点は周方向に $\rho\,\varphi$ 動く。隣り合う断面 $z$ と $z+dz$ の相対回転
+        $d\varphi$ により、材料要素は<strong>せん断ひずみ</strong>
+        $$\gamma(\rho)=\rho\,\frac{d\varphi}{dz}=\rho\,\theta' \tag{1a}$$
+        を受ける（軸方向長さ $dz$ あたりの周方向ずれ $\rho\,d\varphi$ の比）。</p>
+      <p><strong>ステップ2（構成則）：</strong> フックの法則 $\tau=G\gamma$ より
+        $$\tau(\rho)=G\,\rho\,\theta'. \tag{1b}$$
+        せん断応力は軸からの距離 $\rho$ に線形比例する。</p>
+      <p><strong>ステップ3（つり合い）：</strong> 断面に働くせん断応力のモーメントの総和が外トルク $T$ に等しい：
+        $$T=\int_A \tau\,\rho\,dA=\int_A G\,\theta'\,\rho^2\,dA
+          =G\,\theta'\underbrace{\int_A \rho^2\,dA}_{\textstyle =\,J}. \tag{1c}$$
+        円形断面では $\int_A\rho^2 dA=I_p$（極断面二次モーメント）。一般断面ではそりの効果を含めた
+        <strong>ねじり定数 $J$</strong> がこの役を担う。</p>
+      <p><strong>ステップ4（結論）：</strong> (1c) を $\theta'$ について解き、$\varphi=\theta' L$ を積分すると</p>
+      <div class="formula" style="margin:6px 0;">
+        $$ \theta' = \frac{T}{GJ}, \qquad \varphi=\int_0^L\theta'\,dz=\frac{T\,L}{GJ}. \tag{1}$$
+      </div>
+      <p>曲げの $\delta=PL^3/3EI$ とまったく同じ「$\dfrac{\text{荷重}\times\text{長さ}}{\text{剛性}}$」の形で、
+        剛性は $GJ$。以降、$J$ をどう求めるかが主題になる。</p>
+    </details>
+
+    <div class="formula">
+      <span class="formula-label">(1)</span>
+      $$ \theta' = \frac{d\varphi}{dz} = \frac{T}{GJ}, \qquad
+         \varphi = \frac{T\,L}{GJ} $$
+    </div>
+    <div class="callout key">
+      <p class="callout-title">要点：$GJ$ がねじり変形を支配する</p>
+      <p>
+        曲げの $\delta=\dfrac{PL^3}{3EI}$ と同じ「荷重×長さ ÷ 剛性」の形で、ねじれ角 $\varphi=\dfrac{TL}{GJ}$ は
+        <strong>$GJ$ が大きいほど小さい</strong>。材料（$G$）が同じなら、剛さの差はすべて
+        断面の<strong>ねじり定数 $J$</strong> の差になる。$J$ は形状で決まり、
+        後述するように開断面と閉断面で桁が変わる。
+      </p>
+    </div>
+
+    <!-- ====================== 3) 理論②: 円形断面 ====================== -->
+    <h2>理論②：円形断面（そりが生じない特例）</h2>
+    <p>
+      断面が円形（中実円・円管）のときだけ、ねじっても断面は平面のまま回転し
+      <strong>そりが生じない</strong>。この特別な場合、ねじり定数 $J$ は
+      <strong>極断面二次モーメント $I_p$ に一致</strong>する。中実円（直径 $d$）では
+    </p>
+    <details class="callout key" open>
+      <summary class="callout-title" style="cursor:pointer;">導出②：円形断面の $J=I_p=\pi d^4/32$ と $\tau=Tr/I_p$（式(2)）</summary>
+      <p><strong>ステップ1（平面保持）：</strong> 円形断面は軸対称なので、ねじっても断面は平面のまま回転し
+        <strong>そりが生じない</strong>。よって導出①の $\int_A\rho^2 dA$ がそのまま $J$ になる：$J=I_p$。</p>
+      <p><strong>ステップ2（$I_p$ の積分）：</strong> 極座標で $dA=\rho\,d\rho\,d\phi$、$\rho$ は $0\to d/2$：
+        $$I_p=\int_A\rho^2\,dA=\int_0^{2\pi}\!\!\int_0^{d/2}\rho^2\cdot\rho\,d\rho\,d\phi
+          =2\pi\Big[\frac{\rho^4}{4}\Big]_0^{d/2}=\frac{\pi}{2}\Big(\frac{d}{2}\Big)^4
+          =\frac{\pi d^4}{32}. \tag{2a}$$</p>
+      <p><strong>ステップ3（応力分布）：</strong> (1b) の $\tau=G\rho\,\theta'$ に (1) の $G\theta'=T/J=T/I_p$ を代入：
+        $$\tau(r)=\frac{T\,r}{I_p}\quad(r:\text{軸からの距離}). \tag{2b}$$
+        $\tau$ は<strong>中心 $r{=}0$ で 0、外周 $r{=}d/2$ で最大</strong>、半径に<strong>線形</strong>。</p>
+      <p><strong>ステップ4（最大応力）：</strong> $r=d/2$ を代入し (2a) を使うと
+        $$\tau_{\max}=\frac{T(d/2)}{\pi d^4/32}=\frac{16\,T}{\pi d^3}. \tag{2c}$$</p>
+    </details>
+
+    <div class="formula">
+      <span class="formula-label">(2)</span>
+      $$ J = I_p = \frac{\pi d^4}{32}, \qquad
+         \tau(r) = \frac{T\,r}{I_p} $$
+    </div>
+    <p>
+      せん断応力 $\tau$ は<strong>中心で 0、外周で最大</strong>となり、半径 $r$ に<strong>線形に増加</strong>する。
+      外周での最大値は $\tau_{\max}=\dfrac{T\,(d/2)}{I_p}=\dfrac{16T}{\pi d^3}$。
+    </p>
+
+    <!-- ====================== 4) インタラクティブ①: 円形断面のτ分布 ====================== -->
+    <h3>インタラクティブ①：円形断面の $\tau$ 分布</h3>
+    <p>
+      中実円断面を輪切りにした図。トルク $T$ と直径 $d$ を動かすと、半径方向に
+      <strong>線形増加</strong>する $\tau=Tr/I_p$ の分布（中心0・外周最大）が更新される。
+      矢印の長さが $\tau$ の大きさを表す。
+    </p>
+
+    <figure class="figure-card">
+      <div class="sv-panel">
+        <svg id="fig1" viewBox="0 0 720 320" role="img"
+             aria-label="円形断面のせん断応力分布。中心で0、外周で最大となり半径に線形比例する様子を示す図"></svg>
+        <div id="fig1-fallback" class="sv-fallback" hidden>
+          図の描画ライブラリ（structviz.js）を読み込めませんでした。数式・本文・数値は表示されます。
+        </div>
+      </div>
+
+      <div class="sv-controls">
+        <div class="sv-control">
+          <label for="t1">トルク T <span class="val" id="t1-val">2.0 kN·m</span></label>
+          <input class="sv-slider" type="range" id="t1" min="0.5" max="6" step="0.1" value="2">
+        </div>
+        <div class="sv-control">
+          <label for="d1">直径 d <span class="val" id="d1-val">80 mm</span></label>
+          <input class="sv-slider" type="range" id="d1" min="40" max="140" step="2" value="80">
+        </div>
+      </div>
+
+      <div class="sv-readout">
+        <span class="rd"><span class="k">T =</span><span class="v num" id="rd-t1">2.0 kN·m</span></span>
+        <span class="rd"><span class="k">d =</span><span class="v num" id="rd-d1">80 mm</span></span>
+        <span class="rd"><span class="k">Iₚ =</span><span class="v num" id="rd-ip">—</span></span>
+        <span class="rd"><span class="k">τ_max =</span><span class="v num" id="rd-taumax">—</span></span>
+        <span class="rd"><span class="k">τ(r=d/4) =</span><span class="v num" id="rd-tauhalf">—</span></span>
+      </div>
+
+      <!-- (3) ライブ代入数式：τ_max に現在のスライダー値を代入して毎回描き直す -->
+      <div class="mathlive-wrap" style="padding:var(--sp-3) var(--sp-4); border-top:1px solid var(--border); background:var(--bg-subtle); overflow-x:auto;">
+        <div class="seg-label" style="margin-bottom:6px;">ライブ代入（現在のスライダー値を式に代入）</div>
+        <div id="live-tau1" style="min-height:2.2em;">τ_max = 16T/πd³ = …</div>
+        <p style="font-size:0.78rem; color:var(--text-muted); margin:6px 0 0;">
+          <span style="color:#b91c1c; font-weight:700;">赤字</span>＝代入した現在値、
+          <span style="color:#2563eb; font-weight:700;">青字</span>＝計算結果。$T$ を上げると矢印束・分布の高さ・$\tau_{\max}$ が比例して増え、$d$ を上げると急減する。
+        </p>
+      </div>
+
+      <div class="legend">
+        <span class="chip"><span class="swatch" style="background:var(--c-shear)"></span>せん断応力 τ（緑・矢印長で表示）</span>
+        <span class="chip"><span class="swatch line" style="background:var(--c-undeformed)"></span>断面外周 d</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-moment)"></span>トルク T</span>
+      </div>
+
+      <figcaption class="fig-caption">
+        <span class="fig-label">図 1</span>
+        中実円断面。$\tau$ は中心で 0、外周で最大 $\tau_{\max}=16T/\pi d^3$。右の棒グラフは
+        半径方向の線形分布 $\tau(r)=Tr/I_p$ を示す。$T$ を上げれば全体が伸び、$d$ を上げれば急減する。
+        引出線で図中の $r$・$d/2$・$\tau_{\max}$ が式の記号に対応する。
+      </figcaption>
+    </figure>
+
+    <!-- ====================== 5) 理論③: 断面別 J ====================== -->
+    <h2>理論③：断面形状ごとのねじり定数 $J$</h2>
+    <p>
+      円形以外はそりが生じ、$J\neq I_p$ となる。代表的な公式を挙げる。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(3) 矩形</span>
+      $$ J = \beta\, b\, t^3 \quad(\beta\approx 0.141\ \text{正方形},\ \ \beta\to \tfrac{1}{3}\ \text{細長極限}) $$
+    </div>
+    <div class="formula">
+      <span class="formula-label">(4) 薄肉開断面（H形・溝形など）</span>
+      $$ J \approx \frac{1}{3}\sum_i b_i\, t_i^{\,3} $$
+    </div>
+    <div class="formula">
+      <span class="formula-label">(5) 薄肉閉断面（Bredt）</span>
+      $$ J = \frac{4\,A_m^{\,2}}{\displaystyle\oint \frac{ds}{t}} $$
+    </div>
+    <details class="callout key" open>
+      <summary class="callout-title" style="cursor:pointer;">導出③：薄肉<strong>開</strong>断面 $J\approx\frac{1}{3}\sum b_i t_i^3$（式(4)）</summary>
+      <p><strong>ステップ1（細長矩形の極限）：</strong> 幅 $b$、厚 $t$（$b\gg t$）の細長い矩形板をねじると、
+        せん断応力は板厚方向に線形に変化し（両面で逆向き最大）、弾性論の解から
+        $J=\beta b t^3$ で $\beta\to\frac{1}{3}$（$b/t\to\infty$）。よって $J\approx\frac{1}{3}bt^3$。</p>
+      <p><strong>ステップ2（薄板の重ね合わせ）：</strong> 開断面（H形・溝形・スリット管など）は
+        複数の細長矩形板が<strong>直列につながった</strong>ものとみなせる。各板のねじり抵抗は
+        <strong>ねじり率 $\theta'$ が共通</strong>のもとで足し合わせられる（$T_i=G\theta' J_i$、$T=\sum T_i$）ので
+        $$J\approx\sum_i\frac{1}{3}b_i t_i^{\,3}=\frac{1}{3}\sum_i b_i t_i^{\,3}. \tag{4}$$</p>
+      <p><strong>ステップ3（本質）：</strong> $J$ は板厚の<strong>3乗</strong>に比例。薄い板1枚に展開した閉管
+        （周長 $2\pi R$）なら $J_\text{開}\approx\frac{1}{3}(2\pi R)t^3=\frac{2\pi R t^3}{3}$。</p>
+    </details>
+
+    <details class="callout key" open>
+      <summary class="callout-title" style="cursor:pointer;">導出④：薄肉<strong>閉</strong>断面 Bredt $q=T/2A_m$, $J=4A_m^2/\oint(ds/t)$（式(5),(6)）</summary>
+      <p><strong>ステップ1（せん断流一定）：</strong> 薄肉閉断面では板厚方向に $\tau$ をほぼ一様とみなす。
+        軸方向の力のつり合い（微小要素の $z$ 方向）から<strong>せん断流</strong> $q\equiv\tau\,t$ は
+        <strong>周に沿って一定</strong>になる（閉管内の一定流量と同じ）：$\dfrac{dq}{ds}=0\Rightarrow q=$const。</p>
+      <p><strong>ステップ2（Bredt第1公式）：</strong> せん断流 $q$ が周 $s$ に沿って作る、断面中心 $O$ まわりの
+        モーメントの総和が $T$。$O$ から周の接線までの垂直距離を $h(s)$ とすると
+        $dT=q\,h\,ds$。ここで $\frac{1}{2}h\,ds$ は $O$ と微小辺が張る三角形の面積で、
+        一周積分すると中心線が囲む面積 $A_m$：$\oint\frac12 h\,ds=A_m$。よって
+        $$T=\oint q\,h\,ds=q\oint h\,ds=q\cdot 2A_m
+          \;\Rightarrow\; q=\frac{T}{2A_m},\quad \tau=\frac{q}{t}=\frac{T}{2A_m t}. \tag{6}$$</p>
+      <p><strong>ステップ3（Bredt第2公式・$J$）：</strong> ひずみエネルギー等価または仮想仕事から、
+        単位長さのねじれ $\theta'$ は $\theta'=\dfrac{q}{2A_m G}\oint\dfrac{ds}{t}$。
+        これを $\varphi'=T/GJ$ と (6) の $q=T/2A_m$ で結ぶと
+        $$\frac{T}{GJ}=\frac{T}{2A_m G\cdot 2A_m}\oint\frac{ds}{t}
+          \;\Rightarrow\; J=\frac{4A_m^{\,2}}{\displaystyle\oint\frac{ds}{t}}. \tag{5}$$</p>
+      <p><strong>ステップ4（桁違いの理由）：</strong> 閉は $A_m^2$（＝寸法の<strong>4乗</strong>）に比例、
+        開は $t^3$（板厚の3乗）にしか比例しない。円管 $R,t$ で比べると
+        $\dfrac{J_\text{閉}}{J_\text{開}}=\dfrac{2\pi R^3 t}{\frac{2}{3}\pi R t^3}=3\Big(\dfrac{R}{t}\Big)^2$。</p>
+    </details>
+
+    <div class="callout warn">
+      <p class="callout-title">$t^3$ 依存が決定的</p>
+      <p>
+        薄肉開断面の $J$ は板厚の<strong>3乗</strong>に比例する。板が薄いほど激減し、
+        開断面はねじりに<strong>極端に弱い</strong>。一方、閉断面は板中心線が囲む面積 $A_m$ の
+        <strong>2乗</strong>に比例し（式(5)）、同じ寸法・同じ板厚でも桁違いに剛くなる。
+      </p>
+    </div>
+
+    <!-- ====================== 6) 理論④: Bredt ====================== -->
+    <h2>理論④：薄肉閉断面のせん断流（Bredtの公式）</h2>
+    <p>
+      薄肉<strong>閉</strong>断面では、板厚方向のせん断応力はほぼ一様とみなせ、
+      <strong>せん断流 $q=\tau\,t$（単位長さあたりのせん断力）が周に沿って一定</strong>になる。
+      閉じた管の中を流れる「一定流量」のイメージだ。トルクとの関係（Bredtの第1公式）は
+    </p>
+    <div class="formula">
+      <span class="formula-label">(6)</span>
+      $$ q = \frac{T}{2\,A_m}, \qquad
+         \tau = \frac{q}{t} = \frac{T}{2\,A_m\, t} $$
+    </div>
+    <p>
+      ここで $A_m$ は<strong>板の中心線が囲む面積</strong>（断面の実面積ではない）。
+      $t$ が薄い辺ほど $\tau$ は大きくなる（$q$ 一定・$\tau=q/t$）。
+    </p>
+
+    <!-- ====================== 7) インタラクティブ②: Bredtのせん断流 ====================== -->
+    <h3>インタラクティブ②：Bredtのせん断流</h3>
+    <p>
+      矩形の薄肉閉断面（幅 $B$・高さ $H$・板厚 $t$）。周に沿って<strong>一定のせん断流 $q$</strong> を
+      矢印で示す。トルク $T$ と寸法を変えると $q=T/2A_m$ と各辺の $\tau=q/t$ が更新される。
+    </p>
+
+    <figure class="figure-card">
+      <div class="sv-panel">
+        <svg id="fig2" viewBox="0 0 720 320" role="img"
+             aria-label="薄肉閉断面の周に沿う一定せん断流を矢印で示す図。せん断流 q は周方向に一定"></svg>
+        <div id="fig2-fallback" class="sv-fallback" hidden>
+          図の描画ライブラリ（structviz.js）を読み込めませんでした。数式・本文・数値は表示されます。
+        </div>
+      </div>
+
+      <div class="sv-controls">
+        <div class="sv-control">
+          <label for="t2">トルク T <span class="val" id="t2-val">3.0 kN·m</span></label>
+          <input class="sv-slider" type="range" id="t2" min="0.5" max="8" step="0.1" value="3">
+        </div>
+        <div class="sv-control">
+          <label for="b2">幅 B <span class="val" id="b2-val">100 mm</span></label>
+          <input class="sv-slider" type="range" id="b2" min="60" max="160" step="5" value="100">
+        </div>
+        <div class="sv-control">
+          <label for="h2">高さ H <span class="val" id="h2-val">80 mm</span></label>
+          <input class="sv-slider" type="range" id="h2" min="40" max="140" step="5" value="80">
+        </div>
+        <div class="sv-control">
+          <label for="tt2">板厚 t <span class="val" id="tt2-val">4 mm</span></label>
+          <input class="sv-slider" type="range" id="tt2" min="2" max="10" step="0.5" value="4">
+        </div>
+      </div>
+
+      <div class="sv-readout">
+        <span class="rd"><span class="k">A_m =</span><span class="v num" id="rd-am">—</span></span>
+        <span class="rd"><span class="k">q =</span><span class="v num" id="rd-q">—</span></span>
+        <span class="rd"><span class="k">τ =</span><span class="v num" id="rd-tau2">—</span></span>
+        <span class="rd"><span class="k">J_閉 =</span><span class="v num" id="rd-jclosed">—</span></span>
+      </div>
+
+      <!-- (3) ライブ代入数式：q と τ に現在値を代入して毎回描き直す -->
+      <div class="mathlive-wrap" style="padding:var(--sp-3) var(--sp-4); border-top:1px solid var(--border); background:var(--bg-subtle); overflow-x:auto;">
+        <div class="seg-label" style="margin-bottom:6px;">ライブ代入（現在のスライダー値を式に代入）</div>
+        <div id="live-q2" style="min-height:2.2em;">q = T/2A_m = …</div>
+        <div id="live-tau2m" style="min-height:2.0em; margin-top:6px;">τ = q/t = …</div>
+        <p style="font-size:0.78rem; color:var(--text-muted); margin:6px 0 0;">
+          <span style="color:#b91c1c; font-weight:700;">赤字</span>＝代入値、
+          <span style="color:#2563eb; font-weight:700;">青字</span>＝結果。$T$↑で矢印が伸び、板厚 $t$↑で青い板が太り $\tau=q/t$ が減る。
+        </p>
+      </div>
+
+      <div class="legend">
+        <span class="chip"><span class="swatch" style="background:var(--c-shear)"></span>せん断流 q（緑・周方向に一定）</span>
+        <span class="chip"><span class="swatch line" style="background:var(--c-undeformed)"></span>板中心線（囲む面積 A_m）</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-shear-fill)"></span>板厚 t（帯の太さ ∝ t）</span>
+      </div>
+
+      <figcaption class="fig-caption">
+        <span class="fig-label">図 2</span>
+        閉断面の周に沿って<strong>同じ長さの矢印</strong>＝一定のせん断流 $q=T/2A_m$。矢印長は $q$ に、
+        壁を表す<strong>帯の太さは板厚 $t$</strong> に比例。$A_m=B\,H$（中心線が囲む面積）。
+        $T$ を上げると全矢印が伸び、$A_m$ を上げると $q$ は減り、$t$ を上げると帯が太り $\tau$ が減る。
+      </figcaption>
+    </figure>
+
+    <!-- ====================== 8) インタラクティブ③: 開 vs 閉 対比（旗艦デモ） ====================== -->
+    <h2>インタラクティブ③：開断面 vs 閉断面 ねじり対比</h2>
+    <p>
+      本章の主役。<strong>同じ寸法</strong>の「スリット入りの管（開断面）」と「閉じた管（閉断面）」に、
+      <strong>同じトルク $T$</strong> を与える。両者の $J$ を比べ、ねじれ角 $\varphi=TL/GJ$ の違いを
+      アニメで対比しよう。開断面は薄い板を1枚に展開したのと同じ $J\approx\frac{1}{3}(2\pi R)t^3$ しか持たず、
+      桁違いに大きくねじれる。
+    </p>
+
+    <figure class="figure-card">
+      <div class="sv-panel">
+        <svg id="fig3" viewBox="0 0 720 340" role="img"
+             aria-label="同寸法のスリット入り開断面管と閉断面管に同じトルクを与え、ねじれ角の違いを比較する図"></svg>
+        <div id="fig3-fallback" class="sv-fallback" hidden>
+          図の描画ライブラリ（structviz.js）を読み込めませんでした。数式・本文・数値は表示されます。
+        </div>
+      </div>
+
+      <div class="sv-controls">
+        <div class="sv-control">
+          <label for="t3">トルク T <span class="val" id="t3-val">0.2 kN·m</span></label>
+          <input class="sv-slider" type="range" id="t3" min="0.05" max="1" step="0.05" value="0.2">
+        </div>
+        <div class="sv-control">
+          <label for="r3">平均半径 R <span class="val" id="r3-val">50 mm</span></label>
+          <input class="sv-slider" type="range" id="r3" min="30" max="90" step="5" value="50">
+        </div>
+        <div class="sv-control">
+          <label for="tt3">板厚 t <span class="val" id="tt3-val">3 mm</span></label>
+          <input class="sv-slider" type="range" id="tt3" min="1.5" max="8" step="0.5" value="3">
+        </div>
+        <button class="sv-btn" id="anim3" type="button">ねじりアニメ ▶</button>
+      </div>
+
+      <div class="sv-readout">
+        <span class="rd"><span class="k">J_開 =</span><span class="v num" id="rd-jopen">—</span></span>
+        <span class="rd"><span class="k">J_閉 =</span><span class="v num" id="rd-jcl2">—</span></span>
+        <span class="rd"><span class="k">J_閉/J_開 =</span><span class="v num" id="rd-jratio">—</span></span>
+        <span class="rd"><span class="k">φ_開 =</span><span class="v num" id="rd-phiopen">—</span></span>
+        <span class="rd"><span class="k">φ_閉 =</span><span class="v num" id="rd-phicl">—</span></span>
+      </div>
+
+      <!-- (3) ライブ代入数式：φ=TL/GJ に現在値、開/閉の比 -->
+      <div class="mathlive-wrap" style="padding:var(--sp-3) var(--sp-4); border-top:1px solid var(--border); background:var(--bg-subtle); overflow-x:auto;">
+        <div class="seg-label" style="margin-bottom:6px;">ライブ代入（現在のスライダー値を式に代入）</div>
+        <div id="live-phiopen" style="min-height:2.2em;">φ_開 = TL/GJ_開 = …</div>
+        <div id="live-phiclosed" style="min-height:2.0em; margin-top:6px;">φ_閉 = TL/GJ_閉 = …</div>
+        <div id="live-ratio3" style="min-height:2.0em; margin-top:6px;">φ_開/φ_閉 = J_閉/J_開 = 3(R/t)² = …</div>
+        <p style="font-size:0.78rem; color:var(--text-muted); margin:6px 0 0;">
+          <span style="color:#b91c1c; font-weight:700;">赤字</span>＝代入値、
+          <span style="color:#2563eb; font-weight:700;">青字</span>＝結果。$T$↑で両ねじれ角と矢印・端の回転が比例して増える。
+        </p>
+      </div>
+
+      <div class="legend">
+        <span class="chip"><span class="swatch line" style="background:var(--c-undeformed)"></span>変形前（灰）</span>
+        <span class="chip"><span class="swatch line" style="background:var(--c-deformed)"></span>変形後（藍・ねじれた端）</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-moment)"></span>トルク T（掴んでドラッグ可）</span>
+      </div>
+
+      <figcaption class="fig-caption">
+        <span class="fig-label">図 3</span>
+        上＝スリット入り開断面、下＝閉断面。同じ $T$ でも開断面は大きくねじれる。
+        剛性比 $J_\text{閉}/J_\text{開}=3(R/t)^2$。<strong>端の藍ハンドルをドラッグ</strong>すると $T$ が増減し、
+        両端のねじれ角・トルク円弧が $T$ に比例して動く（スライダーでも同じ）。ねじれ角の見かけは誇張、
+        $J$・比・$\varphi$ の数値は実スケール（$G=79\ \text{GPa}$, $L=1\ \text{m}$）。
+      </figcaption>
+    </figure>
+
+    <div class="callout info">
+      <p class="callout-title">開 vs 閉 の剛性比（数値検算に使用）</p>
+      <p>平均半径 $R$、板厚 $t$、周長 $2\pi R$ の薄肉管を、スリット有無で比べる。</p>
+      <p>
+        開断面（展開して細長板）：$J_\text{開}\approx\dfrac{1}{3}(2\pi R)\,t^3=\dfrac{2\pi R t^3}{3}$
+      </p>
+      <p>
+        閉断面（Bredt, $A_m=\pi R^2$, $\oint ds/t=2\pi R/t$）：
+        $J_\text{閉}=\dfrac{4(\pi R^2)^2}{2\pi R/t}=2\pi R^3 t$
+      </p>
+      <p>
+        比：$\dfrac{J_\text{閉}}{J_\text{開}}=\dfrac{2\pi R^3 t}{\frac{2}{3}\pi R t^3}=3\left(\dfrac{R}{t}\right)^2$。
+        例 $R/t=10$ なら約 <strong>300 倍</strong>。閉断面が数百〜数千倍剛い。
+      </p>
+    </div>
+
+    <!-- ====================== 9) 理論⑤: そり ====================== -->
+    <h2>理論⑤：そり（warping）とサンブナン仮定</h2>
+    <p>
+      円形以外の断面をねじると、断面は平面のままではなく軸方向にうねる。これを<strong>そり</strong>という。
+      サンブナンねじりは「<strong>そりが軸方向に一様（拘束されない）</strong>」と仮定する。
+      端部でそりが拘束されると軸方向応力が発生し、ねじり剛性が見かけ上増す
+      （<strong>そり拘束ねじり／非一様ねじり</strong>）が、本章の範囲外。
+    </p>
+    <div class="callout key">
+      <p class="callout-title">この章の一番の教訓</p>
+      <p>
+        「ねじりを受ける部材は<strong>閉断面</strong>にせよ」。同じ材料・同じ寸法でも、
+        開断面（スリット・溝形・H形）はねじりに極端に弱く、閉断面は数百〜数千倍剛い。
+        設計では箱形断面や円管が使われる理由がこれだ。
+      </p>
+    </div>
+
+    <!-- ====================== 10) 解き方の手順 ====================== -->
+    <h2>ねじり問題の解き方（手順）</h2>
+    <ol class="steps">
+      <li class="step">
+        <p class="step-title">断面のタイプを見分ける</p>
+        <p>
+          円形（$J=I_p=\pi d^4/32$）／矩形（$J=\beta bt^3$）／薄肉<strong>開</strong>断面（$J\approx\frac{1}{3}\sum b_i t_i^3$）／
+          薄肉<strong>閉</strong>断面（$J=4A_m^2/\oint ds/t$）のどれかを判別する。閉じているか（スリットが無いか）が要。
+        </p>
+      </li>
+      <li class="step">
+        <p class="step-title">$J$ を計算し、$\varphi=TL/GJ$ でねじれ角を得る</p>
+        <p>該当式で $J$ を求め、$GJ$ を分母に置いてねじれ角・ねじり率を計算する。$G$ は材料定数（鋼で約 79 GPa）。</p>
+      </li>
+      <li class="step">
+        <p class="step-title">せん断応力を評価する</p>
+        <p>
+          円形：$\tau=Tr/I_p$（外周最大）。閉断面：$\tau=T/(2A_m t)$（薄い辺で最大）。
+          最大 $\tau$ が許容値以内かを照査する。
+        </p>
+      </li>
+    </ol>
+
+    <!-- ====================== 11) 早見表 ====================== -->
+    <h2>ねじり定数 $J$ 早見表</h2>
+    <table class="ref">
+      <thead>
+        <tr><th>断面</th><th>ねじり定数 $J$</th><th>最大せん断応力 $\tau_{\max}$</th><th>特徴</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <th>中実円（直径 $d$）</th>
+          <td class="c">$\dfrac{\pi d^4}{32}=I_p$</td>
+          <td class="c">$\dfrac{16T}{\pi d^3}$（外周）</td>
+          <td class="c">そり無し・$J=I_p$</td>
+        </tr>
+        <tr>
+          <th>正方形（辺 $b$, 厚 $t$）</th>
+          <td class="c">$\approx 0.141\,b\,t^3$</td>
+          <td class="c">— </td>
+          <td class="c">$\beta\approx0.141$</td>
+        </tr>
+        <tr>
+          <th>薄肉開断面（$b_i,t_i$）</th>
+          <td class="c">$\dfrac{1}{3}\sum b_i t_i^3$</td>
+          <td class="c">$\dfrac{3T\,t_{\max}}{\sum b_i t_i^3}$</td>
+          <td class="c">$t^3$ 依存・極小</td>
+        </tr>
+        <tr>
+          <th>薄肉閉断面（Bredt）</th>
+          <td class="c">$\dfrac{4A_m^2}{\oint ds/t}$</td>
+          <td class="c">$\dfrac{T}{2A_m\,t}$（薄い辺）</td>
+          <td class="c">$A_m^2$ 依存・極大</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <!-- ====================== 12) 演習 ====================== -->
+    <h2>演習</h2>
+
+    <div class="quiz" id="quiz1">
+      <p class="quiz-q">直径 $d$ の中実円断面の極断面二次モーメント $I_p$（＝ねじり定数 $J$）は？</p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button" data-correct>$\dfrac{\pi d^4}{32}$</button>
+        <button class="quiz-opt" type="button">$\dfrac{\pi d^4}{64}$</button>
+        <button class="quiz-opt" type="button">$\dfrac{\pi d^3}{16}$</button>
+        <button class="quiz-opt" type="button">$\dfrac{\pi d^2}{4}$</button>
+      </div>
+      <p class="quiz-feedback" id="quiz1-fb"></p>
+    </div>
+
+    <div class="quiz" id="quiz2">
+      <p class="quiz-q">薄肉閉断面のせん断流 $q$（Bredtの公式）は？（$A_m$：板中心線が囲む面積）</p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">$\dfrac{T}{A_m}$</button>
+        <button class="quiz-opt" type="button" data-correct>$\dfrac{T}{2A_m}$</button>
+        <button class="quiz-opt" type="button">$\dfrac{2T}{A_m}$</button>
+        <button class="quiz-opt" type="button">$\dfrac{T\,t}{A_m}$</button>
+      </div>
+      <p class="quiz-feedback" id="quiz2-fb"></p>
+    </div>
+
+    <div class="quiz" id="quiz3">
+      <p class="quiz-q">
+        同じ薄肉管を「スリットを入れて開断面」にすると、閉断面のときに比べてねじり剛性 $GJ$ は？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">ほぼ変わらない</button>
+        <button class="quiz-opt" type="button">2 倍程度になる</button>
+        <button class="quiz-opt" type="button" data-correct>数百〜数千分の 1 に激減する</button>
+        <button class="quiz-opt" type="button">逆に大きくなる</button>
+      </div>
+      <p class="quiz-feedback" id="quiz3-fb"></p>
+    </div>
+
+    <!-- ====================== 13) まとめ ====================== -->
+    <h2>まとめ</h2>
+    <ul>
+      <li>純ねじり（サンブナン）：そり自由でせん断のみが $T$ を伝える。$\theta'=T/GJ$、$\varphi=TL/GJ$。</li>
+      <li>円形断面はそりが生じない特例で $J=I_p=\pi d^4/32$、$\tau=Tr/I_p$（中心0・外周最大の線形分布）。</li>
+      <li>矩形 $J=\beta bt^3$、薄肉開断面 $J\approx\frac{1}{3}\sum b_i t_i^3$（$t^3$ 依存で極小）。</li>
+      <li>薄肉閉断面（Bredt）：$q=T/2A_m$ 一定、$\tau=T/2A_m t$、$J=4A_m^2/\oint(ds/t)$。</li>
+      <li>開断面はねじりに極端に弱く、閉断面は $3(R/t)^2$ 倍（数百〜数千倍）剛い。ねじり材は閉断面に。</li>
+      <li><strong>次章（第20章・弾塑性）への橋渡し</strong>：ここまでは弾性挙動。次章では材料が降伏し
+          塑性化する領域を扱い、断面が持つ最大耐力を学ぶ。</li>
+    </ul>
+
+  </main>
+
+  <!-- ==========================================================================
+       章スクリプト。structviz.js 未読込でも本文・数式・数値が壊れない安全設計。
+       純粋計算関数（torsion）を描画から分離。数値読み出しは常時更新。
+       単位系: 長さ mm, 力 N（内部）。表示は kN·m / MPa / mm に整形。
+       ========================================================================== -->
+  <script>
+  (function () {
+    "use strict";
+
+    /* =========================================================================
+       純粋計算関数（ライブラリ非依存・テスト可能）
+       内部単位: T[N·mm], 長さ[mm], G[MPa=N/mm²], J[mm⁴], τ[MPa], φ[rad]
+       ========================================================================= */
+    var G_STEEL = 79000; // せん断弾性係数 [MPa] = 79 GPa（鋼）
+    var L_MM = 1000;     // 部材長 1 m = 1000 mm
+
+    var torsion = {
+      // 中実円: Ip = π d⁴ / 32 [mm⁴]（d[mm]）
+      Ip_solid: function (d) { return Math.PI * Math.pow(d, 4) / 32; },
+      // 円形 τ(r) = T r / Ip  （T[N·mm], r[mm] → [MPa]）
+      tau_circle: function (T, r, d) { return T * r / torsion.Ip_solid(d); },
+      // 薄肉閉（矩形箱）: A_m = B·H, ∮ds/t = 2(B+H)/t, J = 4A_m²/(∮ds/t)
+      Am_box: function (B, H) { return B * H; },
+      J_closed_box: function (B, H, t) {
+        var Am = torsion.Am_box(B, H);
+        var line = 2 * (B + H) / t; // ∮ds/t
+        return 4 * Am * Am / line;
+      },
+      // せん断流 q = T/(2 Am) [N/mm]、τ = q/t [MPa]
+      q_bredt: function (T, Am) { return T / (2 * Am); },
+      // 薄肉開（展開細長板 b=2πR, 厚 t）: J ≈ (1/3) b t³
+      J_open_ring: function (R, t) { return (1 / 3) * (2 * Math.PI * R) * Math.pow(t, 3); },
+      // 薄肉閉（円管, 平均半径R, 厚 t）: Am=πR², ∮ds/t=2πR/t → J = 2πR³t
+      J_closed_ring: function (R, t) {
+        var Am = Math.PI * R * R;
+        var line = 2 * Math.PI * R / t;
+        return 4 * Am * Am / line;
+      },
+      // ねじれ角 φ = T L /(G J) [rad]
+      phi: function (T, J) { return T * L_MM / (G_STEEL * J); }
+    };
+
+    function svReady() {
+      return (typeof window.SV !== "undefined") && (typeof window.SV.Frame === "function");
+    }
+    function showFallback(svg, fb) {
+      if (svg) svg.style.display = "none";
+      if (fb) fb.hidden = false;
+    }
+    function ready(fn) {
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", fn, { once: true });
+      } else { fn(); }
+    }
+    // 有効数字整形（桁が大きく変わる J 用）
+    function fmtSig(v, sig) {
+      if (!isFinite(v)) return "—";
+      sig = sig || 3;
+      if (v === 0) return "0";
+      return Number(v.toPrecision(sig)).toLocaleString("en-US");
+    }
+
+    /* =========================================================================
+       図1：円形断面の τ 分布（中心0・外周最大の線形分布）
+       ========================================================================= */
+    (function fig1() {
+      var svg = document.getElementById("fig1");
+      var fb = document.getElementById("fig1-fallback");
+      var t1 = document.getElementById("t1");
+      var d1 = document.getElementById("d1");
+      var t1v = document.getElementById("t1-val");
+      var d1v = document.getElementById("d1-val");
+      var rdT = document.getElementById("rd-t1");
+      var rdD = document.getElementById("rd-d1");
+      var rdIp = document.getElementById("rd-ip");
+      var rdTaumax = document.getElementById("rd-taumax");
+      var rdTauhalf = document.getElementById("rd-tauhalf");
+      var liveTau1 = document.getElementById("live-tau1");
+
+      var state = { T: 2, d: 80 }; // T[kN·m], d[mm]
+      var hasSV = svReady();
+
+      // ★(2)比例化の基準：τ_max の「基準最大値」を固定。矢印束・分布グラフの高さは
+      // (τ_max / TAU_REF) に比例させる（毎回オートフィットしない）。既定 (T=2, d=80,
+      // τ_max≈20MPa) が矢印の半分程度、T↑や d↓で比例して伸びるよう基準を 40MPa に取る。
+      // ※以前は 59MPa で既定矢印が 7px と潰れ「数字だけ動く」状態だったため引き下げた。
+      var TAU1_REF = 40; // MPa（基準τ_max。矢印長・分布高さ = τ_max/TAU1_REF に比例）
+
+      function compute() {
+        var T_Nmm = state.T * 1e6;             // kN·m → N·mm
+        var d = state.d;
+        var Ip = torsion.Ip_solid(d);          // mm⁴
+        var taumax = torsion.tau_circle(T_Nmm, d / 2, d);   // MPa
+        var tauhalf = torsion.tau_circle(T_Nmm, d / 4, d);  // MPa（r=d/4）
+        return { Ip: Ip, taumax: taumax, tauhalf: tauhalf };
+      }
+
+      function updateReadout(c) {
+        t1v.textContent = state.T.toFixed(1) + " kN·m";
+        d1v.textContent = state.d + " mm";
+        rdT.textContent = state.T.toFixed(1) + " kN·m";
+        rdD.textContent = state.d + " mm";
+        rdIp.textContent = fmtSig(c.Ip, 3) + " mm⁴";
+        rdTaumax.textContent = c.taumax.toFixed(1) + " MPa";
+        rdTauhalf.textContent = c.tauhalf.toFixed(1) + " MPa";
+        updateLive(c);
+      }
+
+      // (3) ライブ代入数式：τ_max = 16T/πd³ に現在値を代入して描き直す。
+      function updateLive(c) {
+        if (!liveTau1) return;
+        var T = state.T, d = state.d;
+        var latex = "\\tau_{\\max}=\\dfrac{16\\,T}{\\pi d^3}"
+          + "=\\dfrac{16\\cdot\\textcolor{#b91c1c}{" + T.toFixed(1) + "}\\times10^{6}}"
+          + "{\\pi\\cdot\\textcolor{#b91c1c}{" + d + "}^{3}}"
+          + "=\\textcolor{#2563eb}{" + c.taumax.toFixed(1) + "}\\ \\text{MPa}";
+        if (window.SV && SV.mathLive) SV.mathLive(liveTau1, latex);
+        else liveTau1.textContent = "τ_max = " + c.taumax.toFixed(1) + " MPa";
+      }
+
+      function draw() {
+        var c = compute();
+        updateReadout(c);
+        if (!hasSV) return;
+        try {
+          SV.clear(svg);
+          var f = SV.Frame(svg, {
+            xDomain: [-1.2, 6.5], yDomain: [-1.4, 1.4],
+            padding: { top: 20, right: 20, bottom: 20, left: 20 },
+            flipY: true, width: 720, height: 320
+          });
+
+          // 左：断面円（中心cx=0, モデル半径1.0で固定描画。物理半径は数値で示す）
+          var cx = 0, cy = 0, Rm = 1.0;
+          var pxR = f.pxPerX * Rm;
+          var pcx = f.sx(cx), pcy = f.sy(cy);
+          SV.el("circle", {
+            cx: pcx, cy: pcy, r: pxR, fill: "var(--bg-subtle)",
+            stroke: "var(--c-undeformed)", "stroke-width": 2
+          }, f.g);
+          // 中心点
+          SV.el("circle", { cx: pcx, cy: pcy, r: 2.5, fill: "var(--text-muted)" }, f.g);
+
+          // 半径方向に τ を表す矢印（右向き, 中心0→外周最大）を複数本
+          var mk = SV.el("marker", {
+            id: "tauarrow1", viewBox: "0 0 10 10", refX: 9, refY: 5,
+            markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse",
+            markerUnits: "userSpaceOnUse"
+          });
+          SV.el("path", { d: "M0,0 L10,5 L0,10 L2.5,5 Z", fill: "var(--c-shear)" }, mk);
+          var defs = svg.querySelector("defs.sv-defs") || SV.el("defs", { "class": "sv-defs" }, svg);
+          defs.appendChild(mk);
+
+          // ★(2)比例化：τ_max/TAU1_REF に比例する全体スケール（矢印束・分布高さ）。
+          // これで T を2倍にすれば矢印も分布も約2倍、d を上げれば τ 減少で縮む。
+          var tauFrac = c.taumax / TAU1_REF;         // 現τmax / 基準τmax
+          var MAXARROW = 50;                          // px, τ_max=基準のときの外周矢印長
+          // 視認クランプ：下限 0.12（極小τでも矢印が見える）、上限 1.5（枠外れ防止）。
+          // この範囲内では τ_max（∝T, ∝1/d³）に厳密比例して矢印が伸縮する。
+          var arrowScale = MAXARROW * Math.max(0.12, Math.min(tauFrac, 1.5));
+
+          // 上半径に沿って矢印束（τ∝r を矢印長で、全体は τ_max∝T で伸縮）
+          var nA = 6;
+          for (var i = 1; i <= nA; i++) {
+            var rr = (i / nA) * Rm;          // モデル半径位置
+            var frac = i / nA;               // τ(r)/τmax = r/(d/2)
+            var arrowLen = arrowScale * frac; // px, τ(r)=τmax·frac に比例
+            var ax = pcx + f.pxPerX * rr;    // 矢印起点x
+            var ay = pcy - 10;               // 上側にオフセットして重ならないように
+            SV.el("line", {
+              x1: ax, y1: ay, x2: ax, y2: ay - arrowLen,
+              stroke: "var(--c-shear)", "stroke-width": 2, "marker-end": "url(#tauarrow1)"
+            }, f.g);
+          }
+          SV.text(f.g, pcx, pcy + pxR + 16, "断面（d = " + state.d + " mm）",
+            { anchor: "middle", size: 12, color: "undeformed", weight: 600 });
+          SV.text(f.g, pcx, pcy - pxR - 8, "τ ∝ r",
+            { anchor: "middle", size: 12, color: "shear", weight: 700 });
+
+          // (4) 式↔図の対応：中心 r=0、外周 r=d/2、外周矢印に τ_max のリーダー。
+          SV.leader(f, cx, cy, cx - 0.55, cy - 0.9,
+            { label: "r = 0（中心 τ=0）", color: "undeformed", labelAnchor: "end" });
+          SV.leader(f, cx + Rm, cy, cx + Rm + 0.15, cy + 1.0,
+            { label: "r = d/2", color: "moment", labelAnchor: "start" });
+          // トルク記号（紫の円弧）を中心に置き、記号 T を対応させる
+          var tr = f.pxPerX * Rm * 0.55;
+          SV.el("path", {
+            d: "M" + (pcx + tr) + "," + pcy + " A" + tr + "," + tr + " 0 1 1 " + pcx + "," + (pcy - tr),
+            fill: "none", stroke: "var(--c-moment)", "stroke-width": 2.5, "marker-end": "url(#tauarrow1)"
+          }, f.g);
+          SV.text(f.g, pcx + tr + 6, pcy + 4, "T", { anchor: "start", size: 13, color: "moment", weight: 700, bg: true });
+
+          // 右：τ(r) の線形分布グラフ（横軸 r: 0..d/2, 縦軸 τ）
+          var gx0 = 3.2, gx1 = 6.2;          // モデルx範囲
+          var gBase = -0.9, gTopMax = 0.95;  // 基線と、τ_max=基準時の上端
+          // ★(2)比例化：分布グラフの高さも tauFrac に比例（クランプ付き）。
+          var gTop = gBase + (gTopMax - gBase) * Math.max(0.03, Math.min(tauFrac, 1.0));
+          // 軸
+          SV.el("line", { x1: f.sx(gx0), y1: f.sy(gBase), x2: f.sx(gx1), y2: f.sy(gBase),
+            stroke: "var(--text-muted)", "stroke-width": 1.2 }, f.g);
+          SV.el("line", { x1: f.sx(gx0), y1: f.sy(gBase), x2: f.sx(gx0), y2: f.sy(gTopMax),
+            stroke: "var(--text-muted)", "stroke-width": 1.2 }, f.g);
+          // 線形分布の三角形（塗り。高さ ∝ τ_max ∝ T）
+          SV.el("path", {
+            d: "M" + f.sx(gx0) + "," + f.sy(gBase) +
+               " L" + f.sx(gx1) + "," + f.sy(gBase) +
+               " L" + f.sx(gx1) + "," + f.sy(gTop) + " Z",
+            fill: "var(--c-shear-fill)", stroke: "var(--c-shear)", "stroke-width": 2
+          }, f.g);
+          SV.text(f.g, f.sx((gx0 + gx1) / 2), f.sy(gBase) + 18, "r →  (0 … d/2)",
+            { anchor: "middle", size: 11, color: "undeformed" });
+          // (4) 対応：分布ピークに τ_max のリーダー（式の τ_max と同色）
+          SV.leader(f, gx1, gTop, gx1 - 0.1, gTopMax + 0.25,
+            { label: "τ_max = " + c.taumax.toFixed(1) + " MPa", color: "shear", labelAnchor: "end" });
+          SV.text(f.g, f.sx(gx0) - 4, f.sy(gBase), "0",
+            { anchor: "end", size: 11, color: "undeformed" });
+
+          if (SV.renderMath) SV.renderMath(svg);
+        } catch (e) {
+          if (window.console) console.warn("[fig1] 描画失敗:", e);
+          hasSV = false; showFallback(svg, fb);
+        }
+      }
+
+      if (t1) t1.addEventListener("input", function () { state.T = parseFloat(t1.value); draw(); });
+      if (d1) d1.addEventListener("input", function () { state.d = parseFloat(d1.value); draw(); });
+
+      ready(function () {
+        hasSV = svReady();
+        if (!hasSV) showFallback(svg, fb);
+        draw();
+      });
+    })();
+
+    /* =========================================================================
+       図2：Bredt のせん断流（矩形薄肉閉断面, 周に一定 q）
+       ========================================================================= */
+    (function fig2() {
+      var svg = document.getElementById("fig2");
+      var fb = document.getElementById("fig2-fallback");
+      var t2 = document.getElementById("t2");
+      var b2 = document.getElementById("b2");
+      var h2 = document.getElementById("h2");
+      var tt2 = document.getElementById("tt2");
+      var t2v = document.getElementById("t2-val");
+      var b2v = document.getElementById("b2-val");
+      var h2v = document.getElementById("h2-val");
+      var tt2v = document.getElementById("tt2-val");
+      var rdAm = document.getElementById("rd-am");
+      var rdQ = document.getElementById("rd-q");
+      var rdTau = document.getElementById("rd-tau2");
+      var rdJ = document.getElementById("rd-jclosed");
+      var liveQ2 = document.getElementById("live-q2");
+      var liveTau2m = document.getElementById("live-tau2m");
+
+      var state = { T: 3, B: 100, H: 80, t: 4 }; // T[kN·m], B,H,t[mm]
+      var hasSV = svReady();
+
+      // ★(2)比例化の基準：せん断流 q の基準（矢印長 = q/Q2_REF に比例）。
+      // 既定 (T=3, B=100, H=80 → q≈188) が矢印の 6割程度、T↑や A_m↓で比例して伸びる
+      // よう 300 に取る。※以前は q(T=8,Am最小)=1667 で全域が最小長 6px に張り付き
+      // 「数字だけ動いて矢印が動かない」状態だったため引き下げた。
+      var Q2_REF = 300; // N/mm（基準せん断流）
+
+      function compute() {
+        var T_Nmm = state.T * 1e6;
+        var Am = torsion.Am_box(state.B, state.H);      // mm²
+        var q = torsion.q_bredt(T_Nmm, Am);             // N/mm
+        var tau = q / state.t;                           // MPa
+        var J = torsion.J_closed_box(state.B, state.H, state.t); // mm⁴
+        return { Am: Am, q: q, tau: tau, J: J };
+      }
+
+      function updateReadout(c) {
+        t2v.textContent = state.T.toFixed(1) + " kN·m";
+        b2v.textContent = state.B + " mm";
+        h2v.textContent = state.H + " mm";
+        tt2v.textContent = state.t + " mm";
+        rdAm.textContent = fmtSig(c.Am, 3) + " mm²";
+        rdQ.textContent = c.q.toFixed(1) + " N/mm";
+        rdTau.textContent = c.tau.toFixed(1) + " MPa";
+        rdJ.textContent = fmtSig(c.J, 3) + " mm⁴";
+        updateLive(c);
+      }
+
+      // (3) ライブ代入数式：q=T/2A_m と τ=q/t を現在値で描き直す。
+      function updateLive(c) {
+        if (liveQ2) {
+          var lq = "q=\\dfrac{T}{2A_m}"
+            + "=\\dfrac{\\textcolor{#b91c1c}{" + state.T.toFixed(1) + "}\\times10^{6}}"
+            + "{2\\cdot\\textcolor{#b91c1c}{" + fmtSig(c.Am, 3) + "}}"
+            + "=\\textcolor{#2563eb}{" + c.q.toFixed(1) + "}\\ \\text{N/mm}";
+          if (window.SV && SV.mathLive) SV.mathLive(liveQ2, lq);
+          else liveQ2.textContent = "q = " + c.q.toFixed(1) + " N/mm";
+        }
+        if (liveTau2m) {
+          var lt = "\\tau=\\dfrac{q}{t}"
+            + "=\\dfrac{\\textcolor{#b91c1c}{" + c.q.toFixed(1) + "}}"
+            + "{\\textcolor{#b91c1c}{" + state.t + "}}"
+            + "=\\textcolor{#2563eb}{" + c.tau.toFixed(1) + "}\\ \\text{MPa}";
+          if (window.SV && SV.mathLive) SV.mathLive(liveTau2m, lt);
+          else liveTau2m.textContent = "τ = " + c.tau.toFixed(1) + " MPa";
+        }
+      }
+
+      function draw() {
+        var c = compute();
+        updateReadout(c);
+        if (!hasSV) return;
+        try {
+          SV.clear(svg);
+          var f = SV.Frame(svg, {
+            xDomain: [-1.6, 1.6], yDomain: [-1.3, 1.3],
+            padding: { top: 20, right: 20, bottom: 20, left: 20 },
+            flipY: true, width: 720, height: 320
+          });
+
+          // アスペクト比を実寸法に合わせて矩形中心線を描く（画面内で正規化）
+          var aspect = state.B / state.H;
+          var hy = 0.95;              // 高さ半分（モデル）
+          var hx = hy * aspect;       // 幅半分
+          if (hx > 1.4) { hx = 1.4; hy = 1.4 / aspect; } // はみ出しガード
+
+          // ★(2)比例化：壁を「外周パス＋内周パス」の二重リングで描き、
+          //   その隙間（帯の太さ）を板厚 t に比例させる。t を変えると内外パスの
+          //   d 属性の座標が動く＝幾何が t で確実に変化する（数字だけでなく図が動く）。
+          var wallHalfModel = Math.max(0.02, Math.min(state.t * 0.012, 0.22)); // モデル半幅 ∝ t
+          function rectPath(ox, oy) {
+            var cs = [
+              { x: -hx - ox, y: -hy - oy }, { x: hx + ox, y: -hy - oy },
+              { x: hx + ox, y: hy + oy }, { x: -hx - ox, y: hy + oy }
+            ];
+            var s = "M" + f.sx(cs[0].x) + "," + f.sy(cs[0].y);
+            for (var i = 1; i < 4; i++) s += " L" + f.sx(cs[i].x) + "," + f.sy(cs[i].y);
+            return s + " Z";
+          }
+          var dMid = rectPath(0, 0);
+          var dOut = rectPath(wallHalfModel, wallHalfModel);
+          var dIn = rectPath(-wallHalfModel, -wallHalfModel);
+          // 内側の面 A_m（薄塗り、中心線内）
+          SV.el("path", { d: dMid, fill: "var(--c-shear-fill)", stroke: "none" }, f.g);
+          // 壁の帯：外周と内周の間を灰で塗る（evenodd で帯だけ塗る）。t↑で帯が太る。
+          SV.el("path", {
+            d: dOut + " " + dIn, "fill-rule": "evenodd",
+            fill: "var(--c-undeformed)", opacity: 0.45, stroke: "none"
+          }, f.g);
+          SV.el("path", { d: dOut, fill: "none", stroke: "var(--c-undeformed)", "stroke-width": 1.5 }, f.g);
+          SV.el("path", { d: dIn, fill: "none", stroke: "var(--c-undeformed)", "stroke-width": 1.5 }, f.g);
+          // 中心線（板中心線）
+          SV.el("path", { d: dMid, fill: "none",
+            stroke: "var(--c-undeformed)", "stroke-width": 1.2, "stroke-dasharray": "4 3", opacity: 0.7 }, f.g);
+          var hx0 = hx, hy0 = hy; // リーダー用に保持
+
+          // 中を薄く塗って A_m を示す
+          SV.text(f.g, f.sx(0), f.sy(0.15), "A_m = B·H",
+            { anchor: "middle", size: 12, color: "undeformed", weight: 600 });
+          SV.text(f.g, f.sx(0), f.sy(-0.1), "壁厚 t = " + state.t + " mm（帯の太さ∝t）",
+            { anchor: "middle", size: 10.5, color: "undeformed", weight: 500 });
+
+          // せん断流 q を周に沿って矢印で（反時計回り）。矢印長 ∝ q。
+          var mk = SV.el("marker", {
+            id: "qarrow2", viewBox: "0 0 10 10", refX: 9, refY: 5,
+            markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse",
+            markerUnits: "userSpaceOnUse"
+          });
+          SV.el("path", { d: "M0,0 L10,5 L0,10 L2.5,5 Z", fill: "var(--c-shear)" }, mk);
+          var defs = svg.querySelector("defs.sv-defs") || SV.el("defs", { "class": "sv-defs" }, svg);
+          defs.appendChild(mk);
+
+          // ★(2)比例化：矢印長 ∝ q/Q2_REF（q は T↑・A_m↓ で増える）。
+          // 下限 0.14・上限 1.6 のクランプ内で q に厳密比例。既定で約29px、T↑で伸びる。
+          var qFrac = c.q / Q2_REF;
+          var ARROW = 46 * Math.max(0.14, Math.min(qFrac, 1.6)); // px, ∝ q（視認クランプ）
+
+          // 各辺に沿って等間隔の矢印を並べる（周方向・反時計回り）
+          var seq = [
+            { x1: -hx, y1: -hy, x2: hx, y2: -hy },  // 下辺 →
+            { x1: hx, y1: -hy, x2: hx, y2: hy },    // 右辺 ↑
+            { x1: hx, y1: hy, x2: -hx, y2: hy },    // 上辺 ←
+            { x1: -hx, y1: hy, x2: -hx, y2: -hy }   // 左辺 ↓
+          ];
+          seq.forEach(function (s) {
+            var x1p = f.sx(s.x1), y1p = f.sy(s.y1), x2p = f.sx(s.x2), y2p = f.sy(s.y2);
+            var dxp = x2p - x1p, dyp = y2p - y1p;
+            var len = Math.hypot(dxp, dyp);
+            var ux = dxp / len, uy = dyp / len;
+            var nSeg = Math.max(2, Math.round(len / 44));
+            for (var k = 0; k < nSeg; k++) {
+              var cxp = x1p + dxp * (k + 0.5) / nSeg;
+              var cyp = y1p + dyp * (k + 0.5) / nSeg;
+              var sxp = cxp - ux * ARROW / 2, syp = cyp - uy * ARROW / 2;
+              var exp2 = cxp + ux * ARROW / 2, eyp = cyp + uy * ARROW / 2;
+              SV.el("line", {
+                x1: sxp, y1: syp, x2: exp2, y2: eyp,
+                stroke: "var(--c-shear)", "stroke-width": 2.5, "marker-end": "url(#qarrow2)"
+              }, f.g);
+            }
+          });
+
+          // (4) 式↔図の対応：q（緑）、t（帯・灰）、A_m（内面）をリーダーで結ぶ。
+          SV.leader(f, hx, 0, hx + 0.35, 0.55,
+            { label: "q（∝矢印長）", color: "shear", labelAnchor: "start" });
+          SV.leader(f, hx + wallHalfModel, -hy - wallHalfModel, hx + 0.3, -hy - 0.2,
+            { label: "t = " + state.t + " mm（∝帯の太さ）", color: "undeformed", labelAnchor: "start" });
+
+          SV.text(f.g, f.sx(0), f.sy(-hy) - 12,
+            "せん断流 q = T/(2A_m) = " + c.q.toFixed(1) + " N/mm（周方向一定・矢印長∝q）",
+            { anchor: "middle", size: 11, color: "shear", weight: 700, bg: true });
+          SV.text(f.g, f.sx(0), f.sy(-hy) + 22,
+            "τ = q/t = " + c.tau.toFixed(1) + " MPa（t↑で減少）",
+            { anchor: "middle", size: 11, color: "shear", weight: 600, bg: true });
+
+          if (SV.renderMath) SV.renderMath(svg);
+        } catch (e) {
+          if (window.console) console.warn("[fig2] 描画失敗:", e);
+          hasSV = false; showFallback(svg, fb);
+        }
+      }
+
+      [t2, b2, h2, tt2].forEach(function (el) {
+        if (!el) return;
+        el.addEventListener("input", function () {
+          state.T = parseFloat(t2.value);
+          state.B = parseFloat(b2.value);
+          state.H = parseFloat(h2.value);
+          state.t = parseFloat(tt2.value);
+          draw();
+        });
+      });
+
+      ready(function () {
+        hasSV = svReady();
+        if (!hasSV) showFallback(svg, fb);
+        draw();
+      });
+    })();
+
+    /* =========================================================================
+       図3：開 vs 閉 ねじり対比（旗艦）
+       同寸法の管を、上=スリット開断面, 下=閉断面 として同じ T を与える。
+       ねじれ角 φ の差をアニメで対比。φ表示は誇張、数値は実スケール。
+       ========================================================================= */
+    (function fig3() {
+      var svg = document.getElementById("fig3");
+      var fb = document.getElementById("fig3-fallback");
+      var t3 = document.getElementById("t3");
+      var r3 = document.getElementById("r3");
+      var tt3 = document.getElementById("tt3");
+      var t3v = document.getElementById("t3-val");
+      var r3v = document.getElementById("r3-val");
+      var tt3v = document.getElementById("tt3-val");
+      var animBtn = document.getElementById("anim3");
+      var rdJopen = document.getElementById("rd-jopen");
+      var rdJcl = document.getElementById("rd-jcl2");
+      var rdRatio = document.getElementById("rd-jratio");
+      var rdPhiO = document.getElementById("rd-phiopen");
+      var rdPhiC = document.getElementById("rd-phicl");
+      var livePhiO = document.getElementById("live-phiopen");
+      var livePhiC = document.getElementById("live-phiclosed");
+      var liveRatio = document.getElementById("live-ratio3");
+
+      var state = { T: 0.2, R: 50, t: 3 }; // T[kN·m], R,t[mm]
+      var hasSV = svReady();
+      var anim = null;
+      var dragH = null;                    // 永続ドラッグハンドル（再描画で作り直さない）
+      var dragBase = 0, dragSpan = 1;      // ドラッグ y範囲（モデル）
+      var T_MIN = 0.05, T_MAX = 1.0;       // スライダー範囲（ドラッグと共有）
+      // ★(2)比例化：見かけの開ねじれ角の基準。T=T_MAX のとき開断面が下の角度に見える。
+      // これで T を2倍にすれば見かけのねじれ角も約2倍（T に厳密比例）。
+      var PHI_OPEN_AT_TMAX = 62; // deg（視認上の最大）
+
+      function compute() {
+        var T_Nmm = state.T * 1e6;
+        var Jopen = torsion.J_open_ring(state.R, state.t);    // mm⁴
+        var Jclosed = torsion.J_closed_ring(state.R, state.t); // mm⁴
+        var ratio = Jclosed / Jopen;                           // = 3(R/t)²
+        var phiOpen = torsion.phi(T_Nmm, Jopen);               // rad
+        var phiClosed = torsion.phi(T_Nmm, Jclosed);           // rad
+        return { Jopen: Jopen, Jclosed: Jclosed, ratio: ratio,
+                 phiOpen: phiOpen, phiClosed: phiClosed };
+      }
+
+      function updateReadout(c) {
+        t3v.textContent = state.T.toFixed(2) + " kN·m";
+        r3v.textContent = state.R + " mm";
+        tt3v.textContent = state.t + " mm";
+        rdJopen.textContent = fmtSig(c.Jopen, 3) + " mm⁴";
+        rdJcl.textContent = fmtSig(c.Jclosed, 3) + " mm⁴";
+        rdRatio.textContent = Math.round(c.ratio).toLocaleString("en-US") + " 倍";
+        rdPhiO.textContent = (c.phiOpen * 180 / Math.PI).toFixed(2) + " °";
+        rdPhiC.textContent = (c.phiClosed * 180 / Math.PI).toFixed(3) + " °";
+        updateLive(c);
+      }
+
+      // (3) ライブ代入数式：φ=TL/GJ に現在値を代入、開/閉の比。
+      function updateLive(c) {
+        var G = 79000, L = 1000; // MPa, mm（表示用）
+        var phiOdeg = c.phiOpen * 180 / Math.PI;
+        var phiCdeg = c.phiClosed * 180 / Math.PI;
+        if (livePhiO) {
+          var lo = "\\varphi_\\text{開}=\\dfrac{T L}{G J_\\text{開}}"
+            + "=\\dfrac{\\textcolor{#b91c1c}{" + state.T.toFixed(2) + "}\\times10^{6}\\cdot 1000}"
+            + "{79000\\cdot\\textcolor{#b91c1c}{" + fmtSig(c.Jopen, 3) + "}}"
+            + "=\\textcolor{#2563eb}{" + phiOdeg.toFixed(2) + "}^\\circ";
+          if (window.SV && SV.mathLive) SV.mathLive(livePhiO, lo);
+          else livePhiO.textContent = "φ_開 = " + phiOdeg.toFixed(2) + "°";
+        }
+        if (livePhiC) {
+          var lc = "\\varphi_\\text{閉}=\\dfrac{T L}{G J_\\text{閉}}"
+            + "=\\dfrac{\\textcolor{#b91c1c}{" + state.T.toFixed(2) + "}\\times10^{6}\\cdot 1000}"
+            + "{79000\\cdot\\textcolor{#b91c1c}{" + fmtSig(c.Jclosed, 3) + "}}"
+            + "=\\textcolor{#2563eb}{" + phiCdeg.toFixed(3) + "}^\\circ";
+          if (window.SV && SV.mathLive) SV.mathLive(livePhiC, lc);
+          else livePhiC.textContent = "φ_閉 = " + phiCdeg.toFixed(3) + "°";
+        }
+        if (liveRatio) {
+          var lr = "\\dfrac{\\varphi_\\text{開}}{\\varphi_\\text{閉}}"
+            + "=\\dfrac{J_\\text{閉}}{J_\\text{開}}=3\\Big(\\dfrac{R}{t}\\Big)^2"
+            + "=3\\Big(\\dfrac{\\textcolor{#b91c1c}{" + state.R + "}}{\\textcolor{#b91c1c}{" + state.t + "}}\\Big)^2"
+            + "=\\textcolor{#2563eb}{" + Math.round(c.ratio).toLocaleString("en-US") + "}\\ \\text{倍}";
+          if (window.SV && SV.mathLive) SV.mathLive(liveRatio, lr);
+          else liveRatio.textContent = "φ_開/φ_閉 = " + Math.round(c.ratio) + " 倍";
+        }
+      }
+
+      // 円柱を軸方向に描き、端面をφだけ回した放射マーカーで「ねじれ」を可視化
+      // rowY: 中心のモデルy。open:true でスリット表現。progress 0..1 でねじれ量。
+      // phiDeg   : 見かけ（誇張）のねじれ角［描画用］
+      // phiPhysDeg: 実スケールのねじれ角［ラベル表示用・読み出しと一致］
+      function drawTube(f, rowY, isOpen, phiDeg, progress, label, torqueScale, phiPhysDeg) {
+        var xL = -4.4, xR = 1.6;   // 軸方向（モデルx）
+        var rE = 0.62;             // 端面楕円の縦半径（モデル）
+        var ellW = 0.30;           // 端面楕円の横半径（遠近感）
+        var col = "var(--c-undeformed)";
+        // 母線（上下）変形前
+        SV.el("line", { x1: f.sx(xL), y1: f.sy(rowY + rE), x2: f.sx(xR), y2: f.sy(rowY + rE),
+          stroke: col, "stroke-width": 2 }, f.g);
+        SV.el("line", { x1: f.sx(xL), y1: f.sy(rowY - rE), x2: f.sx(xR), y2: f.sy(rowY - rE),
+          stroke: col, "stroke-width": 2 }, f.g);
+        // 固定端（左）楕円
+        SV.el("ellipse", { cx: f.sx(xL), cy: f.sy(rowY), rx: f.pxPerX * ellW, ry: f.pxPerY * rE,
+          fill: "none", stroke: col, "stroke-width": 2 }, f.g);
+        // 自由端（右）楕円
+        SV.el("ellipse", { cx: f.sx(xR), cy: f.sy(rowY), rx: f.pxPerX * ellW, ry: f.pxPerY * rE,
+          fill: isOpen ? "none" : "var(--c-shear-fill)", stroke: col, "stroke-width": 2 }, f.g);
+
+        // スリット表現（開断面）: 上母線に沿って破線の切れ目を示す
+        if (isOpen) {
+          SV.el("line", { x1: f.sx(xL), y1: f.sy(rowY + rE) - 4, x2: f.sx(xR), y2: f.sy(rowY + rE) - 4,
+            stroke: "var(--c-load)", "stroke-width": 1.5, "stroke-dasharray": "5 4" }, f.g);
+          SV.text(f.g, f.sx((xL + xR) / 2), f.sy(rowY + rE) - 10, "スリット（開）",
+            { anchor: "middle", size: 10, color: "load", weight: 600, bg: true });
+        }
+
+        // ねじれマーカー: 固定端(基準線)と自由端(φ回転した線)を放射線で描く
+        var phiRad = phiDeg * Math.PI / 180 * progress;
+        // 固定端の基準半径線（真上）
+        var fx = f.sx(xL), fy = f.sy(rowY);
+        SV.el("line", { x1: fx, y1: fy, x2: fx, y2: f.sy(rowY + rE),
+          stroke: "var(--c-undeformed)", "stroke-width": 2 }, f.g);
+        // 自由端: φだけ回転した半径線（楕円上に投影: x=ellW·sinθ, y=rE·cosθ）
+        var ex = f.sx(xR), ey = f.sy(rowY);
+        var mx = ex + f.pxPerX * ellW * Math.sin(phiRad);
+        var my = f.sy(rowY + rE * Math.cos(phiRad));
+        SV.el("line", { x1: ex, y1: ey, x2: mx, y2: my,
+          stroke: "var(--c-deformed)", "stroke-width": 3 }, f.g);
+        SV.el("circle", { cx: mx, cy: my, r: 3.5, fill: "var(--c-deformed)" }, f.g);
+
+        // トルク矢印（自由端に紫の円弧）
+        var mk = svg.querySelector("#torqmk");
+        if (!mk) {
+          var defs = svg.querySelector("defs.sv-defs") || SV.el("defs", { "class": "sv-defs" }, svg);
+          mk = SV.el("marker", { id: "torqmk", viewBox: "0 0 10 10", refX: 9, refY: 5,
+            markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse", markerUnits: "userSpaceOnUse" }, defs);
+          SV.el("path", { d: "M0,0 L10,5 L0,10 L2.5,5 Z", fill: "var(--c-moment)" }, mk);
+        }
+        // ★(2)比例化：トルク円弧の半径を torqueScale(∝T) で伸縮させる。
+        var ts = (torqueScale == null) ? 1 : torqueScale;
+        var tr = f.pxPerY * rE * (0.42 + 0.55 * Math.max(0.05, Math.min(ts, 1)));
+        SV.el("path", {
+          d: "M" + (ex + tr) + "," + ey + " A" + tr + "," + tr + " 0 1 1 " + (ex) + "," + (ey - tr),
+          fill: "none", stroke: "var(--c-moment)", "stroke-width": 2.5, "marker-end": "url(#torqmk)"
+        }, f.g);
+        SV.text(f.g, ex + tr + 6, ey - tr - 2, "T", { anchor: "start", size: 12, color: "moment", weight: 700, bg: true });
+
+        // ラベル
+        SV.text(f.g, f.sx(xL) - 4, f.sy(rowY), label,
+          { anchor: "end", size: 12, color: "undeformed", weight: 700 });
+        // ラベルは実スケールのねじれ角（読み出し・ライブ数式と一致）を表示。
+        // 見かけの回転は誇張／クランプされるが、数値は物理値を貫く（不整合防止）。
+        // アニメ中は progress に沿って 0→物理値へ増える（見かけの回転と同期）。
+        var phiLabelDeg = (phiPhysDeg == null) ? phiDeg : phiPhysDeg * progress;
+        SV.text(f.g, mx + 6, my, "φ = " + phiLabelDeg.toFixed(phiLabelDeg < 1 ? 3 : 2) + "°",
+          { anchor: "start", size: 11, color: "deformed", weight: 700, bg: true });
+        // 固定端記号
+        SV.support(f, xL, rowY, "fixed", { angleDeg: 90, size: 16 });
+        // 自由端の中心座標（モデル）を返す（ドラッグハンドル配置用）。
+        return { xEnd: xR, yEnd: rowY };
+      }
+
+      function draw(progress) {
+        var c = compute();
+        updateReadout(c);
+        if (!hasSV) return;
+        var p = (progress == null) ? 1 : progress;
+
+        // ★(2)比例化：見かけのねじれ角を T に厳密比例させる（T↑で角度↑）。
+        // 開断面を T=T_MAX で PHI_OPEN_AT_TMAX 度に正規化し、T に比例。
+        var tFrac = Math.max(0.02, Math.min(state.T / T_MAX, 1)); // 0..1
+        var phiOpenDeg = PHI_OPEN_AT_TMAX * tFrac;                 // ∝ T
+        var phiClosedDeg = phiOpenDeg / Math.max(c.ratio, 1);      // 比を保つ（∝ T）
+        var torqueScale = tFrac;                                   // 円弧半径も ∝ T
+
+        try {
+          SV.clear(svg);
+          var f = SV.Frame(svg, {
+            xDomain: [-5.2, 3.4], yDomain: [-2.2, 2.2],
+            padding: { top: 20, right: 20, bottom: 20, left: 30 },
+            flipY: true, width: 720, height: 340
+          });
+          var phiOphys = c.phiOpen * 180 / Math.PI;    // 実スケール φ_開［deg］
+          var phiCphys = c.phiClosed * 180 / Math.PI;  // 実スケール φ_閉［deg］
+          var endO = drawTube(f, 1.15, true, phiOpenDeg, p, "開", torqueScale, phiOphys);
+          var endC = drawTube(f, -1.15, false, phiClosedDeg, p, "閉", torqueScale, phiCphys);
+          // 中央の対比注記
+          SV.text(f.g, f.sx(-1.3), f.sy(0),
+            "同じ T = " + state.T.toFixed(2) + " kN·m",
+            { anchor: "middle", size: 12, color: "moment", weight: 700, bg: true });
+          SV.text(f.g, f.sx(-1.3), f.sy(-0.25),
+            "J_閉/J_開 ≈ " + Math.round(c.ratio) + " 倍",
+            { anchor: "middle", size: 11, color: "reaction", weight: 700, bg: true });
+
+          // (4) 式↔図の対応：開/閉のねじれ端（藍）に φ の記号をリーダーで結ぶ。
+          SV.leader(f, endO.xEnd + 0.3, endO.yEnd, 2.7, endO.yEnd + 0.5,
+            { label: "φ_開（大）", color: "deformed", labelAnchor: "start" });
+          SV.leader(f, endC.xEnd + 0.3, endC.yEnd, 2.7, endC.yEnd - 0.5,
+            { label: "φ_閉（極小）", color: "deformed", labelAnchor: "start" });
+
+          // (5) ドラッグ：開断面の自由端に藍のハンドル。縦ドラッグで T を増減。
+          // yモデル [yBase .. yBase+ySpan] を T [T_MIN..T_MAX] に写像（上ほど大きい T）。
+          // ★永続ハンドル：再描画のたびに作り直すと掴み中に要素が消えてトラッキングが
+          //   途切れるため、ハンドルは一度だけ生成し、以降は setPos で位置だけ更新して
+          //   毎回 frame.g に再アタッチする（frame は幾何が毎回同一なので ux/uy は有効）。
+          var yBase = endO.yEnd + 0.15;
+          var ySpan = 1.15;
+          dragBase = yBase; dragSpan = ySpan;
+          var xHandle = endO.xEnd + 0.85;
+          var yHandle = yBase + ySpan * tFrac;
+
+          // ドラッグガイド（縦のヒント目盛り）— これは frame.g 内（毎回描く）。
+          SV.el("line", {
+            x1: f.sx(xHandle), y1: f.sy(yBase),
+            x2: f.sx(xHandle), y2: f.sy(yBase + ySpan),
+            stroke: "var(--c-deformed)", "stroke-width": 1, opacity: 0.3, "stroke-dasharray": "3 3"
+          }, f.g);
+          SV.text(f.g, f.sx(xHandle), f.sy(yBase + ySpan) - 6,
+            "↕ ドラッグで T", { anchor: "middle", size: 10, color: "deformed", weight: 600, bg: true });
+
+          if (!dragH) {
+            // 初回のみ生成。onDrag は draw() を呼ぶが、このハンドル自身は destroy せず維持。
+            dragH = SV.dragHandle(f, xHandle, yHandle, {
+              color: "deformed", label: "T↕", axis: "y", frame: f,
+              bounds: { yMin: yBase, yMax: yBase + ySpan },
+              onDrag: function (mx, my) {
+                var fr = (my - dragBase) / dragSpan;
+                fr = Math.max(0, Math.min(fr, 1));
+                var newT = T_MIN + (T_MAX - T_MIN) * fr;
+                state.T = Math.round(newT / 0.05) * 0.05; // スライダー刻みに合わせる
+                if (t3) t3.value = String(state.T);
+                draw(1);
+              }
+            });
+          } else {
+            // 再描画時：ハンドル要素を新しい frame.g に再アタッチし、位置だけ更新。
+            if (dragH.g && dragH.g.parentNode !== f.g) f.g.appendChild(dragH.g);
+            else if (dragH.g) f.g.appendChild(dragH.g); // 末尾へ（最前面）
+            dragH.setPos(xHandle, yHandle);
+          }
+
+          if (SV.renderMath) SV.renderMath(svg);
+        } catch (e) {
+          if (window.console) console.warn("[fig3] 描画失敗:", e);
+          hasSV = false; showFallback(svg, fb);
+        }
+      }
+
+      function animateTwist() {
+        if (!hasSV) return;
+        if (anim && anim.cancel) anim.cancel();
+        anim = SV.animate({
+          duration: 1100, ease: "outCubic",
+          onUpdate: function (t, e) { draw(e); },
+          onDone: function () { draw(1); }
+        });
+      }
+
+      [t3, r3, tt3].forEach(function (el) {
+        if (!el) return;
+        el.addEventListener("input", function () {
+          state.T = parseFloat(t3.value);
+          state.R = parseFloat(r3.value);
+          state.t = parseFloat(tt3.value);
+          draw(1);
+        });
+      });
+      if (animBtn) animBtn.addEventListener("click", animateTwist);
+
+      ready(function () {
+        hasSV = svReady();
+        if (!hasSV) showFallback(svg, fb);
+        draw(1);
+      });
+    })();
+
+    /* =========================================================================
+       演習の採点
+       ========================================================================= */
+    function wireQuiz(id, fbId, okMsg, ngMsg) {
+      var quiz = document.getElementById(id);
+      if (!quiz) return;
+      var fb = document.getElementById(fbId);
+      quiz.querySelectorAll(".quiz-opt").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var correct = btn.hasAttribute("data-correct");
+          btn.classList.add(correct ? "correct" : "wrong");
+          if (fb) fb.textContent = correct ? okMsg : ngMsg;
+        });
+      });
+    }
+    ready(function () {
+      wireQuiz("quiz1", "quiz1-fb",
+        "正解。中実円は Ip = J = πd⁴/32。πd⁴/64 は断面二次モーメント I（曲げ）、πd³/16 は断面係数（極）。",
+        "中実円のねじり定数は Ip = πd⁴/32。πd⁴/64 は曲げの I なので注意。");
+      wireQuiz("quiz2", "quiz2-fb",
+        "正解。Bredtのせん断流は q = T/(2A_m)。A_m は板中心線が囲む面積。",
+        "Bredtの第1公式は q = T/(2A_m)。分母の 2 を忘れやすい。");
+      wireQuiz("quiz3", "quiz3-fb",
+        "正解。開断面は J≈(1/3)bt³ しか持たず、閉断面 4A_m²/∮(ds/t) の数百〜数千分の1（比は 3(R/t)²）。",
+        "スリットを入れると閉→開になり、GJ は 3(R/t)² 分の1に激減する。");
+    });
+
+  })();
+  </script>
+
+</body>
+</html>

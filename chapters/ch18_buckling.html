@@ -1,0 +1,1143 @@
+<!DOCTYPE html>
+<!-- ============================================================================
+     第18章 座屈（オイラー座屈）
+     支持条件 → 座屈長さ Lk=k·L → オイラー座屈荷重 Pcr=π²EI/Lk² → 座屈応力 σcr。
+     共通基盤（common.css / structviz.js / katex-setup.js）の上に構築。
+     符号・色規約は README_FOR_AUTHORS.md §6 に一致。圧縮を主に扱うので荷重は赤系。
+     ============================================================================ -->
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>18章 座屈（オイラー座屈） | 構造力学ビジュアル教科書</title>
+
+  <!-- KaTeX（数式）: CSS → JS本体 → auto-render の順で読む -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+
+  <!-- 自作アセット（相対パスは ../assets/） -->
+  <link rel="stylesheet" href="../assets/common.css">
+  <script defer src="../assets/structviz.js"></script>
+  <script defer src="../assets/katex-setup.js"></script>
+
+  <!-- デモ固有の微調整のみ（新デザインは作らない） -->
+  <style>
+    .sv-panel svg text { font-family: var(--font-sans); }
+    /* ライブラリ未読込時のフォールバック表示 */
+    .sv-fallback {
+      margin: var(--sp-3); padding: var(--sp-4);
+      border: 1px dashed var(--border-strong); border-radius: var(--r-md);
+      color: var(--text-muted); font-size: 0.9rem; background: var(--bg-subtle);
+    }
+    /* トグル（セグメント）ボタン群 */
+    .seg {
+      display: inline-flex; flex-wrap: wrap; gap: 2px;
+      padding: 3px; border-radius: var(--r-sm);
+      background: var(--bg-subtle); border: 1px solid var(--border);
+    }
+    .seg button {
+      appearance: none; border: none; cursor: pointer;
+      padding: 6px 12px; border-radius: 4px; min-height: 34px;
+      font: inherit; font-size: 0.85rem; color: var(--text-muted);
+      background: transparent; line-height: 1;
+    }
+    .seg button[aria-pressed="true"] {
+      background: var(--bg-elevated); color: var(--accent);
+      font-weight: 700; box-shadow: var(--shadow-sm);
+    }
+    .seg button:hover:not([aria-pressed="true"]) { color: var(--text); }
+    .seg-label { font-size: 0.8rem; color: var(--text-muted); margin-bottom: 4px; display: block; }
+    /* 早見表 */
+    table.ref { width: 100%; border-collapse: collapse; margin: var(--sp-4) 0; font-size: 0.92rem; }
+    table.ref th, table.ref td {
+      border: 1px solid var(--border); padding: var(--sp-2) var(--sp-3); text-align: left;
+    }
+    table.ref thead th { background: var(--bg-subtle); font-size: 0.85rem; }
+    table.ref td.c { text-align: center; }
+    table.ref tbody th { background: var(--bg-elevated); font-weight: 700; white-space: nowrap; }
+    table.ref tr.hl td, table.ref tr.hl th { background: var(--accent-soft); }
+    /* 安定/座屈の判定バッジ */
+    .verdict {
+      display: inline-block; font-weight: 700; padding: 2px 10px;
+      border-radius: var(--r-pill); font-size: 0.85rem;
+    }
+    .verdict.stable { background: var(--ok-bg); color: var(--ok); border: 1px solid var(--ok); }
+    .verdict.buckled { background: #fef2f2; color: var(--c-compression); border: 1px solid var(--c-compression); }
+    @media (pointer: coarse) { .seg button { min-height: 44px; } }
+  </style>
+</head>
+
+<!-- data-katex-auto: 読み込み完了後に本文の $...$ を自動描画（katex-setup.js） -->
+<body data-katex-auto>
+
+  <!-- ==========================================================================
+       サイトヘッダ（固定）
+       ========================================================================== -->
+  <header class="site-header">
+    <div class="brand"><span class="ch-no">18章</span>座屈（オイラー座屈）</div>
+    <nav>
+      <a class="nav-btn" href="../index.html">ホーム</a>
+      <a class="nav-btn" href="ch17_matrix-stiffness.html">← 前章</a>
+      <a class="nav-btn" href="ch19_torsion.html">次章 →</a>
+    </nav>
+  </header>
+
+  <main class="content">
+
+    <!-- ====================== 1) 導入 ====================== -->
+    <h1>座屈 — オイラー座屈荷重と座屈応力度</h1>
+    <p class="lead">
+      細長い部材を圧縮していくと、材料が降伏する前に横へ「くにゃっ」と大きくたわむ現象が起きる。
+      これが<strong>座屈（buckling）</strong>である。座屈は突然・不安定に生じるため、細長い柱の設計では
+      圧縮強度そのものより<strong>座屈荷重 $P_{cr}$</strong> が支配的になる。この章では支持条件から
+      <strong>座屈長さ $L_k=k\,L$</strong> を判定し、オイラーの座屈荷重
+      $P_{cr}=\dfrac{\pi^2 EI}{L_k^{\,2}}$ と座屈応力度 $\sigma_{cr}=\dfrac{\pi^2 E}{\lambda^2}$ を
+      求められるようになる。支持条件をトグルしてモード形状が変わる様子を体感しよう。
+    </p>
+
+    <!-- ====================== 2) 理論①：オイラー座屈荷重（第一原理からの導出） ====================== -->
+    <h2>理論①：オイラー座屈荷重の導出</h2>
+    <p>
+      結果公式 $P_{cr}=\pi^2EI/L_k^2$ を暗記するのではなく、<strong>微分方程式の固有値問題</strong>として
+      第一原理から導く。前提と符号規約を先に固定する。
+    </p>
+    <div class="callout info">
+      <p class="callout-title">前提・符号規約</p>
+      <ul style="margin:0; padding-left:1.2em;">
+        <li>柱は<strong>真直・等断面・線形弾性</strong>（フックの法則）で、微小変形（$y'\ll1$）とする。</li>
+        <li>座標：柱軸に沿って $x$（下端 $x=0$、上端 $x=L$）、横たわみ $y(x)$ を右向き正にとる。</li>
+        <li>曲げ剛性 $EI$ 一定。<strong>圧縮軸力 $P>0$</strong>。弾性曲線は $EI\,y''=-M$（下に凸で $M>0$）。</li>
+      </ul>
+    </div>
+    <p>
+      <strong>ステップ1：釣り合いから曲げモーメントを立てる。</strong>
+      柱がわずかに横たわみ $y(x)$ を生じたと仮定する（座屈の有無を仮定で試す）。
+      上端の圧縮力 $P$ は、たわんだ位置 $x$ から見ると腕の長さ $y$ だけ偏心している。
+      したがって断面 $x$ に生じる曲げモーメントは、荷重 $P$ が「たわみを増やす向き」に働き
+    </p>
+    <div class="formula">
+      <span class="formula-label">(1)</span>
+      $$ M(x) = -P\,y(x) $$
+    </div>
+    <p>
+      <strong>ステップ2：弾性曲線の式に代入する。</strong>
+      たわみと曲げモーメントの関係 $EI\,y''=-M$（第11章）へ式(1)を代入すると、
+      $y$ 自身がその2階微分に比例する<strong>2階線形同次微分方程式</strong>が得られる。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(2)</span>
+      $$ EI\,y'' = -M = -(-P\,y) = P\,y
+         \;\;\Longrightarrow\;\; EI\,y''+P\,y=0 $$
+    </div>
+    <p>
+      <strong>ステップ3：波数 $k$ を導入して標準形にする。</strong>
+      $k^2 \equiv \dfrac{P}{EI}\;(>0)$ とおくと、これは単振動と同型の式になる。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(3)</span>
+      $$ y'' + k^2 y = 0,\qquad k^2=\frac{P}{EI}
+         \;\;\Longrightarrow\;\; y(x)=A\sin kx + B\cos kx $$
+    </div>
+    <p>
+      <strong>ステップ4：境界条件で固有値を絞る（両端ピン）。</strong>
+      両端ピンでは両端でたわみゼロ：$y(0)=0,\;y(L)=0$。
+      $y(0)=0$ から $B=0$。残る条件 $y(L)=A\sin kL=0$ で、
+      座屈（$y\ne0$）が起こるには $A\ne0$、すなわち $\sin kL=0$ が必要。
+      ゆえに $kL=n\pi\;(n=1,2,\dots)$ という<strong>固有値条件</strong>を得る。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(4)</span>
+      $$ \sin kL=0 \;\Longrightarrow\; kL=n\pi
+         \;\Longrightarrow\; k=\frac{n\pi}{L}\quad(n=1,2,\dots) $$
+    </div>
+    <p>
+      <strong>ステップ5：最小の固有値が座屈荷重。</strong>
+      $k^2=P/EI$ に $k=n\pi/L$ を戻すと $P=n^2\pi^2EI/L^2$。実際に最初に座屈するのは
+      <strong>最小荷重 $n=1$</strong> のときで、モード形状は半波の正弦 $y=A\sin(\pi x/L)$。これが基本の座屈荷重。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(5)</span>
+      $$ P_{cr}=\frac{\pi^2 EI}{L^2}\quad(\text{両端ピン}),\qquad
+         y(x)=A\sin\frac{\pi x}{L} $$
+    </div>
+    <p>
+      <strong>ステップ6：他の支持条件へ一般化。</strong>
+      支持条件が変わると境界条件（ステップ4）が変わり、固有モードの「実効半波長」が変わる。
+      これを<strong>座屈長さ $L_k=kL$</strong>（$k$：有効長さ係数、次節）で吸収すると、公式は
+      $L\to L_k$ の置き換えだけで一般化できる。これが最終形である。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(6)</span>
+      $$ \boxed{\,P_{cr} = \dfrac{\pi^2 EI}{L_k^{\,2}}\,} $$
+    </div>
+    <p>
+      ここで $EI$ は<strong>曲げ剛性</strong>、$L_k$ は支持条件で決まる<strong>座屈長さ（有効長さ）</strong>。
+      両端ピンでは $L_k=L$ で式(5)に一致する。断面二次モーメント $I$ は
+      <strong>最も曲がりやすい弱軸（$I$ が最小の軸）</strong>を用いる —— 柱はいちばん弱い方向に座屈するからだ。
+    </p>
+    <div class="callout key">
+      <p class="callout-title">要点：弱軸の $I_{\min}$ を使う</p>
+      <p>
+        $P_{cr}\propto EI$ かつ $P_{cr}\propto 1/L_k^{\,2}$。長さが2倍になると座屈荷重は $1/4$ に激減する。
+        断面が長方形など非対称なら、<strong>$I$ が小さい弱軸まわりで先に座屈する</strong>ため、
+        $I=I_{\min}$ を代入する。強軸の大きな $I$ を使ってはいけない。
+      </p>
+    </div>
+
+    <!-- ====================== 3) 理論②：座屈長さ Lk=k·L ====================== -->
+    <h2>理論②：座屈長さ $L_k=k\,L$</h2>
+    <p>
+      支持条件が変わると座屈モードの形が変わり、実効的な「半波長」が変化する。これを
+      係数 $k$（有効長さ係数）で表し、$L_k=k\,L$ とする。$L_k$ は
+      <strong>モード形状の変曲点（曲率ゼロ＝ピン相当の点）どうしの間隔</strong>に等しい。
+      両端ピンの正弦半波（変曲点は両端）を基準に、他の条件を換算するのがコツである。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(2)</span>
+      $$ L_k = k\,L,\qquad P_{cr}=\frac{\pi^2 EI}{(kL)^2} $$
+    </div>
+    <table class="ref">
+      <thead>
+        <tr><th>支持条件</th><th>係数 $k$</th><th>座屈長さ $L_k$</th><th>$P_{cr}$（両端ピン比）</th></tr>
+      </thead>
+      <tbody>
+        <tr><th>両端ピン</th><td class="c">$1.0$</td><td class="c">$L$</td><td class="c">$1.0$ 倍（基準）</td></tr>
+        <tr><th>固定 – ピン</th><td class="c">$0.7$</td><td class="c">$0.7L$</td><td class="c">約 $2.0$ 倍</td></tr>
+        <tr><th>両端固定</th><td class="c">$0.5$</td><td class="c">$0.5L$</td><td class="c">$4.0$ 倍</td></tr>
+        <tr><th>固定 – 自由（片持）</th><td class="c">$2.0$</td><td class="c">$2L$</td><td class="c">$0.25$ 倍</td></tr>
+      </tbody>
+    </table>
+    <div class="callout info">
+      <p class="callout-title">$k$ の覚え方（変曲点＝ピン相当）</p>
+      <p>
+        端部を固定するほど部材は「押さえ込まれ」て $k$ が小さくなり座屈しにくい（$P_{cr}$ 大）。
+        逆に自由端があると横に逃げやすく $k=2.0$ と大きくなり、最も座屈しやすい。
+        両端固定は正弦1波の中央部分（変曲点間 $=L/2$）が実効長さなので $k=0.5$。
+      </p>
+    </div>
+
+    <!-- ====================== 4) インタラクティブ①：座屈モードビューア ====================== -->
+    <h2>インタラクティブ①：座屈モードビューア</h2>
+    <p>
+      支持条件を切り替えると、柱の座屈モード形状（たわみ曲線）がアニメで現れる。
+      <strong>灰の直線が座屈前</strong>、<strong>藍の曲線が座屈モード</strong>。
+      形状上の<strong>変曲点（曲率ゼロ＝ピン相当）を白丸</strong>で示し、その間の
+      <strong>有効座屈長さ $L_k$ を橙のハイライト</strong>で表示する。$L_k$・$P_{cr}$ は右下に即時更新。
+      <strong>柱の長さ $L$ を変えると柱・モード波形・$L_k$ が伸縮</strong>する。
+      軸荷重 $P$ は<strong>スライダーでも、荷重矢印の先端（濃赤のドット）をドラッグしても</strong>変えられ、
+      <strong>矢印の長さと座屈たわみの大きさが $P$ に比例</strong>して伸びる。
+      $P>P_{cr}$ になると座屈形が大きく現れ、$P$ と $P_{cr}$ を比べて安定／座屈を判定する。
+    </p>
+
+    <figure class="figure-card">
+      <div class="sv-panel">
+        <svg id="fig1" viewBox="0 0 720 340" role="img"
+             aria-label="柱の座屈モード形状。支持条件ごとにたわみ曲線・変曲点・有効座屈長さLkを示す図"></svg>
+        <div id="fig1-fallback" class="sv-fallback" hidden>
+          図の描画ライブラリ（structviz.js）を読み込めませんでした。数式・本文・数値は表示されます。
+        </div>
+      </div>
+
+      <div class="sv-controls">
+        <div class="sv-control" style="flex-basis:100%;">
+          <span class="seg-label">支持条件</span>
+          <div class="seg" id="seg-support" role="group" aria-label="支持条件の選択">
+            <button type="button" data-val="pin" aria-pressed="true">両端ピン (k=1.0)</button>
+            <button type="button" data-val="fixpin" aria-pressed="false">固定-ピン (k=0.7)</button>
+            <button type="button" data-val="fixfix" aria-pressed="false">両端固定 (k=0.5)</button>
+            <button type="button" data-val="fixfree" aria-pressed="false">固定-自由 (k=2.0)</button>
+          </div>
+        </div>
+        <div class="sv-control">
+          <label for="len">柱の長さ L <span class="val" id="len-val">3.0 m</span></label>
+          <input class="sv-slider" type="range" id="len" min="1.5" max="6" step="0.1" value="3.0">
+        </div>
+        <div class="sv-control">
+          <label for="axload">軸荷重 P <span class="val" id="axload-val">200 kN</span></label>
+          <input class="sv-slider" type="range" id="axload" min="20" max="1200" step="10" value="200">
+        </div>
+        <button class="sv-btn" id="animate" type="button">座屈アニメ ▶</button>
+      </div>
+
+      <div class="sv-readout">
+        <span class="rd"><span class="k">k =</span><span class="v num" id="rd-k">1.0</span></span>
+        <span class="rd"><span class="k">L_k =</span><span class="v num" id="rd-lk">3.00 m</span></span>
+        <span class="rd"><span class="k">P_cr =</span><span class="v num" id="rd-pcr">—</span></span>
+        <span class="rd"><span class="k">P =</span><span class="v num" id="rd-p">200 kN</span></span>
+        <span class="rd"><span class="k">P/P_cr =</span><span class="v num" id="rd-ratio">—</span></span>
+        <span class="rd"><span class="k">判定 =</span><span class="v" id="rd-verdict">—</span></span>
+      </div>
+
+      <!-- (3) ライブ代入数式：スライダー/ドラッグ操作に追従して Pcr を式に代入 -->
+      <div class="mathlive-wrap" style="padding:var(--sp-3) var(--sp-4); border-top:1px solid var(--border); background:var(--bg-subtle); overflow-x:auto;">
+        <div class="seg-label" style="margin-bottom:6px;">ライブ代入（式(6)に現在値を代入）</div>
+        <div id="live-pcr" style="min-height:2.4em;">P_cr = π²EI/L_k² = …</div>
+        <p style="font-size:0.78rem; color:var(--text-muted); margin:6px 0 0;">
+          <span style="color:#b91c1c; font-weight:700;">赤字</span>＝代入した現在値（EI=2000 kN·m² 固定）、
+          <span style="color:#2563eb; font-weight:700;">青字</span>＝計算結果 P_cr。
+          支持条件・L・P を変えると L_k と P_cr が追従する。
+        </p>
+      </div>
+
+      <div class="legend">
+        <span class="chip"><span class="swatch line" style="background:var(--c-undeformed)"></span>座屈前（直線）</span>
+        <span class="chip"><span class="swatch line" style="background:var(--c-deformed)"></span>座屈モード</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-axial)"></span>有効座屈長さ L_k（変曲点間）</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-load)"></span>軸圧縮荷重 P</span>
+      </div>
+
+      <figcaption class="fig-caption">
+        <span class="fig-label">図 1</span>
+        支持条件を切り替えると変曲点（白丸）と $L_k$（橙）が変化する。
+        固定端ほど $L_k$ が短く $P_{cr}$ が大きい。$EI=2000\,\mathrm{kN\cdot m^2}$ 固定で、
+        $P>P_{cr}$ なら「座屈」、$P<P_{cr}$ なら「安定」と判定する。
+      </figcaption>
+    </figure>
+
+    <!-- ====================== 5) 理論③：細長比と座屈応力度 ====================== -->
+    <h2>理論③：細長比 $\lambda$ と座屈応力度 $\sigma_{cr}$</h2>
+    <p>
+      式(1)を断面積 $A$ で割って応力に直す。$I=A\,i^2$（$i=\sqrt{I/A}$：<strong>断面二次半径</strong>）を使うと、
+      $\sigma_{cr}=P_{cr}/A=\pi^2 E I/(A L_k^2)=\pi^2 E\,i^2/L_k^2$。ここで
+      <strong>細長比 $\lambda=L_k/i$</strong> を導入すると、座屈応力度は材料と細長比だけで決まる簡潔な形になる。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(3)</span>
+      $$ i=\sqrt{\frac{I}{A}},\qquad \lambda=\frac{L_k}{i},\qquad \sigma_{cr}=\frac{\pi^2 E}{\lambda^2} $$
+    </div>
+    <p>
+      $\sigma_{cr}$ は $\lambda$ の2乗に反比例する。細長い柱（$\lambda$ 大）ほど座屈応力が小さく、
+      座屈が支配的になる。一方、太く短い柱（$\lambda$ 小）では $\sigma_{cr}$ が降伏応力 $\sigma_y$ を超えるので、
+      座屈より先に<strong>材料の降伏（圧壊）</strong>で決まる。両者が切り替わる境界が
+      <strong>限界細長比 $\lambda_p$</strong> で、$\sigma_{cr}=\sigma_y$ の交点として求まる。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(4)</span>
+      $$ \sigma_{cr}=\sigma_y \;\Longleftrightarrow\; \frac{\pi^2 E}{\lambda_p^{\,2}}=\sigma_y
+        \;\Longrightarrow\; \lambda_p=\pi\sqrt{\frac{E}{\sigma_y}} $$
+    </div>
+    <div class="callout warn">
+      <p class="callout-title">オイラー式が使える範囲</p>
+      <p>
+        オイラー座屈式は弾性座屈が前提なので、$\lambda>\lambda_p$（長柱・座屈支配）でのみ有効。
+        $\lambda<\lambda_p$（短柱）では $\sigma_{cr}$ が $\sigma_y$ を上回ってしまい非現実的なので、
+        実務では降伏線で頭打ちにするか、非弾性座屈曲線（接線係数など）で補正する。
+      </p>
+    </div>
+
+    <!-- ====================== 6) インタラクティブ②：座屈曲線 ====================== -->
+    <h2>インタラクティブ②：座屈曲線（$\sigma_{cr}$–$\lambda$ 線図）</h2>
+    <p>
+      横軸に細長比 $\lambda$、縦軸に応力をとった<strong>座屈曲線</strong>。紫の双曲線が
+      オイラー座屈応力 $\sigma_{cr}=\pi^2E/\lambda^2$、赤の水平線が降伏応力 $\sigma_y$。
+      スライダーで座屈長さ $L_k$ と断面二次半径 $i$ を変えると細長比 $\lambda=L_k/i$ が変化し、
+      <strong>現在点</strong>が曲線上を移動する。$\lambda_p$（交点）より左が<strong>短柱＝降伏支配</strong>、
+      右が<strong>長柱＝座屈支配</strong>。実際に効くのは両線の低い方（太線）である。
+    </p>
+
+    <figure class="figure-card">
+      <div class="sv-panel">
+        <svg id="fig2" viewBox="0 0 720 360" role="img"
+             aria-label="座屈曲線。細長比に対するオイラー座屈応力の双曲線と降伏線、限界細長比、現在点を示す図"></svg>
+        <div id="fig2-fallback" class="sv-fallback" hidden>
+          図の描画ライブラリ（structviz.js）を読み込めませんでした。数式・本文・数値は表示されます。
+        </div>
+      </div>
+
+      <div class="sv-controls">
+        <div class="sv-control">
+          <label for="lk">座屈長さ L_k <span class="val" id="lk-val">2.00 m</span></label>
+          <input class="sv-slider" type="range" id="lk" min="0.3" max="6" step="0.05" value="2.0">
+        </div>
+        <div class="sv-control">
+          <label for="rgyr">断面二次半径 i <span class="val" id="rgyr-val">30 mm</span></label>
+          <input class="sv-slider" type="range" id="rgyr" min="8" max="80" step="1" value="30">
+        </div>
+        <div class="sv-control">
+          <label for="sy">降伏応力 σ_y <span class="val" id="sy-val">235 MPa</span></label>
+          <input class="sv-slider" type="range" id="sy" min="120" max="450" step="5" value="235">
+        </div>
+      </div>
+
+      <div class="sv-readout">
+        <span class="rd"><span class="k">λ =</span><span class="v num" id="rd-lambda">—</span></span>
+        <span class="rd"><span class="k">λ_p =</span><span class="v num" id="rd-lambdap">—</span></span>
+        <span class="rd"><span class="k">σ_cr =</span><span class="v num" id="rd-sigcr">—</span></span>
+        <span class="rd"><span class="k">σ_y =</span><span class="v num" id="rd-sy">235 MPa</span></span>
+        <span class="rd"><span class="k">支配 =</span><span class="v" id="rd-regime">—</span></span>
+      </div>
+
+      <!-- (3) ライブ代入数式：λ と σcr を式(3)に代入して毎回描き直す -->
+      <div class="mathlive-wrap" style="padding:var(--sp-3) var(--sp-4); border-top:1px solid var(--border); background:var(--bg-subtle); overflow-x:auto;">
+        <div class="seg-label" style="margin-bottom:6px;">ライブ代入（式(3)に現在値を代入）</div>
+        <div id="live-lambda" style="min-height:2.2em;">λ = L_k/i = …</div>
+        <div id="live-sigcr" style="min-height:2.4em; margin-top:6px;">σ_cr = π²E/λ² = …</div>
+        <p style="font-size:0.78rem; color:var(--text-muted); margin:6px 0 0;">
+          <span style="color:#b91c1c; font-weight:700;">赤字</span>＝代入した現在値（E=205 GPa 固定）、
+          <span style="color:#2563eb; font-weight:700;">青字</span>＝計算結果。現在点が曲線上を追従する。
+        </p>
+      </div>
+
+      <div class="legend">
+        <span class="chip"><span class="swatch line" style="background:var(--c-moment)"></span>オイラー座屈 σ_cr=π²E/λ²</span>
+        <span class="chip"><span class="swatch line" style="background:var(--c-compression)"></span>降伏応力 σ_y</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-deformed)"></span>現在点 (λ, σ_cr)</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-axial)"></span>限界細長比 λ_p</span>
+      </div>
+
+      <figcaption class="fig-caption">
+        <span class="fig-label">図 2</span>
+        $E=205\,\mathrm{GPa}$（鋼）固定。$\lambda_p=\pi\sqrt{E/\sigma_y}$ の縦線より左は降伏支配（$\sigma_y$ が下）、
+        右は座屈支配（$\sigma_{cr}$ が下）。現在点は座屈曲線上を動き、支配領域が判定される。
+      </figcaption>
+    </figure>
+
+    <!-- ====================== 7) 解き方の手順 ====================== -->
+    <h2>解き方の手順</h2>
+    <ol class="steps">
+      <li class="step">
+        <p class="step-title">支持条件から $k$ と $L_k=kL$ を決める</p>
+        <p>両端ピン $k=1.0$／固定-ピン $k=0.7$／両端固定 $k=0.5$／固定-自由 $k=2.0$。
+          モード形状の変曲点間隔が $L_k$。弱軸まわりで座屈する向きを想定する。</p>
+      </li>
+      <li class="step">
+        <p class="step-title">断面定数 $I_{\min},\,A,\,i$ を求める</p>
+        <p>座屈は弱軸で起きるので $I=I_{\min}$。断面二次半径 $i=\sqrt{I/A}$、細長比 $\lambda=L_k/i$ を計算する。</p>
+      </li>
+      <li class="step">
+        <p class="step-title">$P_{cr}$ か $\sigma_{cr}$ を計算し、降伏と比較する</p>
+        <p>$P_{cr}=\pi^2EI/L_k^2$ または $\sigma_{cr}=\pi^2E/\lambda^2$。
+          $\lambda>\lambda_p=\pi\sqrt{E/\sigma_y}$ なら座屈支配（オイラー式が有効）、
+          $\lambda<\lambda_p$ なら降伏支配。作用軸力 $P$ と $P_{cr}$ を比べ安全性を判断する。</p>
+      </li>
+    </ol>
+
+    <!-- ====================== 8) 演習（quiz） ====================== -->
+    <h2>演習</h2>
+
+    <div class="quiz" id="quiz1">
+      <p class="quiz-q">
+        両端ピンの柱（長さ $L$）の座屈長さ $L_k$ は？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">$0.5L$</button>
+        <button class="quiz-opt" type="button">$0.7L$</button>
+        <button class="quiz-opt" type="button" data-correct>$L$</button>
+        <button class="quiz-opt" type="button">$2L$</button>
+      </div>
+      <p class="quiz-feedback" id="quiz1-fb"></p>
+    </div>
+
+    <div class="quiz" id="quiz2">
+      <p class="quiz-q">
+        同じ柱の長さ $L$ を<strong>2倍</strong>にすると、オイラー座屈荷重 $P_{cr}$ はどうなる？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">2 倍</button>
+        <button class="quiz-opt" type="button">$\tfrac{1}{2}$ 倍</button>
+        <button class="quiz-opt" type="button" data-correct>$\tfrac{1}{4}$ 倍</button>
+        <button class="quiz-opt" type="button">変わらない</button>
+      </div>
+      <p class="quiz-feedback" id="quiz2-fb"></p>
+    </div>
+
+    <div class="quiz" id="quiz3">
+      <p class="quiz-q">
+        非対称な長方形断面の柱が座屈するとき、$P_{cr}$ の計算に使う断面二次モーメント $I$ は？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">強軸まわりの $I_{\max}$</button>
+        <button class="quiz-opt" type="button" data-correct>弱軸まわりの $I_{\min}$</button>
+        <button class="quiz-opt" type="button">$I_{\max}$ と $I_{\min}$ の平均</button>
+        <button class="quiz-opt" type="button">断面積 $A$ に等しい値</button>
+      </div>
+      <p class="quiz-feedback" id="quiz3-fb"></p>
+    </div>
+
+    <div class="quiz" id="quiz4">
+      <p class="quiz-q">
+        細長比 $\lambda$ が限界細長比 $\lambda_p$ より<strong>大きい</strong>長柱では、何が支配的か？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button" data-correct>弾性座屈（$\sigma_{cr}=\pi^2E/\lambda^2$）</button>
+        <button class="quiz-opt" type="button">材料の降伏（$\sigma_y$）</button>
+        <button class="quiz-opt" type="button">せん断破壊</button>
+        <button class="quiz-opt" type="button">どちらも起きない</button>
+      </div>
+      <p class="quiz-feedback" id="quiz4-fb"></p>
+    </div>
+
+    <!-- ====================== 9) まとめ ====================== -->
+    <h2>まとめ</h2>
+    <ul>
+      <li>オイラー座屈荷重は $P_{cr}=\dfrac{\pi^2 EI}{L_k^2}$。$I$ は<strong>弱軸の $I_{\min}$</strong> を使う。</li>
+      <li>座屈長さ $L_k=kL$：両端ピン $k=1.0$、固定-ピン $k=0.7$、両端固定 $k=0.5$、固定-自由 $k=2.0$。
+          $L_k$ は<strong>モード形状の変曲点間隔</strong>。</li>
+      <li>細長比 $\lambda=L_k/i$（$i=\sqrt{I/A}$）、座屈応力度 $\sigma_{cr}=\dfrac{\pi^2 E}{\lambda^2}$。</li>
+      <li>限界細長比 $\lambda_p=\pi\sqrt{E/\sigma_y}$ を境に、$\lambda<\lambda_p$ は<strong>降伏支配（短柱）</strong>、
+          $\lambda>\lambda_p$ は<strong>座屈支配（長柱）</strong>。オイラー式が有効なのは後者。</li>
+      <li>長さ2倍で $P_{cr}$ は $1/4$。座屈は突然・不安定に起こるので、細長い柱では設計上いちばん厳しい。</li>
+      <li><strong>次章（第19章・ねじり）への橋渡し</strong>：ここまで曲げ・圧縮を扱ったが、
+          次章では軸方向まわりの<strong>ねじり</strong>による応力と変形を学ぶ。</li>
+    </ul>
+
+  </main>
+
+  <!-- ==========================================================================
+       章スクリプト。structviz.js 未読込でも本文・数式・数値が壊れない安全設計。
+       数値計算は純粋関数に分離、描画は try/catch、数値読み出しは常時更新。
+       ========================================================================== -->
+  <script>
+  (function () {
+    "use strict";
+
+    /* ===== 物理定数 ===== */
+    var PI = Math.PI;
+    var E_STEEL_GPA = 205;            // 鋼のヤング係数 [GPa]（図2・座屈曲線用）
+    var EI_FIXED = 2000;              // 図1で固定する曲げ剛性 [kN·m²]
+
+    /* =========================================================================
+       純粋関数：座屈の理論値。ライブラリ非依存で検算可能。
+       ========================================================================= */
+    // 有効長さ係数 k
+    var K_OF = { pin: 1.0, fixpin: 0.7, fixfix: 0.5, fixfree: 2.0 };
+
+    // オイラー座屈荷重 Pcr = π²EI/Lk²  [EI:kN·m², Lk:m] → [kN]
+    function Pcr(EI, Lk) {
+      if (!(Lk > 0)) return 0;
+      return PI * PI * EI / (Lk * Lk);
+    }
+    // 座屈応力度 σcr = π²E/λ²  [E:MPa, λ:無次元] → [MPa]
+    function sigmaCr(E_MPa, lambda) {
+      if (!(lambda > 0)) return Infinity;
+      return PI * PI * E_MPa / (lambda * lambda);
+    }
+    // 限界細長比 λp = π√(E/σy)  [E,σy 同単位]
+    function lambdaP(E_MPa, sy_MPa) {
+      if (!(sy_MPa > 0)) return Infinity;
+      return PI * Math.sqrt(E_MPa / sy_MPa);
+    }
+
+    /* =========================================================================
+       座屈モード形状 y(s)（s∈[0,1] を x/L に対応, 振幅=1に正規化）
+       各支持条件の1次座屈モード。変曲点(曲率0)の s 位置も返す。
+       ========================================================================= */
+    // 各モードは: shape(s)  … 1次座屈モード形状（s=0が下端, s=1が上端）
+    //            lkSpan     … 有効座屈長さ Lk のハイライト区間 [s0,s1]（変曲点/ピン間）
+    //            inflect    … 内部の変曲点（曲率ゼロ＝ピン相当）の s 位置。支点端は含めない。
+    var MODES = {
+      // 両端ピン: y=sin(πs)。曲率ゼロは両端の s=0,1（＝ピン支点そのもの）。
+      // 内部変曲点は無い。Lk は全長（端のピン間）。
+      pin: {
+        shape: function (s) { return Math.sin(PI * s); },
+        lkSpan: [0, 1],       // ピン端どうし → Lk=L
+        inflect: []           // 内部変曲点なし（端はピン支点として描画済み）
+      },
+      // 固定-ピン（下端固定・上端ピン）: 正しい1次固有モード。
+      // y=Asin(βs)+Bcos(βs)+Cs+D, β=4.4934。BC: y(0)=0,y'(0)=0,y(1)=0,y''(1)=0。
+      // 曲率ゼロ（内部変曲点）は s≈0.301（固定端から0.3L）。ピン端 s=1 は曲率0だが支点。
+      // Lk は「変曲点(s≈0.301)〜上端ピン(s=1)」＝0.699L≈0.7L。
+      fixpin: {
+        shape: function (s) {
+          var b = 4.493409;                 // tanβ=β の最小根
+          var B = -Math.tan(b), D = -B, C = -b; // A=1 と置いた係数（本文の解法）
+          return Math.sin(b * s) + B * Math.cos(b * s) + C * s + D;
+        },
+        lkSpan: [0.301, 1.0], // 変曲点〜上端ピン → 0.699L
+        inflect: [0.301]      // 内部変曲点1つ（固定端から約0.3L）
+      },
+      // 両端固定: y=(1-cos(2πs))/2。内部変曲点は s=0.25,0.75（間隔=0.5L）。
+      fixfix: {
+        shape: function (s) { return (1 - Math.cos(2 * PI * s)) / 2; },
+        lkSpan: [0.25, 0.75], // 変曲点間 → Lk=0.5L
+        inflect: [0.25, 0.75]
+      },
+      // 固定-自由（片持）: y=1-cos(πs/2)。s=0固定, s=1自由。
+      // 内部変曲点は無い（自由端 s=1 は曲率0だが「変曲点＝ピン相当」ではなく自由端）。
+      // 鏡像展開により Lk=2L。ハイライトは実長 s=0..1（＝2Lの半分）を表す。
+      fixfree: {
+        shape: function (s) { return 1 - Math.cos(PI * s / 2); },
+        lkSpan: [0, 1],       // 実長の全長（鏡像で Lk=2L）
+        inflect: []           // 内部変曲点なし
+      }
+    };
+
+    // 形状を [-1,1] 振幅に正規化した評価関数を作る
+    function normShape(key, n) {
+      var m = MODES[key];
+      var maxAbs = 1e-9, vals = [];
+      for (var i = 0; i <= n; i++) {
+        var s = i / n;
+        var v = m.shape(s);
+        vals.push(v);
+        if (Math.abs(v) > maxAbs) maxAbs = Math.abs(v);
+      }
+      for (var j = 0; j < vals.length; j++) vals[j] /= maxAbs;
+      return vals; // 長さ n+1
+    }
+
+    /* SV の存在判定 */
+    function svReady() {
+      return (typeof window.SV !== "undefined") && (typeof window.SV.Frame === "function");
+    }
+
+    /* =========================================================================
+       図1：座屈モードビューア（縦置きの柱）
+       柱は下(y=0)から上(y=L)へ縦。横たわみをモデルx方向に描く。
+       ========================================================================= */
+    (function fig1() {
+      var svg = document.getElementById("fig1");
+      var fb = document.getElementById("fig1-fallback");
+      var segSupport = document.getElementById("seg-support");
+      var lenSlider = document.getElementById("len");
+      var axSlider = document.getElementById("axload");
+      var lenVal = document.getElementById("len-val");
+      var axVal = document.getElementById("axload-val");
+      var rdK = document.getElementById("rd-k");
+      var rdLk = document.getElementById("rd-lk");
+      var rdPcr = document.getElementById("rd-pcr");
+      var rdP = document.getElementById("rd-p");
+      var rdRatio = document.getElementById("rd-ratio");
+      var rdVerdict = document.getElementById("rd-verdict");
+      var animBtn = document.getElementById("animate");
+      var livePcr = document.getElementById("live-pcr");
+
+      var state = { support: "pin", L: 3.0, P: 200 };
+      var hasSV = svReady();
+      var anim = null;
+      var pHandle = null;   // ★永続ドラッグハンドル（redraw で捕捉が切れないよう再利用）
+      var frameRef = null;  // 現フレーム参照（handle 再アタッチ用）
+
+      // 荷重スライダーの範囲（ドラッグ↔スライダーの相互変換に使う）
+      var P_MIN = axSlider ? parseFloat(axSlider.min) : 20;
+      var P_MAX = axSlider ? parseFloat(axSlider.max) : 1200;
+      // 柱の長さ範囲（描画高さの比例スケールに使う）
+      var L_MIN = lenSlider ? parseFloat(lenSlider.min) : 1.5;
+      var L_MAX = lenSlider ? parseFloat(lenSlider.max) : 6.0;
+
+      function kVal() { return K_OF[state.support]; }
+      function LkVal() { return kVal() * state.L; }
+
+      // ★(2)比例化のためのスケール関数群 -------------------------------------
+      // 柱の描画高さ Lm を state.L に厳密比例させる（L_MAX で上端いっぱい）。
+      // これで L を変えると柱・モード波形・Lk ハイライトが伸縮する。
+      function columnHeight() {
+        // yDomain 上端は固定(6.5)。L_MAX を 5.6 model単位に写像し、L に比例。
+        return 5.6 * (state.L / L_MAX);
+      }
+      // 荷重矢印長[px]を P に比例（視認のため下限/上限クランプ、変化は必ず見える）。
+      function loadArrowLen() {
+        var t = (state.P - P_MIN) / (P_MAX - P_MIN); // 0..1
+        return 16 + 46 * t;            // 16〜62px、P に線形比例
+      }
+      // 座屈たわみ振幅を P/Pcr に比例させる（P>Pcr で座屈形が大きく現れる）。
+      // 平衡分岐理論では厳密には不定だが、教育的可視化として P/Pcr に比例させ、
+      // P<Pcr では小さく、P>Pcr で大きく（クランプ）現れるようにする。
+      function buckleAmp(pcr) {
+        var ratio = (pcr > 0) ? state.P / pcr : 0;
+        // ratio: 0→0, 1→中程度, それ以上で増大。視認クランプ [0, 2.2]。
+        var a = 1.55 * ratio;          // ratio に比例
+        return Math.max(0, Math.min(2.2, a));
+      }
+
+      // 数値読み出し（ライブラリ非依存で常時更新）
+      function updateReadout() {
+        var k = kVal(), Lk = LkVal();
+        var pc = Pcr(EI_FIXED, Lk); // [kN]
+        lenVal.textContent = state.L.toFixed(1) + " m";
+        axVal.textContent = Math.round(state.P) + " kN";
+        rdK.textContent = k.toFixed(1);
+        rdLk.textContent = Lk.toFixed(2) + " m";
+        rdPcr.textContent = pc.toFixed(0) + " kN";
+        rdP.textContent = Math.round(state.P) + " kN";
+        var ratio = (pc > 0) ? state.P / pc : 0;
+        rdRatio.textContent = ratio.toFixed(2);
+        var buckled = state.P > pc;
+        rdVerdict.innerHTML = buckled
+          ? '<span class="verdict buckled">座屈 (P&gt;P_cr)</span>'
+          : '<span class="verdict stable">安定 (P&lt;P_cr)</span>';
+        updateLiveMath(k, Lk, pc);
+        return { k: k, Lk: Lk, pc: pc, buckled: buckled, ratio: ratio };
+      }
+
+      // (3) ライブ代入数式：Pcr=π²EI/Lk² に現在値を代入＝計算＝結果。
+      function updateLiveMath(k, Lk, pc) {
+        if (!livePcr) return;
+        var R = "\\textcolor{#b91c1c}{", B = "\\textcolor{#2563eb}{", C = "}";
+        var latex =
+          "P_{cr}=\\dfrac{\\pi^2 EI}{L_k^{\\,2}}"
+          + "=\\dfrac{\\pi^2\\cdot " + R + EI_FIXED + C + "}"
+          + "{(" + R + k.toFixed(1) + C + "\\cdot " + R + state.L.toFixed(1) + C + ")^2}"
+          + "=\\dfrac{\\pi^2\\cdot " + R + EI_FIXED + C + "}{" + R + Lk.toFixed(2) + C + "^2}"
+          + "=" + B + pc.toFixed(0) + C + "\\ \\text{kN}";
+        if (window.SV && SV.mathLive) SV.mathLive(livePcr, latex);
+        else livePcr.textContent = "P_cr = " + pc.toFixed(0) + " kN";
+      }
+
+      function draw(progress) {
+        var info = updateReadout();
+        if (!hasSV) return;
+        var p = (progress == null) ? 1 : progress;
+
+        try {
+          SV.clear(svg);
+          // モデル座標: x=横たわみ(±)、y=柱高さ(0..Lm)。柱は縦。
+          // ★yDomain は固定([-0.5, 6.5])。柱高さ Lm を state.L に比例させる（オートフィット禁止）。
+          var Lm = columnHeight();       // L に厳密比例（下で伸縮する）
+          var f = SV.Frame(svg, {
+            xDomain: [-3.2, 3.2],
+            yDomain: [-0.5, 6.5],        // 固定：L を変えても軸は動かさない → 柱の伸縮が見える
+            padding: { top: 24, right: 30, bottom: 30, left: 30 },
+            flipY: true, width: 720, height: 340
+          });
+          frameRef = f;  // handle 再アタッチ用に保持（domains 固定なので sx/sy は安定）
+
+          // ★(2) 座屈たわみ振幅 = P/Pcr に比例（アニメ progress も乗算）。
+          //   P を上げると（矢印も）曲線も大きくなり、P>Pcr で座屈形が現れる。
+          var amp = buckleAmp(info.pc) * p;
+          var vals = normShape(state.support, 80);
+          var n = vals.length - 1;
+
+          // 変形前（灰の直線・柱の元位置）— 高さ Lm まで（L に比例）
+          SV.member(f, 0, 0, 0, Lm, { color: "undeformed", width: 3, dashed: true });
+
+          // 支持記号（下端・上端）
+          drawSupports(f, Lm);
+
+          // 有効座屈長さ Lk のハイライト（橙の縦バー）を左側に描く（Lm に比例）
+          drawLkBar(f, Lm);
+
+          // 座屈モード曲線（藍）: モデルx=amp*shape, y=s*Lm
+          var pts = [];
+          for (var i = 0; i <= n; i++) {
+            var s = i / n;
+            pts.push({ x: amp * vals[i], y: s * Lm });
+          }
+          SV.curve(f, pts, { stroke: "deformed", width: 3 });
+
+          // 変曲点（白丸・ピン相当）を配置
+          drawInflection(f, vals, amp, Lm);
+
+          // ★(2) 軸圧縮荷重 P（上端に下向き矢印＝押し込み）。矢印長を P に比例。
+          var topX = amp * vals[n];
+          var aLen = loadArrowLen();     // P に比例した矢印長[px]
+          SV.pointLoad(f, topX, Lm, { mag: state.P, angleDeg: 90, label: "P", len: aLen, color: "load" });
+          // 下端の反力（上向き・同じ長さで釣り合いを示す）
+          SV.pointLoad(f, amp * vals[0], 0, { angleDeg: -90, label: "R_A", len: aLen, color: "reaction" });
+
+          // ★(4) 式↔図の対応：柱頂に P、下端に R_A、Lk バーに L_k のリーダー（式と同色/同記号）
+          SV.leader(f, topX, Lm, topX + 1.4, Lm + 0.3,
+            { label: "P（軸圧縮）", color: "load", labelAnchor: "start" });
+
+          // ★(5) 荷重矢印先端にドラッグハンドル（掴んで P を変える）
+          drawPHandle(f, topX, Lm);
+
+          // 判定テキスト（図内）
+          var vtxt = info.buckled ? "P > P_cr → 座屈" : "P < P_cr → 安定";
+          SV.text(f.g, f.sx(0), f.sy(6.5 - 0.25), vtxt, {
+            anchor: "middle", size: 13, weight: 700,
+            color: info.buckled ? "compression" : "reaction", bg: true
+          });
+
+          if (SV.renderMath) SV.renderMath(svg);
+        } catch (e) {
+          if (window.console) console.warn("[fig1] 描画失敗:", e);
+          hasSV = false; showFallback(svg, fb);
+        }
+      }
+
+      // ★(5) 荷重矢印の先端（柱頂 topX,Lm）に掴めるドットを置く。永続ハンドル方式：
+      //   初回だけ SV.dragHandle で生成し、以降は同じ <g> を再アタッチ＋setPos。
+      //   これで onDrag 中に draw() で再描画してもポインタ捕捉（同一 hit 要素）が切れない。
+      //   ドラッグは縦（axis:'y'）。上に引くほど（model-y 大）P 大 ＝「矢印を長く引くほど P 大」。
+      //   マップは柱頂に依存させず固定レンジ [0.4, 6.4]→[P_MIN,P_MAX] にして安定化。
+      //   yDomain は全 draw で固定([-0.5,6.5])なので draggable が捕捉した uy は不変で、
+      //   上下どちらのドラッグでも正しく P に追従する（QCで両方向を実マウスで検証済み）。
+      var PH_LO = 0.4, PH_HI = 6.4;
+      function pFromModelY(my) {
+        var t = (my - PH_LO) / (PH_HI - PH_LO);
+        t = Math.max(0, Math.min(1, t));
+        return P_MIN + t * (P_MAX - P_MIN);
+      }
+      function modelYFromP(P) {
+        var t = (P - P_MIN) / (P_MAX - P_MIN);
+        return PH_LO + t * (PH_HI - PH_LO);
+      }
+      function drawPHandle(f, topX, Lm) {
+        if (!SV.dragHandle) return;
+        var hy = modelYFromP(state.P);   // 現在 P に対応する縦位置（矢印の高さ感）
+        if (!pHandle) {
+          pHandle = SV.dragHandle(f, topX, hy, {
+            color: "load", label: "", axis: "y", r: 8, hitR: 24,
+            bounds: { yMin: PH_LO, yMax: PH_HI },
+            frame: f,
+            onDrag: function (mx, my) {
+              state.P = pFromModelY(my);
+              if (axSlider) axSlider.value = String(Math.round(state.P));
+              draw(1);
+            }
+          });
+        } else {
+          // SV.clear(svg) で外れた同じハンドル <g> を現フレームへ再アタッチ。
+          var hg = pHandle.g;
+          if (hg && f.g && hg.parentNode !== f.g) f.g.appendChild(hg);
+          pHandle.setPos(topX, hy);
+        }
+      }
+
+      // 下端・上端の支持記号を support 種別に応じて描く（縦柱なので rotate=90 系）
+      function drawSupports(f, Lm) {
+        var s = state.support;
+        // 下端
+        if (s === "fixpin" || s === "fixfix" || s === "fixfree") {
+          SV.support(f, 0, 0, "fixed", { size: 22 }); // 床固定（水平床）
+        } else {
+          SV.support(f, 0, 0, "pin", { size: 20 });
+        }
+        // 上端
+        if (s === "fixfix") {
+          SV.support(f, 0, Lm, "fixed", { size: 22, angleDeg: 180 }); // 天井固定
+        } else if (s === "pin" || s === "fixpin") {
+          // 上端ピン（ローラー的に鉛直移動可＝圧縮を受ける）。三角を上向きに。
+          SV.support(f, 0, Lm, "pin", { size: 20, angleDeg: 180 });
+        }
+        // fixfree の上端は自由（記号なし）
+      }
+
+      // 有効座屈長さ Lk のハイライトバー（橙）を柱の左脇に描く
+      function drawLkBar(f, Lm) {
+        var m = MODES[state.support];
+        var s0 = m.lkSpan[0], s1 = m.lkSpan[1], label;
+        if (state.support === "fixfree") {
+          // 片持: 実長全体が正弦1/4波。鏡像展開で Lk=2L。
+          label = "L_k=2L";
+        } else {
+          label = "L_k=" + kVal() + "L";
+        }
+        var xbar = -2.7;
+        var y0 = s0 * Lm, y1 = s1 * Lm;
+        SV.el("line", {
+          x1: f.sx(xbar), y1: f.sy(y0), x2: f.sx(xbar), y2: f.sy(y1),
+          stroke: "var(--c-axial)", "stroke-width": 6, "stroke-linecap": "round", opacity: 0.85
+        }, f.g);
+        // 端キャップ
+        SV.el("line", { x1: f.sx(xbar) - 6, y1: f.sy(y0), x2: f.sx(xbar) + 6, y2: f.sy(y0),
+          stroke: "var(--c-axial)", "stroke-width": 2 }, f.g);
+        SV.el("line", { x1: f.sx(xbar) - 6, y1: f.sy(y1), x2: f.sx(xbar) + 6, y2: f.sy(y1),
+          stroke: "var(--c-axial)", "stroke-width": 2 }, f.g);
+        SV.text(f.g, f.sx(xbar) - 8, f.sy((y0 + y1) / 2), label,
+          { anchor: "end", size: 12, color: "axial", weight: 700, bg: true });
+      }
+
+      // 内部の変曲点（曲率ゼロ＝ピン相当）を白丸で描く。
+      // モード定義の explicit な inflect リストのみを描画（支点端は support 記号で表現済み）。
+      // これにより Lk バー（lkSpan）と変曲点マークが常に整合し、境界での誤検出も起きない。
+      function drawInflection(f, vals, amp, Lm) {
+        var n = vals.length - 1;
+        var m = MODES[state.support];
+        var pts = m.inflect || [];
+        for (var j = 0; j < pts.length; j++) {
+          var s = pts[j];
+          var idx = Math.max(0, Math.min(n, Math.round(s * n)));
+          var xv = amp * vals[idx];
+          SV.el("circle", {
+            cx: f.sx(xv), cy: f.sy(s * Lm), r: 5,
+            fill: "var(--bg-elevated)", stroke: "var(--text)", "stroke-width": 2
+          }, f.g);
+        }
+        // 変曲点ラベル（内部変曲点がある場合のみ、中央の1つに注記）
+        if (pts.length) {
+          var ss = pts[Math.floor(pts.length / 2)];
+          var ii = Math.max(0, Math.min(n, Math.round(ss * n)));
+          SV.text(f.g, f.sx(amp * vals[ii]) + 12, f.sy(ss * Lm) - 8,
+            "変曲点", { anchor: "start", size: 11, color: "text", bg: true });
+        }
+      }
+
+      function animateBuckle() {
+        if (!hasSV) return;
+        if (anim && anim.cancel) anim.cancel();
+        anim = SV.animate({
+          duration: 900, ease: "outCubic",
+          onUpdate: function (t, e) { draw(e); },
+          onDone: function () { draw(1); }
+        });
+      }
+
+      /* --- セグメントトグル配線 --- */
+      function wireSeg(group, key) {
+        if (!group) return;
+        group.querySelectorAll("button").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            group.querySelectorAll("button").forEach(function (b) {
+              b.setAttribute("aria-pressed", b === btn ? "true" : "false");
+            });
+            state[key] = btn.getAttribute("data-val");
+            draw(1);
+          });
+        });
+      }
+      wireSeg(segSupport, "support");
+
+      if (lenSlider) lenSlider.addEventListener("input", function () {
+        state.L = parseFloat(lenSlider.value); draw(1);
+      });
+      if (axSlider) axSlider.addEventListener("input", function () {
+        state.P = parseFloat(axSlider.value); draw(1);
+      });
+      if (animBtn) animBtn.addEventListener("click", animateBuckle);
+
+      function init() {
+        hasSV = svReady();
+        if (!hasSV) showFallback(svg, fb);
+        draw(1);
+      }
+      ready(init);
+    })();
+
+    /* =========================================================================
+       図2：座屈曲線 σcr–λ 線図
+       ========================================================================= */
+    (function fig2() {
+      var svg = document.getElementById("fig2");
+      var fb = document.getElementById("fig2-fallback");
+      var lkSlider = document.getElementById("lk");
+      var iSlider = document.getElementById("rgyr");
+      var sySlider = document.getElementById("sy");
+      var lkVal = document.getElementById("lk-val");
+      var iVal = document.getElementById("rgyr-val");
+      var syVal = document.getElementById("sy-val");
+      var rdLambda = document.getElementById("rd-lambda");
+      var rdLambdaP = document.getElementById("rd-lambdap");
+      var rdSigcr = document.getElementById("rd-sigcr");
+      var rdSy = document.getElementById("rd-sy");
+      var rdRegime = document.getElementById("rd-regime");
+      var liveLambda = document.getElementById("live-lambda");
+      var liveSigcr = document.getElementById("live-sigcr");
+
+      var E_MPa = E_STEEL_GPA * 1000; // 205 GPa = 205000 MPa
+      var state = { Lk: 2.0, i_mm: 30, sy: 235 };
+      var hasSV = svReady();
+
+      // 軸範囲（固定）：λ 0..250, σ 0..600 MPa
+      var LAM_MAX = 250, SIG_MAX = 600;
+
+      function computed() {
+        var i_m = state.i_mm / 1000;         // mm → m
+        var lam = (i_m > 0) ? state.Lk / i_m : 0;
+        var scr = sigmaCr(E_MPa, lam);       // MPa
+        var lp = lambdaP(E_MPa, state.sy);   // 限界細長比
+        return { lam: lam, scr: scr, lp: lp };
+      }
+
+      function updateReadout() {
+        var c = computed();
+        lkVal.textContent = state.Lk.toFixed(2) + " m";
+        iVal.textContent = state.i_mm + " mm";
+        syVal.textContent = state.sy + " MPa";
+        rdLambda.textContent = c.lam.toFixed(1);
+        rdLambdaP.textContent = c.lp.toFixed(1);
+        rdSigcr.textContent = isFinite(c.scr) ? c.scr.toFixed(1) + " MPa" : "∞";
+        rdSy.textContent = state.sy + " MPa";
+        var buckleGoverns = c.lam > c.lp; // 長柱＝座屈支配
+        rdRegime.innerHTML = buckleGoverns
+          ? '<span class="verdict buckled">長柱・座屈支配</span>'
+          : '<span class="verdict stable">短柱・降伏支配</span>';
+        updateLiveMath(c);
+        return c;
+      }
+
+      // (3) ライブ代入数式：λ=Lk/i, σcr=π²E/λ² に現在値を代入＝計算＝結果。
+      function updateLiveMath(c) {
+        if (!liveLambda || !liveSigcr) return;
+        var R = "\\textcolor{#b91c1c}{", B = "\\textcolor{#2563eb}{", C = "}";
+        var i_m = state.i_mm / 1000;
+        var lamLatex =
+          "\\lambda=\\dfrac{L_k}{i}"
+          + "=\\dfrac{" + R + state.Lk.toFixed(2) + C + "\\ \\text{m}}"
+          + "{" + R + state.i_mm + C + "\\ \\text{mm}}"
+          + "=\\dfrac{" + R + state.Lk.toFixed(2) + C + "}{" + R + i_m.toFixed(3) + C + "}"
+          + "=" + B + c.lam.toFixed(1) + C;
+        var sigLatex =
+          "\\sigma_{cr}=\\dfrac{\\pi^2 E}{\\lambda^2}"
+          + "=\\dfrac{\\pi^2\\cdot " + R + E_MPa + C + "}"
+          + "{" + R + c.lam.toFixed(1) + C + "^2}"
+          + "=" + B + (isFinite(c.scr) ? c.scr.toFixed(1) : "\\infty") + C + "\\ \\text{MPa}";
+        if (window.SV && SV.mathLive) {
+          SV.mathLive(liveLambda, lamLatex);
+          SV.mathLive(liveSigcr, sigLatex);
+        } else {
+          liveLambda.textContent = "λ = " + c.lam.toFixed(1);
+          liveSigcr.textContent = "σ_cr = " + (isFinite(c.scr) ? c.scr.toFixed(1) : "∞") + " MPa";
+        }
+      }
+
+      function draw() {
+        var c = updateReadout();
+        if (!hasSV) return;
+
+        try {
+          SV.clear(svg);
+          var f = SV.Frame(svg, {
+            xDomain: [0, LAM_MAX],
+            yDomain: [0, SIG_MAX],
+            padding: { top: 22, right: 26, bottom: 44, left: 58 },
+            flipY: true, width: 720, height: 360
+          });
+
+          // --- 軸 ---
+          // x軸
+          SV.el("line", { x1: f.sx(0), y1: f.sy(0), x2: f.sx(LAM_MAX), y2: f.sy(0),
+            stroke: "var(--text-muted)", "stroke-width": 1.2 }, f.g);
+          // y軸
+          SV.el("line", { x1: f.sx(0), y1: f.sy(0), x2: f.sx(0), y2: f.sy(SIG_MAX),
+            stroke: "var(--text-muted)", "stroke-width": 1.2 }, f.g);
+          // 目盛（x: 50刻み, y: 100刻み）
+          var gx;
+          for (gx = 0; gx <= LAM_MAX; gx += 50) {
+            SV.el("line", { x1: f.sx(gx), y1: f.sy(0), x2: f.sx(gx), y2: f.sy(0) + 5,
+              stroke: "var(--text-muted)", "stroke-width": 1 }, f.g);
+            SV.text(f.g, f.sx(gx), f.sy(0) + 18, String(gx), { anchor: "middle", size: 10, color: "text" });
+          }
+          var gy;
+          for (gy = 0; gy <= SIG_MAX; gy += 100) {
+            SV.el("line", { x1: f.sx(0) - 5, y1: f.sy(gy), x2: f.sx(0), y2: f.sy(gy),
+              stroke: "var(--text-muted)", "stroke-width": 1 }, f.g);
+            SV.text(f.g, f.sx(0) - 9, f.sy(gy) + 3, String(gy), { anchor: "end", size: 10, color: "text" });
+          }
+          // 軸ラベル
+          SV.text(f.g, f.sx(LAM_MAX / 2), f.sy(0) + 36, "細長比 λ", { anchor: "middle", size: 12, color: "text", weight: 600 });
+          // y軸ラベルは軸上端の上に置き、目盛数字（100刻み）と重ならないようにする。
+          SV.text(f.g, f.sx(0) - 4, f.sy(SIG_MAX) - 8, "σ [MPa]", { anchor: "start", size: 12, color: "text", weight: 600 });
+
+          // --- オイラー座屈曲線 σcr=π²E/λ²（紫）。SIG_MAX で頭打ち（λ小で発散するため） ---
+          var ePts = [];
+          for (var lam = 1; lam <= LAM_MAX; lam += 1) {
+            var s = sigmaCr(E_MPa, lam);
+            if (s <= SIG_MAX) ePts.push({ x: lam, y: s });
+          }
+          if (ePts.length >= 2) {
+            var d = "M" + f.sx(ePts[0].x) + "," + f.sy(ePts[0].y);
+            for (var q = 1; q < ePts.length; q++) d += " L" + f.sx(ePts[q].x) + "," + f.sy(ePts[q].y);
+            SV.el("path", { d: d, fill: "none", stroke: "var(--c-moment)", "stroke-width": 2.5 }, f.g);
+          }
+          SV.text(f.g, f.sx(LAM_MAX * 0.62), f.sy(sigmaCr(E_MPa, LAM_MAX * 0.62)) - 10,
+            "σ_cr=π²E/λ²", { anchor: "start", size: 12, color: "moment", weight: 700, bg: true });
+
+          // --- 降伏線 σy（赤・水平） ---
+          SV.el("line", {
+            x1: f.sx(0), y1: f.sy(state.sy), x2: f.sx(LAM_MAX), y2: f.sy(state.sy),
+            stroke: "var(--c-compression)", "stroke-width": 2.5, "stroke-dasharray": "2 0"
+          }, f.g);
+          SV.text(f.g, f.sx(LAM_MAX * 0.08), f.sy(state.sy) - 8,
+            "σ_y=" + state.sy + " MPa", { anchor: "start", size: 12, color: "compression", weight: 700, bg: true });
+
+          // --- 限界細長比 λp の縦線（橙） ---
+          if (isFinite(c.lp) && c.lp <= LAM_MAX) {
+            SV.el("line", {
+              x1: f.sx(c.lp), y1: f.sy(0), x2: f.sx(c.lp), y2: f.sy(SIG_MAX),
+              stroke: "var(--c-axial)", "stroke-width": 1.8, "stroke-dasharray": "6 4"
+            }, f.g);
+            SV.text(f.g, f.sx(c.lp), f.sy(SIG_MAX) + 2,
+              "λ_p=" + c.lp.toFixed(0), { anchor: "middle", size: 11, color: "axial", weight: 700, bg: true });
+            // 領域注記
+            SV.text(f.g, f.sx(c.lp * 0.5), f.sy(SIG_MAX * 0.92),
+              "短柱・降伏支配", { anchor: "middle", size: 11, color: "compression", bg: true });
+            SV.text(f.g, f.sx((c.lp + LAM_MAX) / 2), f.sy(SIG_MAX * 0.92),
+              "長柱・座屈支配", { anchor: "middle", size: 11, color: "moment", bg: true });
+          }
+
+          // --- 現在点 (λ, σcr) を藍でプロット ---
+          if (c.lam > 0 && c.lam <= LAM_MAX) {
+            var yPlot = Math.min(c.scr, SIG_MAX + 40); // 画面外に飛ばないよう軽くクランプ
+            var onScreen = c.scr <= SIG_MAX;
+            var cx = f.sx(c.lam), cy = f.sy(Math.min(c.scr, SIG_MAX));
+            // λ の縦ガイド線
+            SV.el("line", { x1: cx, y1: f.sy(0), x2: cx, y2: cy,
+              stroke: "var(--c-deformed)", "stroke-width": 1, "stroke-dasharray": "3 3", opacity: 0.7 }, f.g);
+            SV.el("circle", { cx: cx, cy: cy, r: 6,
+              fill: "var(--c-deformed)", stroke: "#fff", "stroke-width": 2 }, f.g);
+            var lbl = "λ=" + c.lam.toFixed(0) + (onScreen ? (", σ_cr=" + c.scr.toFixed(0)) : "");
+            SV.text(f.g, cx + 10, cy - 8, lbl,
+              { anchor: (c.lam > LAM_MAX * 0.7 ? "end" : "start"), size: 11, color: "deformed", weight: 700, bg: true });
+            // ★(4) 式↔図の対応：現在点 (λ,σcr) から式の記号へリーダー。
+            var lblLamX = Math.min(c.lam + 55, LAM_MAX - 5);
+            SV.leader(f, c.lam, Math.min(c.scr, SIG_MAX), lblLamX, Math.min(c.scr, SIG_MAX) + 70,
+              { label: "現在点 (λ, σ_cr)", color: "deformed",
+                labelAnchor: (c.lam > LAM_MAX * 0.7 ? "end" : "start") });
+          }
+
+          if (SV.renderMath) SV.renderMath(svg);
+        } catch (e) {
+          if (window.console) console.warn("[fig2] 描画失敗:", e);
+          hasSV = false; showFallback(svg, fb);
+        }
+      }
+
+      if (lkSlider) lkSlider.addEventListener("input", function () {
+        state.Lk = parseFloat(lkSlider.value); draw();
+      });
+      if (iSlider) iSlider.addEventListener("input", function () {
+        state.i_mm = parseFloat(iSlider.value); draw();
+      });
+      if (sySlider) sySlider.addEventListener("input", function () {
+        state.sy = parseFloat(sySlider.value); draw();
+      });
+
+      function init() {
+        hasSV = svReady();
+        if (!hasSV) showFallback(svg, fb);
+        draw();
+      }
+      ready(init);
+    })();
+
+    /* =========================================================================
+       共通ユーティリティ
+       ========================================================================= */
+    function showFallback(svg, fb) {
+      if (svg) svg.style.display = "none";
+      if (fb) fb.hidden = false;
+    }
+    function ready(fn) {
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", fn, { once: true });
+      } else { fn(); }
+    }
+
+    /* =========================================================================
+       演習の採点
+       ========================================================================= */
+    function wireQuiz(id, fbId, okMsg, ngMsg) {
+      var quiz = document.getElementById(id);
+      if (!quiz) return;
+      var fb = document.getElementById(fbId);
+      quiz.querySelectorAll(".quiz-opt").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var correct = btn.hasAttribute("data-correct");
+          btn.classList.add(correct ? "correct" : "wrong");
+          if (fb) fb.textContent = correct ? okMsg : ngMsg;
+        });
+      });
+    }
+    ready(function () {
+      wireQuiz("quiz1", "quiz1-fb",
+        "正解。両端ピンは k=1.0 なので Lk=L。これが座屈長さの基準。",
+        "両端ピンが基準で k=1.0、すなわち Lk=L。0.5L は両端固定、0.7L は固定-ピン、2L は固定-自由。");
+      wireQuiz("quiz2", "quiz2-fb",
+        "正解。Pcr=π²EI/Lk² は Lk² に反比例。長さ2倍で Lk² が4倍→Pcr は 1/4。",
+        "Pcr∝1/Lk²。長さ（=Lk）を2倍にすると分母が4倍になり、Pcr は 1/4 になる。");
+      wireQuiz("quiz3", "quiz3-fb",
+        "正解。柱は最も曲がりやすい弱軸で先に座屈するので、I=I_min（弱軸）を使う。",
+        "座屈は一番弱い方向で起こる。したがって弱軸まわりの I_min を代入する。");
+      wireQuiz("quiz4", "quiz4-fb",
+        "正解。λ>λp の長柱では σcr<σy となり、弾性座屈（オイラー式）が支配する。",
+        "λ>λp は長柱。σcr が σy より小さくなり、弾性座屈（σcr=π²E/λ²）で決まる。");
+    });
+
+  })();
+  </script>
+
+</body>
+</html>

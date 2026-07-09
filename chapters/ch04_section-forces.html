@@ -1,0 +1,891 @@
+<!DOCTYPE html>
+<!-- ============================================================================
+     第4章 断面力 N·Q·M と応力図
+     構造物を「切って」中に生じる軸力 N・せん断力 Q・曲げモーメント M を可視化し、
+     単純梁の断面力ライブビューア（骨組→Q図→M図）で微分関係を体感する旗艦章。
+     骨格は chapters/_template.html に準拠。
+     ============================================================================ -->
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>4章 断面力 N·Q·M と応力図 | 構造力学ビジュアル教科書</title>
+
+  <!-- KaTeX（数式）: CSS → JS本体 → auto-render の順で読む -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+
+  <!-- 自作アセット（相対パスは ../assets/） -->
+  <link rel="stylesheet" href="../assets/common.css">
+  <script defer src="../assets/structviz.js"></script>
+  <script defer src="../assets/katex-setup.js"></script>
+
+  <!-- デモ固有の微調整のみ（新デザインは作らない） -->
+  <style>
+    /* SVG内テキストの既定。common.css の変数を流用 */
+    .sv-panel text { font-family: var(--font-sans); }
+    /* ライブラリ未読込時のフォールバック表示 */
+    .sv-fallback {
+      margin: var(--sp-3); padding: var(--sp-4);
+      border: 1px dashed var(--border-strong); border-radius: var(--r-md);
+      color: var(--text-muted); font-size: 0.9rem; background: var(--bg-subtle);
+    }
+    /* 荷重種類トグル（セグメント風ボタン） */
+    .seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--r-sm); overflow: hidden; }
+    .seg button {
+      font: inherit; font-size: 0.85rem; padding: 8px 14px; min-height: 38px;
+      border: none; background: var(--bg-elevated); color: var(--text-muted);
+      cursor: pointer; line-height: 1;
+    }
+    .seg button + button { border-left: 1px solid var(--border); }
+    .seg button[aria-pressed="true"] { background: var(--accent); color: #fff; font-weight: 600; }
+    /* インライン意味色ラベル（色だけに頼らないための併記） */
+    .tag-q { color: var(--c-shear);  font-weight: 700; }
+    .tag-m { color: var(--c-moment); font-weight: 700; }
+    .tag-n { color: var(--c-axial);  font-weight: 700; }
+  </style>
+</head>
+
+<!-- data-katex-auto: 読み込み完了後に本文の $...$ を自動描画（katex-setup.js） -->
+<body data-katex-auto>
+
+  <!-- ==========================================================================
+       サイトヘッダ（固定）
+       ========================================================================== -->
+  <header class="site-header">
+    <div class="brand"><span class="ch-no">4章</span>断面力 N·Q·M と応力図</div>
+    <nav>
+      <a class="nav-btn" href="../index.html">ホーム</a>
+      <a class="nav-btn" href="ch03_determinacy.html">← 前章</a>
+      <a class="nav-btn" href="ch05_beams.html">次章 →</a>
+    </nav>
+  </header>
+
+  <main class="content">
+
+    <!-- ====================== 1) 導入 ====================== -->
+    <h1>断面力 N·Q·M と応力図</h1>
+    <p class="lead">
+      構造物のある位置で部材を「スパッと切って」中をのぞくと、切り口には外力とつり合うための
+      内部の力が現れる。これが<strong>断面力</strong>＝<span class="tag-n">軸力 N</span>・<span class="tag-q">せん断力 Q</span>・<span class="tag-m">曲げモーメント M</span>だ。
+      この章では単純梁を例に、任意断面の N・Q・M を求め、<span class="tag-q">Q図</span>・<span class="tag-m">M図</span>を描き、
+      「荷重・Q・M の微分関係」を<strong>スライダーを動かしながら体感</strong>する。
+    </p>
+
+    <!-- ====================== 2) 理論: 定義と符号規約 ====================== -->
+    <h2>断面力の定義と符号規約</h2>
+    <p>
+      梁を任意の断面 $x$ で切り、片側（ここでは左側）だけを取り出して自由体とみなす。
+      その切り口には、残した相手側から次の3つの内力が働く。これらが左側の外力（反力・荷重）と
+      つり合うことで断面力が定まる。
+    </p>
+    <ul>
+      <li><span class="tag-n">軸力 $N$</span>: 部材軸方向の力。部材を<strong>引き伸ばす向きを正（引張正）</strong>とする。</li>
+      <li><span class="tag-q">せん断力 $Q$</span>: 断面に沿ってずらそうとする力。左側自由体に働く<strong>上向きの外力の合計</strong>を正とする。</li>
+      <li><span class="tag-m">曲げモーメント $M$</span>: 断面を回そうとするモーメント。梁を<strong>下に凸（下側が引張）に曲げる向きを正</strong>とする。</li>
+    </ul>
+
+    <div class="formula">
+      <span class="formula-label">(1)</span>
+      <!-- 左側自由体のつり合い（切断面より左の外力から断面力を定義） -->
+      $$ N(x)=-\!\!\sum_{\text{左側}} H,\qquad
+         Q(x)=\sum_{\text{左側}} V,\qquad
+         M(x)=\sum_{\text{左側}} M_{x} $$
+    </div>
+    <p>
+      ここで $\sum_{\text{左側}}V$ は切断面より左にある鉛直外力（上向き正）の合計、
+      $\sum_{\text{左側}}M_x$ は同じ外力が切断点まわりに作る<strong>時計回りモーメント</strong>の合計である。
+    </p>
+
+    <!-- 符号規約は流儀依存という注意 -->
+    <div class="callout warn">
+      <p class="callout-title">符号規約は流儀で反転する</p>
+      <p>
+        建築の慣習では <strong><span class="tag-m">M図は引張側（部材が凸に曲がる側）に描く</span></strong>。
+        単純梁に下向き荷重なら下側が引張なので、<strong>M図は基線の下</strong>に膨らむ。
+        土木や教科書によっては上下・正負を逆に取ることがある。<em>本章は「引張側に描く」建築慣習で統一</em>する。
+      </p>
+    </div>
+
+    <!-- ====================== 3) 理論: 微分関係（最重要） ====================== -->
+    <h2>荷重・せん断力・曲げモーメントの微分関係</h2>
+    <p>
+      梁から微小要素 $dx$ を取り出してつり合いを立てると、分布荷重 $w$（下向き正）・$Q$・$M$ の間に
+      次の関係が成り立つ。これが応力図を描く上での最重要の道具だ。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(2)</span>
+      $$ \frac{dQ}{dx} = -\,w(x), \qquad \frac{dM}{dx} = Q(x) $$
+    </div>
+
+    <!-- 微小要素 dx のつり合いから微分関係を「導出」する（式(2)の根拠） -->
+    <p>
+      この関係は、梁から長さ $dx$ の微小要素を取り出し、左右の切り口に働く断面力（左に $Q,M$、右に
+      $Q+dQ,\;M+dM$）と、区間の分布荷重 $w\,dx$（下向き）とのつり合いから<strong>導出</strong>できる。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(2a)</span>
+      <!-- 鉛直つり合い ΣV=0（上向き正）：左切口の Q（上向き） − 右切口の Q+dQ（上向き） − 荷重 w·dx = 0 -->
+      $$ \sum V = 0:\quad Q-(Q+dQ)-w\,dx = 0
+         \;\Longrightarrow\; -\,dQ = w\,dx
+         \;\Longrightarrow\; \boxed{\;\frac{dQ}{dx} = -\,w\;} $$
+    </div>
+    <p>
+      すなわち<strong>せん断力の傾きは分布荷重の符号を変えたもの</strong>。荷重が下向きに載る区間では
+      $Q$ は右下がりに減っていく。次に、微小要素の右端まわりのモーメントつり合いを立てる
+      （$w\,dx$ の腕は $dx/2$ で $dx^2$ の高次項として無視できる）。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(2b)</span>
+      <!-- ΣM=0（右端まわり・反時計正）：右切口の M+dM − 左切口の M − Q·dx = 0 -->
+      $$ \sum M = 0:\quad (M+dM)-M-Q\,dx = 0
+         \;\Longrightarrow\; dM = Q\,dx
+         \;\Longrightarrow\; \boxed{\;\frac{dM}{dx} = Q\;} $$
+    </div>
+    <p>
+      これで式(2)の $\dfrac{dQ}{dx}=-w,\ \dfrac{dM}{dx}=Q$ が微小要素のつり合いから導かれた。
+      <strong>曲げモーメントの傾きがせん断力に等しい</strong>ので、$Q=0$ の点で $M$ の傾きが $0$、すなわち極値をとる。
+    </p>
+
+    <div class="callout key">
+      <p class="callout-title">要点：図の形は微分関係で決まる</p>
+      <ul style="margin:0; padding-left:1.2em;">
+        <li><strong>M図の傾き = Q</strong>。$Q$ が一定なら M は直線、$Q$ が直線なら M は放物線。</li>
+        <li><strong>Q図の面積 = M の変化量</strong>（$\Delta M=\int Q\,dx$）。</li>
+        <li><strong>$Q=0$ の位置で $M$ が極値</strong>（最大曲げモーメントの候補）。</li>
+        <li>荷重の無い区間では $w=0$ なので $Q$ は一定（水平）、$M$ は直線。</li>
+      </ul>
+    </div>
+
+    <!-- ====================== 3.5) 理論: 反力・M(x)・M_max の導出 ====================== -->
+    <h2>反力・断面力・最大曲げモーメントの導出</h2>
+    <p>
+      スパン $L$ の単純梁（左端 $A$ ピン・右端 $B$ ローラ）の左端から距離 $a$ に集中荷重 $P$（下向き）が載る場合を、
+      すべて<strong>つり合いの式から順に導出</strong>する。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(3)</span>
+      <!-- A点まわりのモーメントつり合いで R_B、鉛直つり合いで R_A -->
+      $$ \sum M_A = 0:\; R_B\,L - P\,a = 0 \;\Longrightarrow\;
+         \boxed{\,R_B = \frac{P\,a}{L}\,},\qquad
+         \sum V = 0:\; R_A = P - R_B = \boxed{\,\frac{P(L-a)}{L}\,} $$
+    </div>
+    <p>
+      $A$ 点まわりのモーメント（反時計回りを正）では $R_A$ は腕 $0$ なので消え、$R_B$ と $P$ だけが残る。
+      これを解いて $R_B$、続いて鉛直つり合い $\sum V=0$ から $R_A$ が求まる。次に任意断面 $x$ で切り、
+      左側自由体のつり合いから $Q(x),\,M(x)$ を区間ごとに立てる。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(4)</span>
+      $$ 0\le x < a:\quad Q(x)=R_A,\qquad M(x)=R_A\,x $$
+    </div>
+    <div class="formula">
+      <span class="formula-label">(5)</span>
+      $$ a < x \le L:\quad Q(x)=R_A-P=-R_B,\qquad M(x)=R_A\,x - P(x-a) $$
+    </div>
+    <p>
+      左区間では左側に反力 $R_A$ だけがあるので $Q=R_A$（一定）、$M$ は $R_A x$（直線）。荷重点 $x=a$ を越えると
+      左側に $P$ も入るので $Q$ は $-P$ だけ落ちて $-R_B$ になる。$M$ が最大になるのは
+      $\dfrac{dM}{dx}=Q=0$ となる荷重点 $x=a$ の直下だから、式(4)に $x=a$ を代入して
+    </p>
+    <div class="formula">
+      <span class="formula-label">(6)</span>
+      $$ M_{\text{max}} = M(a) = R_A\,a = \frac{P(L-a)}{L}\cdot a
+         = \boxed{\,\frac{P\,a\,(L-a)}{L}\,} $$
+    </div>
+    <p>
+      中央載荷 $a=L/2$ なら $M_{\text{max}}=\dfrac{P(L/2)(L/2)}{L}=\dfrac{PL}{4}$。
+      全長等分布荷重 $w$ の場合も同様に、対称性から $R_A=R_B=\dfrac{wL}{2}$、
+      左側自由体のつり合いより $Q(x)=\dfrac{wL}{2}-w\,x$（$x=L/2$ で $0$）、
+      $M(x)=\dfrac{wL}{2}x-\dfrac{w x^2}{2}$。$Q=0$ の中央で
+    </p>
+    <div class="formula">
+      <span class="formula-label">(7)</span>
+      $$ M_{\text{max}} = M\!\left(\tfrac{L}{2}\right)
+         = \frac{wL}{2}\cdot\frac{L}{2}-\frac{w}{2}\left(\frac{L}{2}\right)^2
+         = \frac{wL^2}{4}-\frac{wL^2}{8} = \boxed{\,\frac{wL^2}{8}\,} $$
+    </div>
+
+    <!-- ====================== 4) インタラクティブ①: 断面力ライブビューア ====================== -->
+    <h2>インタラクティブ①：断面力ライブビューア</h2>
+    <p>
+      スパン $L=8\,\mathrm{m}$ の単純梁（左端 $A$ ピン支点・右端 $B$ ローラ支点）。
+      荷重種類を <strong>集中荷重 $P$</strong> と <strong>等分布荷重 $w$</strong> で切り替えられる。
+      集中荷重のときは<strong>位置 $a$ をスライダーで移動、あるいは骨組上の荷重ハンドル（○）を直接ドラッグ</strong>でき、
+      骨組・<span class="tag-q">Q図</span>・<span class="tag-m">M図</span>・ライブ数式がリアルタイムに更新される。
+      図の高さは<strong>基準最大値に対して比例</strong>（refMax 固定）なので、荷重や位置を変えると図の膨らみ・矢印長も比例して変化する。
+      $Q=0$ の位置（Q図の基線交差＝<span class="tag-m">M</span>の極値）に注目しよう。
+    </p>
+
+    <figure class="figure-card">
+      <div class="sv-panel">
+        <!-- 縦に3段（骨組 / Q図 / M図）。viewBox は縦長。 -->
+        <svg id="demo" viewBox="0 0 640 560" role="img"
+             aria-label="単純梁の骨組・荷重・反力と、その下にせん断力図Qと曲げモーメント図Mを縦に並べた図。荷重位置や種類を変えると各図がリアルタイムに更新される。"></svg>
+        <div id="demo-fallback" class="sv-fallback" hidden>
+          図の描画ライブラリ（structviz.js）を読み込めませんでした。
+          ネットワーク接続とファイルパスを確認してください。数式・本文・数値は下に表示されます。
+        </div>
+      </div>
+
+      <!-- 操作UI -->
+      <div class="sv-controls">
+        <div class="sv-control" style="flex-basis:100%;">
+          <label id="type-label">荷重の種類</label>
+          <div class="seg" role="group" aria-labelledby="type-label">
+            <button type="button" id="type-p" aria-pressed="true">集中荷重 P</button>
+            <button type="button" id="type-w" aria-pressed="false">等分布荷重 w</button>
+          </div>
+        </div>
+        <div class="sv-control" id="pos-control">
+          <label for="pos">荷重位置 a <span class="val" id="pos-val">4.0 m</span></label>
+          <input class="sv-slider" type="range" id="pos" min="0.5" max="7.5" step="0.1" value="4"
+                 aria-describedby="pos-hint">
+          <span id="pos-hint" class="num" hidden>集中荷重のみ有効</span>
+        </div>
+        <button class="sv-btn ghost" id="reset" type="button">中央に戻す</button>
+      </div>
+
+      <!-- 読み出し: 反力・最大値 -->
+      <div class="sv-readout">
+        <span class="rd"><span class="k">R_A =</span><span class="v num" id="ra">—</span></span>
+        <span class="rd"><span class="k">R_B =</span><span class="v num" id="rb">—</span></span>
+        <span class="rd"><span class="k">M_max =</span><span class="v num" id="mmax">—</span></span>
+        <span class="rd"><span class="k">|Q|_max =</span><span class="v num" id="qmax">—</span></span>
+        <span class="rd"><span class="k">Q=0 の位置 x =</span><span class="v num" id="xzero">—</span></span>
+      </div>
+
+      <!-- (3) ライブ代入数式：スライダー/ドラッグに追従して主要式を数値で描き直す -->
+      <div class="mathlive-wrap" style="padding:var(--sp-3) var(--sp-4); border-top:1px solid var(--border); background:var(--bg-subtle); overflow-x:auto;">
+        <div class="seg-label" style="margin-bottom:6px; font-weight:700; color:var(--text-muted);">ライブ代入（現在の荷重・位置を式に代入）</div>
+        <div id="live-ra" style="min-height:2.0em;">R_A = P(L−a)/L = …</div>
+        <div id="live-rb" style="min-height:2.0em; margin-top:4px;">R_B = P·a/L = …</div>
+        <div id="live-mmax" style="min-height:2.2em; margin-top:4px;">M_max = P·a(L−a)/L = …</div>
+        <p style="font-size:0.78rem; color:var(--text-muted); margin:6px 0 0;">
+          <span style="color:#b91c1c; font-weight:700;">赤字</span>＝代入した現在値、
+          <span style="color:#7c3aed; font-weight:700;">紫字</span>＝結果（$M_{\text{max}}$）／<span style="color:#0d9488; font-weight:700;">ティール</span>＝反力。
+          スライダーを動かすか、骨組の荷重ハンドル（○）をドラッグすると各数値と結果が追従する。
+        </p>
+      </div>
+
+      <!-- 凡例（色だけに頼らずラベル併記） -->
+      <div class="legend">
+        <span class="chip"><span class="swatch" style="background:var(--c-load)"></span>荷重 P / w</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-reaction)"></span>反力 R_A, R_B</span>
+        <span class="chip"><span class="swatch line" style="background:var(--text)"></span>梁</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-shear)"></span>せん断力図 Q</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-moment)"></span>曲げモーメント図 M（引張側に作図）</span>
+      </div>
+
+      <figcaption class="fig-caption">
+        <span class="fig-label">図 1</span>
+        上：骨組＋荷重＋反力。中：<span class="tag-q">Q図</span>（正を基線の上に）。
+        下：<span class="tag-m">M図</span>（建築慣習で引張側＝下に膨らむ）。
+        集中荷重では Q図が階段状・M図が折れ線ピーク、等分布では Q図が直線・M図が放物線になる。
+      </figcaption>
+    </figure>
+
+    <p>
+      集中荷重に切り替えて $a$ を動かすと、<span class="tag-q">Q図</span>の段差が荷重点で $-P$ だけ落ち、
+      その真下で<span class="tag-m">M図</span>がピークを作る。等分布に切り替えると
+      <span class="tag-q">Q</span>は右下がりの直線、<span class="tag-m">M</span>は中央が最大の放物線に変わる。
+      いずれも「$Q$ の面積が $M$、$Q=0$ で $M$ 極値」という<strong>式(2)の微分関係</strong>を目で確認できる。
+    </p>
+
+    <!-- ====================== 5) インタラクティブ②: 切断して中を見る ====================== -->
+    <h2>インタラクティブ②：切断して中を見る</h2>
+    <p>
+      切断位置 $x$ をスライダーで動かし、<strong>左側の自由体</strong>だけを取り出す。
+      左側に働く反力 $R_A$ と（$x$ が荷重点を越えたら）荷重 $P$ のつり合いから、
+      切り口の <span class="tag-q">$Q(x)$</span>・<span class="tag-m">$M(x)$</span> が求まる過程を式と図で追う。
+      （荷重は中央固定の集中荷重 $P$。$N$ は鉛直荷重のみなので常に $0$。）
+    </p>
+
+    <figure class="figure-card">
+      <div class="sv-panel">
+        <svg id="cut" viewBox="0 0 640 260" role="img"
+             aria-label="単純梁を切断位置xで切り、左側自由体に働く反力・荷重と切り口の断面力Q・Mを表示する図。"></svg>
+        <div id="cut-fallback" class="sv-fallback" hidden>
+          図の描画ライブラリを読み込めませんでした。左側自由体のつり合いの式は下に表示されます。
+        </div>
+      </div>
+      <div class="sv-controls">
+        <div class="sv-control" style="flex-basis:100%;">
+          <label for="cutpos">切断位置 x <span class="val" id="cut-val">2.0 m</span></label>
+          <input class="sv-slider" type="range" id="cutpos" min="0.2" max="7.8" step="0.1" value="2">
+        </div>
+      </div>
+      <div class="sv-readout">
+        <span class="rd"><span class="k">左側つり合い：</span><span class="v" id="cut-eq">—</span></span>
+      </div>
+      <div class="sv-readout">
+        <span class="rd"><span class="k">Q(x) =</span><span class="v num" id="cut-q">—</span></span>
+        <span class="rd"><span class="k">M(x) =</span><span class="v num" id="cut-m">—</span></span>
+      </div>
+      <figcaption class="fig-caption">
+        <span class="fig-label">図 2</span>
+        左側自由体に働く力（反力・荷重）から、切り口の $Q$・$M$ が「つり合い」で決まる。
+        $Q(x)=\sum_\text{左}V$、$M(x)=\sum_\text{左}(\text{切断点まわりのモーメント})$。
+      </figcaption>
+    </figure>
+
+    <!-- ====================== 6) 解き方の手順 ====================== -->
+    <h2>N・Q・M 図の描き方の手順</h2>
+    <ol class="steps">
+      <li class="step">
+        <p class="step-title">反力を求める</p>
+        <p>$\sum M=0$ でまず片側の反力、次に $\sum V=0$（と $\sum H=0$）で残りを求める。</p>
+      </li>
+      <li class="step">
+        <p class="step-title">区間に分ける</p>
+        <p>集中荷重の作用点・支点・分布荷重の境界で区間を区切る。区間内では式が1つの連続関数になる。</p>
+      </li>
+      <li class="step">
+        <p class="step-title">各区間の Q・M を立式する</p>
+        <p>区間ごとに左側自由体のつり合いから $Q(x)=\sum_\text{左}V$、$M(x)=\sum_\text{左}M_x$ を求める。</p>
+      </li>
+      <li class="step">
+        <p class="step-title">図示して Q=0 で極値を確認</p>
+        <p>$Q$ を上下、<span class="tag-m">$M$ を引張側</span>に描く。$dM/dx=Q$ より <strong>$Q=0$ の位置で $M$ が極値</strong>になることを検算に使う。</p>
+      </li>
+    </ol>
+
+    <!-- ====================== 7) 演習（quiz） ====================== -->
+    <div class="quiz" id="quiz1">
+      <p class="quiz-q">
+        スパン $L$ の単純梁の<strong>中央</strong>に集中荷重 $P$ が載るとき、最大曲げモーメント $M_\text{max}$ は？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">$\dfrac{PL}{8}$</button>
+        <button class="quiz-opt" type="button" data-correct>$\dfrac{PL}{4}$</button>
+        <button class="quiz-opt" type="button">$\dfrac{PL}{2}$</button>
+        <button class="quiz-opt" type="button">$\dfrac{PL^2}{8}$</button>
+      </div>
+      <p class="quiz-feedback" id="quiz1-fb"></p>
+    </div>
+
+    <div class="quiz" id="quiz2">
+      <p class="quiz-q">
+        微分関係 $\dfrac{dM}{dx}=Q$ から言えることとして<strong>正しい</strong>のはどれ？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">Q が最大の位置で M も最大になる</button>
+        <button class="quiz-opt" type="button" data-correct>Q が 0 になる位置で M が極値をとる</button>
+        <button class="quiz-opt" type="button">M が一定の区間では Q も一定の正の値をとる</button>
+      </div>
+      <p class="quiz-feedback" id="quiz2-fb"></p>
+    </div>
+
+    <!-- ====================== 8) まとめ ====================== -->
+    <h2>まとめ</h2>
+    <ul>
+      <li>断面力は「切断して片側のつり合い」で求まる。<span class="tag-n">N</span>=引張正、<span class="tag-q">Q</span>=左側上向き外力の和、<span class="tag-m">M</span>=下に凸を正。</li>
+      <li>建築慣習では <span class="tag-m">M図は引張側（凸側）に描く</span>。符号規約は流儀で反転しうるので前提を必ず確認する。</li>
+      <li>微分関係 $dM/dx=Q$、$dQ/dx=-w$。<strong>M図の傾き=Q、Q図の面積=Mの変化、Q=0でM極値</strong>。</li>
+      <li>単純梁：集中 $P$（左から $a$）→ $R_A=\frac{P(L-a)}{L}$、$M_\text{max}=\frac{Pa(L-a)}{L}$。中央載荷なら $\frac{PL}{4}$。</li>
+      <li>等分布 $w$（全長）→ $R_A=R_B=\frac{wL}{2}$、$M_\text{max}=\frac{wL^2}{8}$（中央）、Qは直線・Mは放物線。</li>
+      <li>次章（第5章 各種はり）では、片持ち梁・張出し梁・組合せ荷重へこの手順を広げる。</li>
+    </ul>
+
+  </main>
+
+  <!-- ==========================================================================
+       章スクリプト
+       - 断面力の計算は純粋関数に分離（ライブラリ非依存でテスト可能）。
+       - 描画は SV 契約に忠実。未読込・例外でも本文/数式/数値は生かす。
+       ========================================================================== -->
+  <script>
+  (function () {
+    "use strict";
+
+    /* =====================================================================
+       0. モデル定数
+       ===================================================================== */
+    var L = 8;      // スパン [m]
+    var P = 10;     // 集中荷重 [kN]
+    var W = 5;      // 等分布荷重強度 [kN/m]（全長載荷）
+
+    /* =====================================================================
+       1. 断面力の純粋計算関数（ライブラリ非依存・検算可能）
+       すべて建築慣習：M は下に凸（下側引張）を正、Q は左側上向き外力の和を正。
+       ===================================================================== */
+
+    // --- 集中荷重 P が左端から距離 a に載る単純梁 ---
+    // 反力: RA = P(L-a)/L, RB = P a/L
+    function reactionsPoint(a) {
+      return { RA: P * (L - a) / L, RB: P * a / L };
+    }
+    // せん断力 Q(x): x<a で RA, x>a で RA-P(=-RB)
+    function shearPoint(x, a) {
+      var RA = P * (L - a) / L;
+      return (x < a) ? RA : RA - P;
+    }
+    // 曲げモーメント M(x): x<=a で RA·x, x>=a で RA·x - P(x-a)
+    function momentPoint(x, a) {
+      var RA = P * (L - a) / L;
+      return (x <= a) ? RA * x : RA * x - P * (x - a);
+    }
+
+    // --- 全長等分布荷重 w ---
+    // 反力: RA = RB = wL/2
+    function reactionsUdl() {
+      return { RA: W * L / 2, RB: W * L / 2 };
+    }
+    // せん断力 Q(x) = wL/2 - w x（x=L/2 でゼロ）
+    function shearUdl(x) {
+      return W * L / 2 - W * x;
+    }
+    // 曲げモーメント M(x) = (wL/2)x - w x²/2
+    function momentUdl(x) {
+      return (W * L / 2) * x - W * x * x / 2;
+    }
+
+    /**
+     * 現在の荷重状態に対する Q(x)/M(x) のサンプル列と要約値を返す。
+     * type: 'point' | 'udl'、a: 集中荷重位置。
+     * 返り値 { qPts, mPts, RA, RB, Mmax, Qmax, xZero }（xZero は Q=0 の x, 無ければ null）。
+     */
+    function computeState(type, a) {
+      var N = 120;                 // サンプル点数（放物線を滑らかに）
+      var qPts = [], mPts = [];
+      var RA, RB, Mmax, Qmax, xZero;
+
+      if (type === "point") {
+        var rp = reactionsPoint(a);
+        RA = rp.RA; RB = rp.RB;
+        // Q は荷重点で不連続。左右に極小距離を置いて段差を正しく描く。
+        var eps = 1e-4;
+        qPts = [
+          { x: 0,       val: shearPoint(0, a) },
+          { x: a - eps, val: shearPoint(a - eps, a) },
+          { x: a + eps, val: shearPoint(a + eps, a) },
+          { x: L,       val: shearPoint(L, a) }
+        ];
+        // M は折れ線（0 → 荷重点ピーク → L）
+        mPts = [
+          { x: 0, val: 0 },
+          { x: a, val: momentPoint(a, a) },
+          { x: L, val: 0 }
+        ];
+        Mmax  = momentPoint(a, a);        // = P a (L-a)/L
+        Qmax  = Math.max(RA, RB);         // |Q| の最大は大きい方の反力
+        xZero = a;                        // 荷重点で Q が符号反転（M 極値）
+      } else {
+        var ru = reactionsUdl();
+        RA = ru.RA; RB = ru.RB;
+        for (var i = 0; i <= N; i++) {
+          var x = (L * i) / N;
+          qPts.push({ x: x, val: shearUdl(x) });
+          mPts.push({ x: x, val: momentUdl(x) });
+        }
+        Mmax  = momentUdl(L / 2);         // = wL²/8
+        Qmax  = W * L / 2;                // 端部で最大
+        xZero = L / 2;                    // Q=0 は中央
+      }
+      return { qPts: qPts, mPts: mPts, RA: RA, RB: RB, Mmax: Mmax, Qmax: Qmax, xZero: xZero };
+    }
+
+    /* =====================================================================
+       2. DOM 参照
+       ===================================================================== */
+    var svg      = document.getElementById("demo");
+    var fallback = document.getElementById("demo-fallback");
+    var slider   = document.getElementById("pos");
+    var posVal   = document.getElementById("pos-val");
+    var posCtl   = document.getElementById("pos-control");
+    var btnP     = document.getElementById("type-p");
+    var btnW     = document.getElementById("type-w");
+    var resetBtn = document.getElementById("reset");
+    var out = {
+      ra:    document.getElementById("ra"),
+      rb:    document.getElementById("rb"),
+      mmax:  document.getElementById("mmax"),
+      qmax:  document.getElementById("qmax"),
+      xzero: document.getElementById("xzero")
+    };
+    // (3) ライブ代入数式の描画先
+    var liveRA   = document.getElementById("live-ra");
+    var liveRB   = document.getElementById("live-rb");
+    var liveMmax = document.getElementById("live-mmax");
+
+    var loadType = "point";   // 'point' | 'udl'
+    var beamHandle = null;     // (5) 荷重ドラッグハンドル（draw毎に再生成）
+
+    // ---- (2) 比例化の基準：想定最大荷重時の断面力を「基準最大値 refMax」とする ----
+    // これを SV.diagram の refMax に渡し、図の縦スケールを固定する（毎回オートフィットしない）。
+    // 荷重が基準どおりなら図はほぼ枠一杯、小さければ低く、と magnitude が視覚的に伝わる。
+    // 集中荷重の M_max 最大は中央載荷 a=L/2 のとき Pa(L-a)/L = P·L/4。等分布は wL²/8。
+    var M_REF = Math.max(P * L / 4, W * L * L / 8);   // モーメント図の基準最大値 [kN·m]
+    var Q_REF = Math.max(P, W * L / 2);               // せん断図の基準最大値 [kN]
+    // 荷重矢印・反力矢印の長さ(px)を大きさに比例させる基準（想定最大荷重で ~62px）。
+    var LOAD_REF = P;                                  // 集中荷重の基準値 [kN]
+
+    // SV（描画ライブラリ）の有無を判定
+    function svReady() {
+      return (typeof window.SV !== "undefined") && (typeof window.SV.Frame === "function");
+    }
+    var hasSV = svReady();
+
+    /* =====================================================================
+       3. メイン描画（骨組 / Q図 / M図 を縦3段）
+       ===================================================================== */
+    // (3) ライブ代入数式：現在の P,L,a を代入した R_A / R_B / M_max を毎回描き直す。
+    // 赤=代入した現在値、ティール=反力の結果、紫=M_max の結果（意味色に一致）。
+    function updateLiveMath(a, st) {
+      if (!(window.SV && SV.mathLive)) {
+        if (liveRA)   liveRA.textContent   = "R_A = " + st.RA.toFixed(2) + " kN";
+        if (liveRB)   liveRB.textContent   = "R_B = " + st.RB.toFixed(2) + " kN";
+        if (liveMmax) liveMmax.textContent = "M_max = " + st.Mmax.toFixed(2) + " kN·m";
+        return;
+      }
+      var RED = "#b91c1c", TEAL = "#0d9488", PUR = "#7c3aed";
+      function red(v)  { return "\\textcolor{" + RED  + "}{" + v + "}"; }
+      function teal(v) { return "\\textcolor{" + TEAL + "}{" + v + "}"; }
+      function pur(v)  { return "\\textcolor{" + PUR  + "}{" + v + "}"; }
+      if (loadType === "point") {
+        var af = a.toFixed(1);
+        // R_A = P(L-a)/L
+        SV.mathLive(liveRA,
+          "R_A = \\dfrac{P(L-a)}{L} = \\dfrac{" + red(P) + "(" + red(L) + "-" + red(af) + ")}{" + red(L) + "}"
+          + " = " + teal(st.RA.toFixed(2)) + "\\,\\text{kN}");
+        // R_B = P a / L
+        SV.mathLive(liveRB,
+          "R_B = \\dfrac{P\\,a}{L} = \\dfrac{" + red(P) + "\\cdot" + red(af) + "}{" + red(L) + "}"
+          + " = " + teal(st.RB.toFixed(2)) + "\\,\\text{kN}");
+        // M_max = P a (L-a) / L
+        SV.mathLive(liveMmax,
+          "M_{\\text{max}} = \\dfrac{P\\,a(L-a)}{L} = \\dfrac{" + red(P) + "\\cdot" + red(af)
+          + "\\cdot(" + red(L) + "-" + red(af) + ")}{" + red(L) + "}"
+          + " = " + pur(st.Mmax.toFixed(2)) + "\\,\\text{kN}\\!\\cdot\\!\\text{m}");
+      } else {
+        // 等分布：R_A=R_B=wL/2, M_max=wL²/8
+        SV.mathLive(liveRA,
+          "R_A = \\dfrac{wL}{2} = \\dfrac{" + red(W) + "\\cdot" + red(L) + "}{2} = " + teal(st.RA.toFixed(2)) + "\\,\\text{kN}");
+        SV.mathLive(liveRB,
+          "R_B = \\dfrac{wL}{2} = \\dfrac{" + red(W) + "\\cdot" + red(L) + "}{2} = " + teal(st.RB.toFixed(2)) + "\\,\\text{kN}");
+        SV.mathLive(liveMmax,
+          "M_{\\text{max}} = \\dfrac{wL^2}{8} = \\dfrac{" + red(W) + "\\cdot" + red(L) + "^2}{8} = "
+          + pur(st.Mmax.toFixed(2)) + "\\,\\text{kN}\\!\\cdot\\!\\text{m}");
+      }
+    }
+
+    // 全再描画（state=荷重位置 a を引数に）。全コントロールから draw() を呼ぶ。
+    function draw() {
+      var a = parseFloat(slider.value);
+      var st = computeState(loadType, a);
+      var isPoint = (loadType === "point");
+
+      // --- 数値の読み出しは常に更新（ライブラリ有無に無関係） ---
+      posVal.textContent   = a.toFixed(1) + " m";
+      out.ra.textContent   = st.RA.toFixed(2) + " kN";
+      out.rb.textContent   = st.RB.toFixed(2) + " kN";
+      out.mmax.textContent = st.Mmax.toFixed(2) + " kN·m";
+      out.qmax.textContent = st.Qmax.toFixed(2) + " kN";
+      out.xzero.textContent = (st.xZero == null) ? "—" : st.xZero.toFixed(2) + " m";
+      updateLiveMath(a, st);   // (3)
+
+      if (!hasSV) return;
+
+      try {
+        SV.clear(svg);
+
+        // viewBox 640×560 を縦3帯に分割：骨組(0–180) / Q図(180–370) / M図(370–560)。
+        // 全 Frame を width:640,height:560 に統一する（Frame は毎回 viewBox を
+        // width×height で上書きするため、値を揃えないと最後の Frame でクリップされる）。
+        var xDom = [-0.6, L + 0.6];
+        var VW = 640, VH = 560;
+
+        // 帯を作る補助：[y0,y1] は 560px 内のこの帯の上下端(px)。
+        function band(yDomain, y0, y1) {
+          return SV.Frame(svg, {
+            xDomain: xDom, yDomain: yDomain,
+            padding: { top: y0, right: 28, bottom: VH - y1, left: 28 },
+            width: VW, height: VH, flipY: true
+          });
+        }
+
+        // ---- (i) 骨組帯（px 40–150） ----
+        var fBeam = band([-1.6, 2.4], 40, 150);
+        SV.member(fBeam, 0, 0, L, 0);
+        SV.support(fBeam, 0, 0, "pin");
+        SV.support(fBeam, L, 0, "roller");
+        // (2) 荷重矢印長を大きさに比例（基準 LOAD_REF で ~58px、視認クランプ付き）。
+        if (isPoint) {
+          var loadLen = Math.max(24, Math.min(64, 58 * (P / LOAD_REF)));
+          SV.pointLoad(fBeam, a, 0, { mag: P, angleDeg: 90, label: "P = " + P + " kN", len: loadLen });
+          // (5) 荷重ハンドル（ドラッグで a を移動）。当たり判定を大きく取る。
+          beamHandle = SV.dragHandle(fBeam, a, 0, {
+            color: "load", label: "", axis: "x", bounds: { xMin: 0.5, xMax: L - 0.5 },
+            r: 7, hitR: 20, ring: true,
+            onDrag: function (mx) {
+              var v = Math.round(mx * 10) / 10;              // スライダー step=0.1 に合わせる
+              if (v < 0.5) v = 0.5; if (v > L - 0.5) v = L - 0.5;
+              slider.value = String(v);
+              draw();                                        // 全再描画
+            }
+          });
+        } else {
+          SV.udl(fBeam, 0, L, 0, { w: W, label: "w = " + W + " kN/m" });
+        }
+        // (2) 反力矢印長を反力の大きさに比例させる（基準 LOAD_REF）。
+        // SV.reaction は矢印長が固定なので、上向き矢印は SV.pointLoad(angleDeg:-90) を
+        // 反力色で流用し、長さ len を反力に比例させる（式の R_A,R_B と同記号・同色）。
+        var raLen = Math.max(20, Math.min(60, 54 * (st.RA / LOAD_REF)));
+        var rbLen = Math.max(20, Math.min(60, 54 * (st.RB / LOAD_REF)));
+        SV.pointLoad(fBeam, 0, 0, { angleDeg: -90, len: raLen, color: "reaction", label: "R_A" });
+        SV.pointLoad(fBeam, L, 0, { angleDeg: -90, len: rbLen, color: "reaction", label: "R_B" });
+        SV.dimension(fBeam, 0, L, -1.15, "L = " + L + " m");
+        // (4) 式↔図の対応：寸法線 a（荷重位置）を引出線で明示（集中のみ）。
+        if (isPoint) {
+          SV.dimension(fBeam, 0, a, -0.55, "a = " + a.toFixed(1) + " m");
+          // 荷重矢印の始点付近から「P」ラベルへ短い引出線（式の P と同色＝荷重色）。
+          SV.leader(fBeam, a, 1.0, a + 0.6, 1.7, { label: "P", color: "load", labelAnchor: "start" });
+        }
+
+        // ---- (ii) Q図帯（px 210–360、正を基線の上に。refMax で比例スケール固定） ----
+        var fQ = band([0, 1.15], 210, 360);   // yDomain 固定＋refMax で比例化
+        SV.diagram(fQ, st.qPts, { type: "Q", valueLabels: false, refMax: Q_REF });
+        bandTitle(fQ, "せん断力図 Q [kN]", "--c-shear", 196);
+        // refMax 換算後の画面yを得るヘルパ（基線=0、上端=refMax に写像）。
+        function qy(val) { return refY(fQ, val, Q_REF); }
+        if (isPoint) {
+          labelPointPx(fQ, a / 2,        qy(st.RA),  "+" + st.RA.toFixed(1), "--c-shear");
+          labelPointPx(fQ, (a + L) / 2,  qy(-st.RB), "-" + st.RB.toFixed(1), "--c-shear");
+        } else {
+          labelPointPx(fQ, 0.4,     qy(st.RA),  "+" + st.RA.toFixed(0), "--c-shear");
+          labelPointPx(fQ, L - 0.4, qy(-st.RB), "-" + st.RB.toFixed(0), "--c-shear");
+        }
+        markZeroPx(fQ, st.xZero);                 // Q=0 位置に印
+
+        // ---- (iii) M図帯（px 410–545、建築慣習：引張側=下に膨らむ→flip:true。refMax固定） ----
+        var fM = band([-1.15, 1.15], 410, 545);
+        SV.diagram(fM, st.mPts, { type: "M", flip: true, valueLabels: false, refMax: M_REF });
+        bandTitle(fM, "曲げモーメント図 M [kN·m]（引張側に作図）", "--c-moment", 396);
+        // (4) M図ピークに M_max を引出線で明示（式の M_max と同色＝紫）。flip なので下側。
+        var mPeakY = refY(fM, -st.Mmax, M_REF);   // flip で符号反転して下へ（画面px）
+        markExtremumPx(fM, st.xZero, mPeakY);
+        // (4) M図ピーク → M_max ラベルへ引出線（式の M_max と同色＝紫）。
+        // leader はモデル座標入力なので、画面px の mPeakY をモデルyへ逆変換して渡す。
+        var mPeakModelY = fM.uy(mPeakY);
+        var toRight = (st.xZero <= L / 2);
+        SV.leader(fM,
+          st.xZero, mPeakModelY,
+          st.xZero + (toRight ? 1.2 : -1.2), mPeakModelY - 0.35,
+          { label: "M_max = " + st.Mmax.toFixed(1), color: "moment",
+            labelAnchor: (toRight ? "start" : "end") });
+
+        if (SV.renderMath) SV.renderMath(svg);
+      } catch (e) {
+        if (window.console) console.warn("[demo①] 描画に失敗:", e);
+        hasSV = false;
+        showFallback(svg, fallback);
+      }
+    }
+
+    /* ---- 帯レイアウト補助（refMax 比例スケール対応） ---- */
+    // 帯の内側描画域（px）の上端・下端。マーカーの縦破線に使う。
+    function bandTop(frame)    { return frame.padding.top; }
+    function bandBottom(frame) { return frame.h - frame.padding.bottom; }
+    // (2) refMax 換算の画面y：SV.diagram の refMax と同じ写像で val を画面pxへ。
+    //   基線=frame.sy(0)、上端(px)=frame.padding.top に対応するモデルyを refMax に割り当てる。
+    function refY(frame, val, refMax) {
+      var base = 0;
+      var topPx = frame.padding.top;
+      var topModel = frame.uy(topPx);
+      var amp = Math.abs(topModel - base) || 1;
+      return frame.sy(base + (val / refMax) * amp);
+    }
+    // 逆変換：refY と対になるモデルy（leader へ渡す用）。frame.uy(px) を使う。
+    function invModelY(frame, px) { return frame.uy(px); }
+    // 図の1点に値ラベルを置く（ypx は既に画面px）。
+    function labelPointPx(frame, x, ypx, text, cssVarName) {
+      var above = ypx <= frame.sy(0);
+      SV.text(frame.g, frame.sx(x), ypx + (above ? -6 : 14), text, {
+        anchor: "middle", size: 11, color: cssVarName || "--c-shear", weight: 600, bg: true
+      });
+    }
+    // 帯の見出し（意味色）を絶対px(yTop)に置く。
+    function bandTitle(frame, label, cssVarName, yTop) {
+      SV.text(frame.g, frame.padding.left, yTop, label, {
+        anchor: "start", size: 12, weight: 700, color: cssVarName
+      });
+    }
+    // Q図の基線上に Q=0 のマーカー（円＋縦破線）。
+    function markZeroPx(frame, xZero) {
+      if (xZero == null) return;
+      var xpx = frame.sx(xZero), y0 = frame.sy(0);
+      SV.el("line", {
+        x1: xpx, y1: bandTop(frame), x2: xpx, y2: bandBottom(frame),
+        stroke: "var(--c-moment)", "stroke-width": 1, "stroke-dasharray": "4 4", opacity: 0.7
+      }, frame.g);
+      SV.el("circle", { cx: xpx, cy: y0, r: 4, fill: "var(--c-shear)", stroke: "#fff", "stroke-width": 1.5 }, frame.g);
+      SV.text(frame.g, xpx, y0 - 8, "Q=0", { anchor: "middle", size: 11, color: "--c-shear", bg: true });
+    }
+    // M図で極値（Mmax）位置に縦破線（Q=0 と同じ x で対応を示す）。ラベルは leader が担当。
+    function markExtremumPx(frame, xZero, peakPx) {
+      if (xZero == null) return;
+      var xpx = frame.sx(xZero);
+      SV.el("line", {
+        x1: xpx, y1: bandTop(frame), x2: xpx, y2: bandBottom(frame),
+        stroke: "var(--c-moment)", "stroke-width": 1, "stroke-dasharray": "4 4", opacity: 0.7
+      }, frame.g);
+      SV.el("circle", { cx: xpx, cy: peakPx, r: 4, fill: "var(--c-moment)", stroke: "#fff", "stroke-width": 1.5 }, frame.g);
+    }
+
+    /* =====================================================================
+       4. インタラクション②（切断して中を見る）
+       ===================================================================== */
+    var cutSvg = document.getElementById("cut");
+    var cutFallback = document.getElementById("cut-fallback");
+    var cutSlider = document.getElementById("cutpos");
+    var cutVal = document.getElementById("cut-val");
+    var cutEq  = document.getElementById("cut-eq");
+    var cutQ   = document.getElementById("cut-q");
+    var cutM   = document.getElementById("cut-m");
+    var A_CUT = L / 2;   // 中央固定の集中荷重
+
+    function drawCut() {
+      var x = parseFloat(cutSlider.value);
+      var RA = reactionsPoint(A_CUT).RA;
+      var Q = shearPoint(x, A_CUT);
+      var M = momentPoint(x, A_CUT);
+
+      // --- 数値・式は常に更新 ---
+      cutVal.textContent = x.toFixed(1) + " m";
+      cutQ.textContent = Q.toFixed(2) + " kN";
+      cutM.textContent = M.toFixed(2) + " kN·m";
+      if (x <= A_CUT) {
+        cutEq.textContent = "Q = R_A = " + RA.toFixed(1) + " kN ,  M = R_A·x = "
+          + RA.toFixed(1) + "×" + x.toFixed(1) + " = " + M.toFixed(2) + " kN·m";
+      } else {
+        cutEq.textContent = "Q = R_A − P = " + RA.toFixed(1) + "−" + P
+          + " = " + Q.toFixed(1) + " kN ,  M = R_A·x − P(x−" + A_CUT + ")";
+      }
+
+      if (!hasSV) return;
+      try {
+        SV.clear(cutSvg);
+        var f = SV.Frame(cutSvg, {
+          xDomain: [-0.6, L + 0.6], yDomain: [-1.8, 2.2],
+          padding: { top: 24, right: 28, bottom: 30, left: 28 },
+          width: 640, height: 260, flipY: true
+        });
+        // 左側自由体（0..x）は実線、切り落とす右側は薄い破線。
+        SV.member(f, 0, 0, x, 0);
+        SV.member(f, x, 0, L, 0, { color: "--text-faint", dashed: true, width: 2 });
+        SV.support(f, 0, 0, "pin");
+        SV.support(f, L, 0, "roller", { });
+        SV.reaction(f, 0, 0, { comp: "V", dir: 1, label: "R_A", mag: RA });
+        // 中央の集中荷重（左側に含まれる場合のみ濃く）
+        if (A_CUT <= x) {
+          SV.pointLoad(f, A_CUT, 0, { mag: P, angleDeg: 90, label: "P" });
+        } else {
+          SV.pointLoad(f, A_CUT, 0, { mag: P, angleDeg: 90, label: "P", color: "--text-faint" });
+        }
+        // 切断線（縦の赤破線）
+        SV.el("line", {
+          x1: f.sx(x), y1: f.sy(1.6), x2: f.sx(x), y2: f.sy(-1.2),
+          stroke: "var(--c-load)", "stroke-width": 2, "stroke-dasharray": "6 5"
+        }, f.g);
+        SV.text(f.g, f.sx(x), f.sy(1.6) - 6, "切断 x = " + x.toFixed(1) + " m",
+          { anchor: "middle", size: 11, color: "--c-load", weight: 700, bg: true });
+        // 切り口に働く Q（せん断・矢印）と M（回転）を象徴的に表示
+        SV.el("line", {
+          x1: f.sx(x), y1: f.sy(0), x2: f.sx(x), y2: f.sy(0) + (Q >= 0 ? 30 : -30),
+          stroke: "var(--c-shear)", "stroke-width": 3, "stroke-linecap": "round"
+        }, f.g);
+        SV.text(f.g, f.sx(x) + 8, f.sy(0) + (Q >= 0 ? 24 : -14),
+          "Q=" + Q.toFixed(1), { anchor: "start", size: 11, color: "--c-shear", weight: 700, bg: true });
+        SV.momentLoad(f, x - 0.35, -0.9, { dir: M >= 0 ? "ccw" : "cw", r: 16, color: "--c-moment",
+          label: "M=" + M.toFixed(1) });
+        SV.dimension(f, 0, x, -1.5, "x = " + x.toFixed(1) + " m");
+
+        if (SV.renderMath) SV.renderMath(cutSvg);
+      } catch (e) {
+        if (window.console) console.warn("[demo②] 描画に失敗:", e);
+        hasSV = false;
+        showFallback(cutSvg, cutFallback);
+      }
+    }
+
+    /* =====================================================================
+       5. 共通ユーティリティ
+       ===================================================================== */
+    function showFallback(svgEl, fbEl) {
+      if (svgEl) svgEl.style.display = "none";
+      if (fbEl) fbEl.hidden = false;
+    }
+
+    // 荷重種類トグルの反映（スライダー有効/無効も切替）
+    function setLoadType(t) {
+      loadType = t;
+      var isPoint = (t === "point");
+      btnP.setAttribute("aria-pressed", isPoint ? "true" : "false");
+      btnW.setAttribute("aria-pressed", isPoint ? "false" : "true");
+      slider.disabled = !isPoint;
+      posCtl.style.opacity = isPoint ? "1" : "0.45";
+      draw();
+    }
+
+    /* =====================================================================
+       6. イベント配線
+       ===================================================================== */
+    if (slider)   slider.addEventListener("input", draw);
+    if (btnP)     btnP.addEventListener("click", function () { setLoadType("point"); });
+    if (btnW)     btnW.addEventListener("click", function () { setLoadType("udl"); });
+    if (resetBtn) resetBtn.addEventListener("click", function () {
+      slider.value = String(L / 2);
+      if (loadType !== "point") setLoadType("point"); else draw();
+    });
+    if (cutSlider) cutSlider.addEventListener("input", drawCut);
+
+    /* =====================================================================
+       7. 初期化
+       ===================================================================== */
+    function init() {
+      hasSV = svReady();
+      if (!hasSV) { showFallback(svg, fallback); showFallback(cutSvg, cutFallback); }
+      draw();
+      drawCut();
+    }
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", init, { once: true });
+    } else {
+      init();
+    }
+
+    /* =====================================================================
+       8. 演習の採点（複数 quiz を汎用に処理）
+       ===================================================================== */
+    function wireQuiz(quizId, fbId, feedbackCorrect, feedbackWrong) {
+      var quiz = document.getElementById(quizId);
+      if (!quiz) return;
+      var fb = document.getElementById(fbId);
+      quiz.querySelectorAll(".quiz-opt").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          // 既存の採点表示をリセット（再挑戦可能に）
+          quiz.querySelectorAll(".quiz-opt").forEach(function (b) {
+            b.classList.remove("correct", "wrong");
+          });
+          var correct = btn.hasAttribute("data-correct");
+          btn.classList.add(correct ? "correct" : "wrong");
+          if (correct) {
+            // 正解ボタンを緑で示す（誤答クリック時も正解を教える）
+            quiz.querySelector(".quiz-opt[data-correct]").classList.add("correct");
+          }
+          if (fb) fb.textContent = correct ? feedbackCorrect : feedbackWrong;
+        });
+      });
+    }
+    wireQuiz("quiz1", "quiz1-fb",
+      "正解。中央載荷 a=L/2 なので M_max = P·a(L−a)/L = P·(L/2)(L/2)/L = PL/4。（PL²/8 は等分布のときの式）",
+      "もう一度。M_max = P a(L−a)/L に a=L/2 を代入すると PL/4。単位が [力]×[長さ] になる選択肢を選ぼう。");
+    wireQuiz("quiz2", "quiz2-fb",
+      "正解。dM/dx=Q なので Q=0 の点で M の傾きが 0＝極値。単純梁の集中/等分布いずれもこの点が M_max になる。",
+      "違う。dM/dx=Q より、M が極値になるのは傾き 0、すなわち Q=0 の位置。Q 最大の位置ではない。");
+  })();
+  </script>
+
+</body>
+</html>

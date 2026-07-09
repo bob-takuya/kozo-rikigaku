@@ -1,0 +1,1121 @@
+<!DOCTYPE html>
+<!-- ============================================================================
+     第1章 力とモーメント
+     力をベクトルとして合成・分解し、任意点まわりのモーメントと偶力を可視化する
+     入門章。骨格は chapters/_template.html / 参照実装 (ch04, ch11) に準拠。
+     符号規約: モーメントは反時計回り(ccw)を正。角度は数学的（反時計回り正, 0=右）。
+     ============================================================================ -->
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>1章 力とモーメント | 構造力学ビジュアル教科書</title>
+
+  <!-- KaTeX（数式）: CSS → JS本体 → auto-render の順で読む -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+
+  <!-- 自作アセット（相対パスは ../assets/） -->
+  <link rel="stylesheet" href="../assets/common.css">
+  <script defer src="../assets/structviz.js"></script>
+  <script defer src="../assets/katex-setup.js"></script>
+
+  <!-- デモ固有の微調整のみ（新デザインは作らない） -->
+  <style>
+    .sv-panel svg text { font-family: var(--font-sans); }
+    /* ライブラリ未読込時のフォールバック表示 */
+    .sv-fallback {
+      margin: var(--sp-3); padding: var(--sp-4);
+      border: 1px dashed var(--border-strong); border-radius: var(--r-md);
+      color: var(--text-muted); font-size: 0.9rem; background: var(--bg-subtle);
+    }
+    /* トグル（セグメント）ボタン群 */
+    .seg {
+      display: inline-flex; flex-wrap: wrap; gap: 2px;
+      padding: 3px; border-radius: var(--r-sm);
+      background: var(--bg-subtle); border: 1px solid var(--border);
+    }
+    .seg button {
+      appearance: none; border: none; cursor: pointer;
+      padding: 6px 12px; border-radius: 4px; min-height: 34px;
+      font: inherit; font-size: 0.85rem; color: var(--text-muted);
+      background: transparent; line-height: 1;
+    }
+    .seg button[aria-pressed="true"] {
+      background: var(--bg-elevated); color: var(--accent);
+      font-weight: 700; box-shadow: var(--shadow-sm);
+    }
+    .seg button:hover:not([aria-pressed="true"]) { color: var(--text); }
+    .seg-label { font-size: 0.8rem; color: var(--text-muted); margin-bottom: 4px; display: block; }
+    @media (pointer: coarse) { .seg button { min-height: 44px; } }
+    /* ライブ数式（代入済み KaTeX）の行間・横スクロール（狭幅対策） */
+    .mathlive { margin: 6px 0; overflow-x: auto; overflow-y: hidden; }
+    .mathlive .katex-display { margin: 0.3em 0; }
+    .small { font-size: 0.85rem; color: var(--text-muted); }
+    /* インライン意味色ラベル（色だけに頼らないための併記） */
+    .tag-f1 { color: var(--c-load);     font-weight: 700; }
+    .tag-f2 { color: var(--accent-dark); font-weight: 700; }
+    .tag-r  { color: var(--c-reaction); font-weight: 700; }
+    .tag-m  { color: var(--c-moment);   font-weight: 700; }
+  </style>
+</head>
+
+<!-- data-katex-auto: 読み込み完了後に本文の $...$ を自動描画（katex-setup.js） -->
+<body data-katex-auto>
+
+  <!-- ==========================================================================
+       サイトヘッダ（固定）
+       ========================================================================== -->
+  <header class="site-header">
+    <div class="brand"><span class="ch-no">1章</span>力とモーメント</div>
+    <nav>
+      <a class="nav-btn" href="../index.html">ホーム</a>
+      <a class="nav-btn" href="ch00_overview.html">← 前章</a>
+      <a class="nav-btn" href="ch02_reactions.html">次章 →</a>
+    </nav>
+  </header>
+
+  <main class="content">
+
+    <!-- ====================== 1) 導入 ====================== -->
+    <h1>力とモーメント — ベクトルの合成・分解とモーメント</h1>
+    <p class="lead">
+      構造力学のすべての出発点は「力」だ。力は大きさと向きをもつ<strong>ベクトル</strong>で、
+      複数の力は1つの<strong>合力</strong>にまとめられ、逆に成分に<strong>分解</strong>できる。
+      さらに、力が物体を回そうとする効果が<strong>モーメント</strong>（$M=F\times d$）だ。
+      この章では、力の合成・分解・モーメント・偶力を、スライダーで動かしながら体感する。
+    </p>
+
+    <!-- ====================== 2) 理論①: 力の三要素とベクトル表現 ====================== -->
+    <h2>理論①：力の三要素とベクトル表現</h2>
+    <p>
+      1つの力は次の<strong>三要素</strong>で完全に決まる。どれが欠けても力は定まらない。
+    </p>
+    <ul>
+      <li><strong>大きさ</strong>（$F$）：力の強さ。単位は $\mathrm{N}$ や $\mathrm{kN}$。</li>
+      <li><strong>向き</strong>（作用線と方向）：どの方向に押す／引くか。角度 $\theta$ で表す。</li>
+      <li><strong>作用点</strong>：力がどこに働くか。剛体では作用線上を滑らせても効果は同じ（力の可動性）。</li>
+    </ul>
+    <p>
+      力を平面上のベクトル $\vec{F}$ とみなし、$x$・$y$ 方向の<strong>成分</strong>に分解する。
+      角度 $\theta$ を $x$ 軸から反時計回りに測ると、成分は次式になる（三角比）。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(1)</span>
+      $$ F_x = F\cos\theta, \qquad F_y = F\sin\theta, \qquad F = \sqrt{F_x^2 + F_y^2} $$
+    </div>
+
+    <div class="callout info">
+      <p class="callout-title">導出：なぜ $F_x=F\cos\theta$ になるか（第一原理）</p>
+      <p>
+        力ベクトル $\vec{F}$ の始点を原点に置き、$x$ 軸から反時計回りに角 $\theta$ をなす方向に、
+        長さ（大きさ）$F$ で矢を引く。その先端の座標が、そのまま成分 $(F_x,F_y)$ である。
+        単位円の定義より、半径 $1$ の点は $(\cos\theta,\ \sin\theta)$。半径を $F$ 倍に相似拡大すると
+        先端は $(F\cos\theta,\ F\sin\theta)$ に移る（式1-a）。これが分解の中身だ。
+      </p>
+      <div class="formula">
+        <span class="formula-label">(1-a)</span>
+        $$ (F_x,\,F_y)=F\,(\cos\theta,\ \sin\theta) $$
+      </div>
+      <p>
+        逆に成分から大きさへ戻すには、直角三角形（底辺 $F_x$・高さ $F_y$・斜辺 $F$）に
+        三平方の定理を当てる。$\cos^2\theta+\sin^2\theta=1$ を使うと
+        $F_x^2+F_y^2=F^2(\cos^2\theta+\sin^2\theta)=F^2$ となり、式(1)の $F=\sqrt{F_x^2+F_y^2}$ が出る（式1-b）。
+        向きは $\tan\theta=F_y/F_x$ すなわち $\theta=\operatorname{atan2}(F_y,F_x)$ で戻せる。
+      </p>
+      <div class="formula">
+        <span class="formula-label">(1-b)</span>
+        $$ F_x^2+F_y^2 = F^2(\cos^2\theta+\sin^2\theta)=F^2 \;\Longrightarrow\; F=\sqrt{F_x^2+F_y^2} $$
+      </div>
+      <p class="small">
+        前提・符号規約：$x$ 右・$y$ 上を正、角 $\theta$ は $x$ 軸から反時計回りを正（$0^\circ$＝右, $90^\circ$＝上）。
+        $\theta$ が第2〜4象限でも $\cos,\sin$ の符号がそのまま成分の符号を与えるので式(1)は全象限で成り立つ。
+      </p>
+    </div>
+
+    <!-- ====================== 3) 理論②: 合成・分解 ====================== -->
+    <h2>理論②：力の合成と分解</h2>
+    <p>
+      同じ点に働く2つの力 $\vec{F_1},\vec{F_2}$ の合力 $\vec{R}$ は、<strong>平行四辺形法</strong>
+      （2力を2辺とする平行四辺形の対角線）または<strong>三角形法</strong>（力を継ぎ足す）で得られる。
+      成分で計算するのがもっとも確実だ。各力の成分を足し合わせて合力の成分とし、大きさと向きを求める。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(2)</span>
+      $$ R_x = \sum F_x, \quad R_y = \sum F_y, \qquad
+         R = \sqrt{R_x^2 + R_y^2}, \quad
+         \theta_R = \tan^{-1}\!\frac{R_y}{R_x} $$
+    </div>
+
+    <div class="callout info">
+      <p class="callout-title">導出：平行四辺形則から成分の足し算へ</p>
+      <p>
+        合力の定義は「$\vec{F_1}$ を描き、その先端から $\vec{F_2}$ を継ぎ足したときの、始点から終点までのベクトル」
+        （三角形法）だ。これは $\vec{F_1},\vec{F_2}$ を2辺とする平行四辺形の対角線に等しい（平行四辺形則）。
+        ベクトルを成分で書けば、継ぎ足しは座標の足し算そのものになる（式2-a）。
+      </p>
+      <div class="formula">
+        <span class="formula-label">(2-a)</span>
+        $$ \vec{R}=\vec{F_1}+\vec{F_2}
+           =\begin{pmatrix}F_{1x}\\ F_{1y}\end{pmatrix}+\begin{pmatrix}F_{2x}\\ F_{2y}\end{pmatrix}
+           =\begin{pmatrix}F_{1x}+F_{2x}\\ F_{1y}+F_{2y}\end{pmatrix}
+           =\begin{pmatrix}R_x\\ R_y\end{pmatrix} $$
+      </div>
+      <p>
+        大きさは合力成分に式(1-b)と同じ三平方の定理を当てるだけ、向きは $\tan\theta_R=R_y/R_x$。
+        $n$ 個の力でも $R_x=\sum_i F_{ix},\ R_y=\sum_i F_{iy}$ と、単に和の記号が増えるだけで手続きは変わらない（式2-b）。
+      </p>
+      <div class="formula">
+        <span class="formula-label">(2-b)</span>
+        $$ R=\sqrt{R_x^2+R_y^2}=\sqrt{\Big(\textstyle\sum_i F_{ix}\Big)^{\!2}+\Big(\textstyle\sum_i F_{iy}\Big)^{\!2}},
+           \qquad \theta_R=\operatorname{atan2}(R_y,\,R_x) $$
+      </div>
+      <p class="small">
+        なぜ成分に分けると「足せる」のか：$x$ 方向と $y$ 方向は互いに直交し独立なので、
+        一方向の力は他方向の合計に一切寄与しない。だから方向ごとに独立に総和を取ってよい。
+      </p>
+    </div>
+    <div class="callout key">
+      <p class="callout-title">要点：成分に分ければ足し算になる</p>
+      <p>
+        ベクトルの合成は「向きが違うから足せない」のではなく、
+        <strong>$x$ 成分どうし・$y$ 成分どうしを別々に足す</strong>だけでよい。
+        分解（成分に分ける）と合成（成分を足す）は表裏一体の操作である。
+      </p>
+    </div>
+
+    <!-- ====================== 4) インタラクティブ①: 合力ビューア ====================== -->
+    <h2>インタラクティブ①：合力ビューア</h2>
+    <p>
+      同じ作用点に働く2つの力 <span class="tag-f1">$F_1$</span>・<span class="tag-f2">$F_2$</span> の
+      大きさと角度をスライダーで変える（各ベクトルの<strong>矢じり先端は図上で直接ドラッグ</strong>もできる）と、
+      <strong>平行四辺形</strong>と合力 <span class="tag-r">$R$</span>（大きさ・角度）がリアルタイムに更新される。
+      矢印の長さは大きさ $F$ に比例して伸縮し、合力の対角線も同時に伸びる。各力の成分
+      $F_x,F_y$（図中に引出線で明示）も数値で読める。
+    </p>
+
+    <figure class="figure-card">
+      <div class="sv-panel">
+        <svg id="fig1" viewBox="0 0 640 420" role="img"
+             aria-label="原点に働く2つの力ベクトルと、それらを2辺とする平行四辺形、対角線の合力ベクトルを表示する図。各力の大きさと角度を変えると合力が更新される。"></svg>
+        <div id="fig1-fallback" class="sv-fallback" hidden>
+          図の描画ライブラリ（structviz.js）を読み込めませんでした。数式・本文・数値は下に表示されます。
+        </div>
+      </div>
+
+      <div class="sv-controls">
+        <div class="sv-control">
+          <label for="f1mag">F₁ の大きさ <span class="val" id="f1mag-val">8 kN</span></label>
+          <input class="sv-slider" type="range" id="f1mag" min="0" max="12" step="0.5" value="8">
+        </div>
+        <div class="sv-control">
+          <label for="f1ang">F₁ の角度 θ₁ <span class="val" id="f1ang-val">20°</span></label>
+          <input class="sv-slider" type="range" id="f1ang" min="0" max="360" step="5" value="20">
+        </div>
+        <div class="sv-control">
+          <label for="f2mag">F₂ の大きさ <span class="val" id="f2mag-val">6 kN</span></label>
+          <input class="sv-slider" type="range" id="f2mag" min="0" max="12" step="0.5" value="6">
+        </div>
+        <div class="sv-control">
+          <label for="f2ang">F₂ の角度 θ₂ <span class="val" id="f2ang-val">80°</span></label>
+          <input class="sv-slider" type="range" id="f2ang" min="0" max="360" step="5" value="80">
+        </div>
+        <button class="sv-btn ghost" id="fig1-reset" type="button">初期値に戻す</button>
+      </div>
+
+      <div class="sv-readout">
+        <span class="rd"><span class="k">F₁ (Fx, Fy) =</span><span class="v num" id="rd-f1c">—</span></span>
+        <span class="rd"><span class="k">F₂ (Fx, Fy) =</span><span class="v num" id="rd-f2c">—</span></span>
+        <span class="rd"><span class="k">R =</span><span class="v num" id="rd-rmag">—</span></span>
+        <span class="rd"><span class="k">θ_R =</span><span class="v num" id="rd-rang">—</span></span>
+        <span class="rd"><span class="k">(Rx, Ry) =</span><span class="v num" id="rd-rc">—</span></span>
+      </div>
+
+      <!-- ライブ数式：現在のスライダー値を式に代入した「読み仮名」。draw() で毎回描き直す。 -->
+      <div class="callout key" style="margin-top:var(--sp-3)">
+        <p class="callout-title">ライブ数式（現在値を代入）— スライダー／ドラッグで追従</p>
+        <div class="mathlive" id="fig1-live-rx" aria-label="合力のx成分の計算式"></div>
+        <div class="mathlive" id="fig1-live-ry" aria-label="合力のy成分の計算式"></div>
+        <div class="mathlive" id="fig1-live-r"  aria-label="合力の大きさの計算式"></div>
+      </div>
+
+      <div class="legend">
+        <span class="chip"><span class="swatch" style="background:var(--c-load)"></span>力 F₁</span>
+        <span class="chip"><span class="swatch" style="background:var(--accent-dark)"></span>力 F₂</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-reaction)"></span>合力 R（対角線）</span>
+        <span class="chip"><span class="swatch line" style="background:var(--text-faint)"></span>平行四辺形の補助線</span>
+      </div>
+
+      <figcaption class="fig-caption">
+        <span class="fig-label">図 1</span>
+        <span class="tag-f1">F₁</span>・<span class="tag-f2">F₂</span> を2辺とする平行四辺形の対角線が合力
+        <span class="tag-r">R</span>。角度・大きさを動かすと $R=\sqrt{R_x^2+R_y^2}$ が即更新される。
+        グリッド1マス = 1 kN。
+      </figcaption>
+    </figure>
+
+    <!-- ====================== 5) 理論③: モーメント ====================== -->
+    <h2>理論③：モーメント（回転させる効果）</h2>
+    <p>
+      力が物体をある点 $O$ まわりに回そうとする効果が<strong>モーメント</strong>だ。
+      その大きさは、力の大きさ $F$ と、点 $O$ から力の<strong>作用線までの垂直距離 $d$</strong>
+      （＝<strong>腕の長さ</strong>, moment arm）の積で与えられる。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(3)</span>
+      $$ M_O = F \times d $$
+    </div>
+    <p>
+      重要なのは $d$ が「点から作用点までの距離」ではなく「点から<strong>作用線</strong>までの
+      <strong>垂直</strong>距離」である点だ。作用線を延長して、そこへ点 $O$ から下ろした垂線の足までの長さが $d$。
+      成分で計算するなら、作用点の位置 $(x,y)$ と力の成分 $(F_x,F_y)$ から
+      $M_O = x\,F_y - y\,F_x$ で求まる（外積の $z$ 成分）。
+    </p>
+
+    <div class="callout info">
+      <p class="callout-title">導出：$M_O=F\cdot d$ と $M_O=xF_y-yF_x$ が同じであることの証明</p>
+      <p>
+        点 $O$ を原点に取り、作用点の位置ベクトルを $\vec{r}=(x,y)$、力を $\vec{F}=(F_x,F_y)$ とする。
+        モーメントは位置ベクトルと力の外積の $z$ 成分と定義される（式3-a）。これがモーメントの第一原理だ。
+      </p>
+      <div class="formula">
+        <span class="formula-label">(3-a)</span>
+        $$ M_O = (\vec{r}\times\vec{F})_z = x\,F_y - y\,F_x $$
+      </div>
+      <p>
+        一方、$F\cdot d$ 表現との一致を見る。$\vec r$ と $\vec F$ のなす角を $\beta$ とすると、外積の大きさは
+        $|\vec r\times\vec F| = |\vec r|\,|\vec F|\sin\beta = F\,(r\sin\beta)$。ここで $r\sin\beta$ は、
+        $\vec r$ の「作用線に垂直な向きの成分」＝ちょうど $O$ から作用線までの垂線長 $d$ に等しい（式3-b）。
+        よって $|M_O|=F\cdot d$。符号（回転の向き）は式(3-a)がそのまま与える。二つの表式は同一物である。
+      </p>
+      <div class="formula">
+        <span class="formula-label">(3-b)</span>
+        $$ d = r\sin\beta \;\Longrightarrow\; |M_O| = |\vec r|\,|\vec F|\sin\beta = F\,d $$
+      </div>
+      <p class="small">
+        作用線を滑らせても $d$ は不変（同じ作用線への垂線長は作用点の位置に依らない）。
+        これが「力を作用線上で動かしてもモーメントが変わらない」ことの数式的な理由だ。
+      </p>
+    </div>
+    <div class="callout warn">
+      <p class="callout-title">符号規約（本章で一貫）</p>
+      <p>
+        本章では<strong>反時計回り（ccw）を正</strong>、時計回り（cw）を負とする。
+        $M_O = x F_y - y F_x$ の符号がそのまま回転の向きを表す。
+        （土木・建築で流儀が分かれることがあるので、問題ごとに前提を確認すること。）
+      </p>
+    </div>
+
+    <!-- ====================== 6) インタラクティブ②: モーメント・レバー ====================== -->
+    <h2>インタラクティブ②：モーメント・レバー</h2>
+    <p>
+      支点 $O$（原点）から水平に伸びるレバーの先に、鉛直下向きの力 <span class="tag-f1">$F$</span> を載せる。
+      力の<strong>作用点までの水平距離</strong>と<strong>力の大きさ $F$</strong> をスライダーで変える
+      （作用点の白丸は図上で<strong>左右にドラッグ</strong>もできる）と、
+      <strong>腕の長さ $d$</strong>（＝作用線 $O$ からの垂直距離）が可視化され、
+      <span class="tag-m">$M_O = F\cdot d$</span> が更新される。荷重矢印の長さ・腕 $d$・回転記号はすべて
+      値に比例して伸縮する。力の向きを<strong>斜め</strong>にすると、$d$ が「距離そのもの」ではなく「垂直距離」であることが見える。
+    </p>
+
+    <figure class="figure-card">
+      <div class="sv-panel">
+        <svg id="fig2" viewBox="0 0 640 380" role="img"
+             aria-label="支点Oから伸びるレバーの先に力を加え、Oから作用線までの垂直距離（腕の長さd）とモーメントM=F・dを表示する図。"></svg>
+        <div id="fig2-fallback" class="sv-fallback" hidden>
+          図の描画ライブラリ（structviz.js）を読み込めませんでした。数式・本文・数値は下に表示されます。
+        </div>
+      </div>
+
+      <div class="sv-controls">
+        <div class="sv-control">
+          <label for="lever">作用点までの距離 x <span class="val" id="lever-val">3.0 m</span></label>
+          <input class="sv-slider" type="range" id="lever" min="0.5" max="6" step="0.1" value="3">
+        </div>
+        <div class="sv-control">
+          <label for="force">力の大きさ F <span class="val" id="force-val">10 kN</span></label>
+          <input class="sv-slider" type="range" id="force" min="1" max="20" step="0.5" value="10">
+        </div>
+        <div class="sv-control">
+          <label for="fang">力の向き φ <span class="val" id="fang-val">90°（真下）</span></label>
+          <input class="sv-slider" type="range" id="fang" min="30" max="150" step="5" value="90">
+        </div>
+        <button class="sv-btn ghost" id="fig2-reset" type="button">F=10, x=3, 真下に戻す</button>
+      </div>
+
+      <div class="sv-readout">
+        <span class="rd"><span class="k">力 F =</span><span class="v num" id="rd-force">—</span></span>
+        <span class="rd"><span class="k">腕の長さ d =</span><span class="v num" id="rd-arm">—</span></span>
+        <span class="rd"><span class="k">M_O = F·d =</span><span class="v num" id="rd-moment">—</span></span>
+        <span class="rd"><span class="k">回転の向き =</span><span class="v" id="rd-dir">—</span></span>
+      </div>
+
+      <div class="callout key" style="margin-top:var(--sp-3)">
+        <p class="callout-title">ライブ数式（現在値を代入）— スライダー／作用点ドラッグで追従</p>
+        <div class="mathlive" id="fig2-live-d" aria-label="腕の長さの計算式"></div>
+        <div class="mathlive" id="fig2-live-m" aria-label="モーメントの計算式"></div>
+      </div>
+
+      <div class="legend">
+        <span class="chip"><span class="swatch line" style="background:var(--text)"></span>レバー（剛体）</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-load)"></span>力 F</span>
+        <span class="chip"><span class="swatch line" style="background:var(--c-reaction)"></span>腕の長さ d（Oから作用線への垂線）</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-moment)"></span>モーメント M（回転）</span>
+      </div>
+
+      <figcaption class="fig-caption">
+        <span class="fig-label">図 2</span>
+        真下（φ=90°）のとき $d$ は水平距離 $x$ に一致するが、力を傾けると
+        $d = x\sin\varphi$ に減る。$M_O=F\cdot d$ もそれに応じて変化する。グリッド1マス = 1 m。
+      </figcaption>
+    </figure>
+
+    <!-- ====================== 7) 理論④: 偶力 ====================== -->
+    <h2>理論④：偶力（couple）</h2>
+    <p>
+      大きさが等しく向きが逆で、作用線が平行にずれた<strong>2つの力</strong>を<strong>偶力</strong>という。
+      2力の合力は $\vec{F}+(-\vec{F})=\vec{0}$ で<strong>並進の効果はゼロ</strong>だが、
+      互いに逆向きなので<strong>純粋な回転（モーメント）だけ</strong>を残す。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(4)</span>
+      $$ M_{\text{couple}} = F \times d \qquad (d：2力の作用線間の垂直距離) $$
+    </div>
+    <div class="callout key">
+      <p class="callout-title">要点：偶力モーメントは基準点によらず一定</p>
+      <p>
+        任意の点 $O$ まわりで2力のモーメントを足すと、$O$ の位置は打ち消し合って消え、
+        結果は常に $F\times d$ になる。つまり<strong>偶力のモーメントは、どこを基準に測っても同じ</strong>
+        （自由ベクトル）。これが偶力の最大の特徴だ。
+      </p>
+    </div>
+
+    <div class="callout info">
+      <p class="callout-title">導出：点まわりモーメントの和が基準点によらないことの証明</p>
+      <p>
+        鉛直な偶力を置く。左の作用線 $x=x_L$ 上に上向きの力 $(0,+F)$、右の作用線 $x=x_R=x_L+d$ 上に
+        下向きの力 $(0,-F)$。合力は $(0,+F)+(0,-F)=(0,0)=\vec 0$ で並進はゼロ。ここで<strong>任意の</strong>基準点
+        $O=(o,0)$ を取り、各力のモーメントを式(3-a) $M=xF_y-yF_x$ で計算し足し合わせる（式4-a）。
+      </p>
+      <div class="formula">
+        <span class="formula-label">(4-a)</span>
+        $$ M_{\text{左}} = (x_L-o)\,(+F), \qquad M_{\text{右}} = (x_R-o)\,(-F) $$
+      </div>
+      <p>
+        両者を加えると、基準点 $o$ を含む項が符号違いで完全に相殺する（式4-b）。残るのは
+        $-F(x_R-x_L)=-F\,d$ の一定値のみ。$o$ がどこであっても結果は $-F d$ で変わらない
+        （符号は本章規約で時計回り＝負）。これが「偶力モーメントは自由ベクトル」の証明だ。
+      </p>
+      <div class="formula">
+        <span class="formula-label">(4-b)</span>
+        $$ M = M_{\text{左}}+M_{\text{右}}
+             = F x_L - \cancel{Fo} - F x_R + \cancel{Fo}
+             = -F\,(x_R-x_L) = -F\,d \quad(\text{$o$ に依存しない}) $$
+      </div>
+    </div>
+
+    <!-- ====================== 8) インタラクティブ③: 偶力デモ ====================== -->
+    <h2>インタラクティブ③：偶力デモ</h2>
+    <p>
+      大きさ $F$ の等しい逆向き2力（鉛直、作用線間隔 $d$）を表示する。<strong>基準点 $O$ の位置</strong>を
+      スライダーで左右に動かす（図上の $O$ の丸を<strong>直接ドラッグ</strong>してもよい）と、
+      <strong>各力のモーメントは個別には変化する</strong>のに、
+      その和 <span class="tag-m">$M$</span> は <strong>変わらず一定</strong>（$=F\cdot d$）であることを、
+      数値で確認しよう。各力の腕（$O$ から作用線までの水平距離）は変わるが、その<strong>差は常に $d$</strong>
+      なので相殺される。間隔 $d$ を変えると $M$ が比例して変わる。
+    </p>
+
+    <figure class="figure-card">
+      <div class="sv-panel">
+        <svg id="fig3" viewBox="0 0 640 380" role="img"
+             aria-label="等しく逆向きの2力（偶力）と、可動する基準点Oを表示する図。基準点を動かしても偶力モーメントの合計は一定であることを示す。"></svg>
+        <div id="fig3-fallback" class="sv-fallback" hidden>
+          図の描画ライブラリ（structviz.js）を読み込めませんでした。数式・本文・数値は下に表示されます。
+        </div>
+      </div>
+
+      <div class="sv-controls">
+        <div class="sv-control">
+          <label for="cforce">力の大きさ F <span class="val" id="cforce-val">5 kN</span></label>
+          <input class="sv-slider" type="range" id="cforce" min="1" max="10" step="0.5" value="5">
+        </div>
+        <div class="sv-control">
+          <label for="cdist">2力の間隔 d <span class="val" id="cdist-val">4.0 m</span></label>
+          <input class="sv-slider" type="range" id="cdist" min="1" max="6" step="0.5" value="4">
+        </div>
+        <div class="sv-control">
+          <label for="cref">基準点 O の位置 <span class="val" id="cref-val">0.0 m</span></label>
+          <input class="sv-slider" type="range" id="cref" min="-3" max="7" step="0.5" value="0">
+        </div>
+        <button class="sv-btn ghost" id="fig3-reset" type="button">初期値に戻す</button>
+      </div>
+
+      <div class="sv-readout">
+        <span class="rd"><span class="k">左の力のモーメント =</span><span class="v num" id="rd-mtop">—</span></span>
+        <span class="rd"><span class="k">右の力のモーメント =</span><span class="v num" id="rd-mbot">—</span></span>
+        <span class="rd"><span class="k">合計 M =</span><span class="v num" id="rd-mtot">—</span></span>
+        <span class="rd"><span class="k">F·d =</span><span class="v num" id="rd-fd">—</span></span>
+      </div>
+
+      <div class="callout key" style="margin-top:var(--sp-3)">
+        <p class="callout-title">ライブ数式（現在値を代入）— 基準点Oをドラッグしても合計は不変</p>
+        <div class="mathlive" id="fig3-live-sum" aria-label="偶力モーメントの合計の計算式"></div>
+      </div>
+
+      <div class="legend">
+        <span class="chip"><span class="swatch" style="background:var(--c-load)"></span>偶力の2力（大きさ等・逆向き）</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-reaction)"></span>基準点 O（可動）</span>
+        <span class="chip"><span class="swatch line" style="background:var(--text-faint)"></span>Oから各作用線への腕（水平距離）</span>
+      </div>
+
+      <figcaption class="fig-caption">
+        <span class="fig-label">図 3</span>
+        基準点 $O$ を左右に動かすと、左右2力それぞれのモーメントは変わるが、
+        その<strong>合計は常に一定</strong>（$=F\cdot d$）。偶力モーメントが基準点によらないことの証拠。
+      </figcaption>
+    </figure>
+
+    <!-- ====================== 9) 解き方の手順 ====================== -->
+    <h2>合力・モーメントを求める手順</h2>
+    <ol class="steps">
+      <li class="step">
+        <p class="step-title">各力を成分に分解する</p>
+        <p>座標軸を決め、力ごとに $F_x=F\cos\theta,\ F_y=F\sin\theta$ を計算する。向きの符号に注意。</p>
+      </li>
+      <li class="step">
+        <p class="step-title">成分を足して合力を求める</p>
+        <p>$R_x=\sum F_x,\ R_y=\sum F_y$。大きさ $R=\sqrt{R_x^2+R_y^2}$、向き $\theta_R=\tan^{-1}(R_y/R_x)$。</p>
+      </li>
+      <li class="step">
+        <p class="step-title">モーメントを取る</p>
+        <p>基準点 $O$ を選び、各力について $M_O=xF_y-yF_x$（＝$F\times d$）を計算し、反時計回りを正として合計する。</p>
+      </li>
+      <li class="step">
+        <p class="step-title">偶力を見抜く</p>
+        <p>合力が $0$ なのにモーメントが残るなら偶力。$M=F\times d$ は基準点によらないので、都合のよい点で計算してよい。</p>
+      </li>
+    </ol>
+
+    <!-- ====================== 10) 演習（quiz） ====================== -->
+    <h2>演習</h2>
+
+    <div class="quiz" id="quiz1">
+      <p class="quiz-q">
+        大きさ $F=10\,\mathrm{kN}$ の力が、点 $O$ から作用線までの垂直距離 $d=3\,\mathrm{m}$ の位置に働くとき、
+        点 $O$ まわりのモーメント $M_O$ は？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">$3.33\ \mathrm{kN\cdot m}$</button>
+        <button class="quiz-opt" type="button" data-correct>$30\ \mathrm{kN\cdot m}$</button>
+        <button class="quiz-opt" type="button">$13\ \mathrm{kN\cdot m}$</button>
+        <button class="quiz-opt" type="button">$300\ \mathrm{kN\cdot m}$</button>
+      </div>
+      <p class="quiz-feedback" id="quiz1-fb"></p>
+    </div>
+
+    <div class="quiz" id="quiz2">
+      <p class="quiz-q">
+        大きさ $F=6\,\mathrm{kN}$、$x$ 軸から $\theta=30^\circ$ の力の $y$ 成分 $F_y$ は？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button" data-correct>$3\ \mathrm{kN}$</button>
+        <button class="quiz-opt" type="button">$5.20\ \mathrm{kN}$</button>
+        <button class="quiz-opt" type="button">$6\ \mathrm{kN}$</button>
+        <button class="quiz-opt" type="button">$0\ \mathrm{kN}$</button>
+      </div>
+      <p class="quiz-feedback" id="quiz2-fb"></p>
+    </div>
+
+    <div class="quiz" id="quiz3">
+      <p class="quiz-q">
+        偶力（等しく逆向きの平行2力）について<strong>正しい</strong>のはどれ？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">合力もモーメントも0になる</button>
+        <button class="quiz-opt" type="button">合力は0でないがモーメントは0</button>
+        <button class="quiz-opt" type="button" data-correct>合力は0で、モーメントは基準点によらず一定</button>
+        <button class="quiz-opt" type="button">モーメントは基準点を変えると変化する</button>
+      </div>
+      <p class="quiz-feedback" id="quiz3-fb"></p>
+    </div>
+
+    <!-- ====================== 11) まとめ ====================== -->
+    <h2>まとめ</h2>
+    <ul>
+      <li>力の三要素は<strong>大きさ・向き・作用点</strong>。力はベクトルで、$F_x=F\cos\theta,\ F_y=F\sin\theta$ に分解できる。</li>
+      <li>合成は成分の足し算：$R_x=\sum F_x,\ R_y=\sum F_y,\ R=\sqrt{R_x^2+R_y^2}$。平行四辺形／三角形法と同値。</li>
+      <li>モーメントは $M_O=F\times d$。$d$ は点 $O$ から<strong>作用線までの垂直距離</strong>（腕の長さ）。成分では $M_O=xF_y-yF_x$。</li>
+      <li>本章の符号規約は<strong>反時計回り正</strong>。流儀で反転しうるので前提を確認する。</li>
+      <li>偶力は合力 $0$・純粋モーメント $M=F\times d$。<strong>基準点によらず一定</strong>な自由ベクトル。</li>
+      <li>次章（第2章 支点・反力）では、この力とモーメントのつり合い（$\sum F=0,\ \sum M=0$）から反力を求める。</li>
+    </ul>
+
+  </main>
+
+  <!-- ==========================================================================
+       章スクリプト。
+       - 力学計算は純粋関数に分離（ライブラリ非依存でテスト可能）。
+       - 各ビューアは draw(state) で1つのSVGを丸ごと再描画。全コントロールで draw を呼ぶ。
+       - 数値読み出しは SV 有無に無関係に常時更新。描画は try/catch。
+       ========================================================================== -->
+  <script>
+  (function () {
+    "use strict";
+
+    /* =====================================================================
+       共通ユーティリティ
+       ===================================================================== */
+    function svReady() {
+      return (typeof window.SV !== "undefined") && (typeof window.SV.Frame === "function");
+    }
+    function showFallback(svg, fb) {
+      if (svg) svg.style.display = "none";
+      if (fb) fb.hidden = false;
+    }
+    function ready(fn) {
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", fn, { once: true });
+      } else { fn(); }
+    }
+    // ラジアン変換
+    var D2R = Math.PI / 180;
+    // 値を [lo,hi] にクランプ（比例可視化の上下限に使用）。
+    function clampNum(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
+    // frame 上に矢印付きベクトルを描く補助（モデル座標始点→終点）。
+    // structviz は pointLoad しか矢印線が無いので、任意方向は自前で marker 付き line を引く。
+    function drawArrow(SV, f, x0, y0, x1, y1, col, width, label, labelSide) {
+      var g = SV.el("g", {}, f.g);
+      // marker を確保するため、共通の arrow marker を SV 内部関数に頼らず defs に用意する。
+      var mk = ensureArrow(SV, f.svg, col);
+      SV.el("line", {
+        x1: f.sx(x0), y1: f.sy(y0), x2: f.sx(x1), y2: f.sy(y1),
+        stroke: col, "stroke-width": (width || 2.5), "marker-end": mk,
+        "stroke-linecap": "round"
+      }, g);
+      if (label != null) {
+        var mx = f.sx(x1), my = f.sy(y1);
+        var dxp = f.sx(x1) - f.sx(x0), dyp = f.sy(y1) - f.sy(y0);
+        var len = Math.hypot(dxp, dyp) || 1;
+        // ラベルは矢じり先端の少し外側へ。
+        var ox = (dxp / len) * 14, oy = (dyp / len) * 14;
+        SV.text(g, mx + ox, my + oy + 4, String(label),
+          { anchor: "middle", size: 12, color: col, weight: 700, bg: true });
+      }
+      return g;
+    }
+    // 色ごとに矢じり marker を作りキャッシュ（structviz の内部 marker と別管理）。
+    function ensureArrow(SV, svg, colorStr) {
+      var defs = svg.querySelector("defs.ch1-defs");
+      if (!defs) {
+        defs = SV.el("defs", { "class": "ch1-defs" });
+        if (svg.firstChild) svg.insertBefore(defs, svg.firstChild); else svg.appendChild(defs);
+        defs._cache = {};
+      }
+      if (!defs._cache) defs._cache = {};
+      if (defs._cache[colorStr]) return "url(#" + defs._cache[colorStr] + ")";
+      var id = "ch1arrow-" + (Object.keys(defs._cache).length + 1) + "-" + Math.floor(Math.random() * 1e6);
+      var m = SV.el("marker", {
+        id: id, viewBox: "0 0 10 10", refX: 9, refY: 5,
+        markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse",
+        markerUnits: "userSpaceOnUse"
+      }, defs);
+      SV.el("path", { d: "M0,0 L10,5 L0,10 L2.5,5 Z", fill: colorStr }, m);
+      defs._cache[colorStr] = id;
+      return "url(#" + id + ")";
+    }
+
+    /* =====================================================================
+       純粋計算関数（ライブラリ非依存・検算可能）
+       ===================================================================== */
+    // 力の成分。角度は数学的（x軸から反時計回り, deg）。
+    function comp(mag, angDeg) {
+      return { fx: mag * Math.cos(angDeg * D2R), fy: mag * Math.sin(angDeg * D2R) };
+    }
+    // 合力（成分の和 → 大きさ・角度）。
+    function resultant(c1, c2) {
+      var rx = c1.fx + c2.fx, ry = c1.fy + c2.fy;
+      var R = Math.hypot(rx, ry);
+      var ang = Math.atan2(ry, rx) / D2R; // -180..180
+      if (ang < 0) ang += 360;            // 0..360 に正規化
+      return { rx: rx, ry: ry, R: R, ang: ang };
+    }
+    // 点(px,py)まわり、作用点(x,y)・力成分(fx,fy)のモーメント（ccw正）= (x-px)fy-(y-py)fx。
+    function momentAbout(px, py, x, y, fx, fy) {
+      return (x - px) * fy - (y - py) * fx;
+    }
+    // ライブ数式用: 数値を \textcolor で強調するヘルパ（代入値=赤, 結果=青）。
+    var CIN = "#b91c1c", COUT = "#2563eb";
+    function tc(color, v) { return "\\textcolor{" + color + "}{" + v + "}"; }
+    function nf(v, d) { // 末尾ゼロを整理しつつ固定桁
+      if (!isFinite(v)) return "0";
+      var s = v.toFixed(d == null ? 2 : d);
+      return s;
+    }
+    // mathLive 安全呼び出し（SV 無しでも落ちない）。
+    function live(id, latex) {
+      var el = document.getElementById(id);
+      if (!el) return;
+      if (window.SV && typeof SV.mathLive === "function") { try { SV.mathLive(el, latex); return; } catch (e) {} }
+      el.textContent = "$$" + latex + "$$"; // フォールバック（KaTeX auto 不発時も文字は出る）
+    }
+
+    /* =====================================================================
+       図1：合力ビューア
+       ===================================================================== */
+    (function fig1() {
+      var svg = document.getElementById("fig1");
+      var fb = document.getElementById("fig1-fallback");
+      var f1m = document.getElementById("f1mag"), f1a = document.getElementById("f1ang");
+      var f2m = document.getElementById("f2mag"), f2a = document.getElementById("f2ang");
+      var f1mV = document.getElementById("f1mag-val"), f1aV = document.getElementById("f1ang-val");
+      var f2mV = document.getElementById("f2mag-val"), f2aV = document.getElementById("f2ang-val");
+      var resetBtn = document.getElementById("fig1-reset");
+      var rd = {
+        f1c: document.getElementById("rd-f1c"), f2c: document.getElementById("rd-f2c"),
+        rmag: document.getElementById("rd-rmag"), rang: document.getElementById("rd-rang"),
+        rc: document.getElementById("rd-rc")
+      };
+      var hasSV = svReady();
+      var COL1 = "#b91c1c", COL2 = "#1e40af", COLR = "#0d9488", COLAUX = "#7b8794";
+
+      function draw() {
+        var m1 = parseFloat(f1m.value), a1 = parseFloat(f1a.value);
+        var m2 = parseFloat(f2m.value), a2 = parseFloat(f2a.value);
+        var c1 = comp(m1, a1), c2 = comp(m2, a2);
+        var r = resultant(c1, c2);
+
+        // --- 数値読み出しは常時更新 ---
+        f1mV.textContent = m1.toFixed(1) + " kN";
+        f1aV.textContent = a1.toFixed(0) + "°";
+        f2mV.textContent = m2.toFixed(1) + " kN";
+        f2aV.textContent = a2.toFixed(0) + "°";
+        rd.f1c.textContent = "(" + c1.fx.toFixed(2) + ", " + c1.fy.toFixed(2) + ") kN";
+        rd.f2c.textContent = "(" + c2.fx.toFixed(2) + ", " + c2.fy.toFixed(2) + ") kN";
+        rd.rmag.textContent = r.R.toFixed(2) + " kN";
+        rd.rang.textContent = (r.R < 1e-6) ? "—（R=0）" : r.ang.toFixed(1) + "°";
+        rd.rc.textContent = "(" + r.rx.toFixed(2) + ", " + r.ry.toFixed(2) + ") kN";
+
+        // --- ライブ数式（現在値を代入）：Rx, Ry, R ---
+        live("fig1-live-rx",
+          "R_x=\\sum F_x=" + tc(CIN, nf(c1.fx)) + "+" + tc(CIN, nf(c2.fx)) +
+          "=" + tc(COUT, nf(r.rx)) + "\\ \\text{kN}");
+        live("fig1-live-ry",
+          "R_y=\\sum F_y=" + tc(CIN, nf(c1.fy)) + "+" + tc(CIN, nf(c2.fy)) +
+          "=" + tc(COUT, nf(r.ry)) + "\\ \\text{kN}");
+        live("fig1-live-r",
+          "R=\\sqrt{R_x^2+R_y^2}=\\sqrt{" + tc(CIN, nf(r.rx)) + "^2+" + tc(CIN, nf(r.ry)) + "^2}" +
+          "=" + tc(COUT, nf(r.R)) + "\\ \\text{kN},\\quad \\theta_R=" +
+          tc(COUT, (r.R < 1e-6 ? "-" : nf(r.ang, 1))) + "^\\circ");
+
+        if (!hasSV) return;
+        try {
+          SV.clear(svg);
+          // 座標: kN をそのままモデル座標にする。±13 の範囲を表示。
+          var LIM = 13;
+          var f = SV.Frame(svg, {
+            xDomain: [-LIM, LIM], yDomain: [-LIM * 0.65, LIM * 0.65],
+            padding: { top: 20, right: 24, bottom: 24, left: 24 },
+            flipY: true, width: 640, height: 420
+          });
+          // 座標軸（薄いグリッド十字）
+          SV.el("line", { x1: f.sx(-LIM), y1: f.sy(0), x2: f.sx(LIM), y2: f.sy(0),
+            stroke: "var(--border-strong)", "stroke-width": 1 }, f.g);
+          SV.el("line", { x1: f.sx(0), y1: f.sy(-LIM * 0.65), x2: f.sx(0), y2: f.sy(LIM * 0.65),
+            stroke: "var(--border-strong)", "stroke-width": 1 }, f.g);
+          SV.text(f.g, f.sx(LIM) - 8, f.sy(0) - 6, "x", { anchor: "end", size: 11, color: "--text-muted" });
+          SV.text(f.g, f.sx(0) + 10, f.sy(LIM * 0.65) + 12, "y", { anchor: "start", size: 11, color: "--text-muted" });
+
+          // 平行四辺形の補助線（F1 の先から F2 分、F2 の先から F1 分）
+          SV.el("line", { x1: f.sx(c1.fx), y1: f.sy(c1.fy),
+            x2: f.sx(c1.fx + c2.fx), y2: f.sy(c1.fy + c2.fy),
+            stroke: COLAUX, "stroke-width": 1.5, "stroke-dasharray": "6 5" }, f.g);
+          SV.el("line", { x1: f.sx(c2.fx), y1: f.sy(c2.fy),
+            x2: f.sx(c1.fx + c2.fx), y2: f.sy(c1.fy + c2.fy),
+            stroke: COLAUX, "stroke-width": 1.5, "stroke-dasharray": "6 5" }, f.g);
+
+          // 合力 R の成分 Rx,Ry の投影（点線）。式(2)の Rx,Ry を図に対応づける。
+          if (r.R > 1e-6) {
+            SV.el("line", { x1: f.sx(0), y1: f.sy(0), x2: f.sx(r.rx), y2: f.sy(0),
+              stroke: COLR, "stroke-width": 1.2, "stroke-dasharray": "3 3", opacity: 0.7 }, f.g);
+            SV.el("line", { x1: f.sx(r.rx), y1: f.sy(0), x2: f.sx(r.rx), y2: f.sy(r.ry),
+              stroke: COLR, "stroke-width": 1.2, "stroke-dasharray": "3 3", opacity: 0.7 }, f.g);
+          }
+
+          // 合力 R（対角線）を先に太めで
+          if (r.R > 1e-6) drawArrow(SV, f, 0, 0, r.rx, r.ry, COLR, 3.5, "R", null);
+          // 2力ベクトル
+          if (m1 > 1e-6) drawArrow(SV, f, 0, 0, c1.fx, c1.fy, COL1, 2.8, "F₁", null);
+          if (m2 > 1e-6) drawArrow(SV, f, 0, 0, c2.fx, c2.fy, COL2, 2.8, "F₂", null);
+
+          // 式↔図の対応：引出線で Fx,Fy,R を明示（式(1)(2)と同じ記号・色）。
+          if (SV.leader) {
+            if (m1 > 1e-6) SV.leader(f, c1.fx * 0.5, c1.fy * 0.5, c1.fx * 0.5 - 1.6, c1.fy * 0.5 + 2.0,
+              { label: "F₁", color: COL1, labelAnchor: "end" });
+            if (m2 > 1e-6) SV.leader(f, c2.fx * 0.5, c2.fy * 0.5, c2.fx * 0.5 + 1.6, c2.fy * 0.5 + 2.0,
+              { label: "F₂", color: COL2 });
+            if (r.R > 1e-6) {
+              SV.leader(f, r.rx * 0.55, r.ry * 0.55, r.rx * 0.55 + 1.8, r.ry * 0.55 - 1.4,
+                { label: "R", color: COLR });
+              // Rx, Ry の対応
+              SV.leader(f, r.rx * 0.5, 0, r.rx * 0.5, -1.6, { label: "Rx", color: COLR, labelAnchor: "middle" });
+              SV.leader(f, r.rx, r.ry * 0.5, r.rx + 1.4, r.ry * 0.5, { label: "Ry", color: COLR });
+            }
+          }
+
+          // 原点マーク
+          SV.el("circle", { cx: f.sx(0), cy: f.sy(0), r: 3, fill: "var(--text)" }, f.g);
+
+          // ドラッグ：各ベクトルの矢じり先端を掴んで大きさ・角度を変える。
+          if (SV.dragHandle) {
+            SV.dragHandle(f, c1.fx, c1.fy, {
+              color: COL1, hitR: 20, ring: true,
+              bounds: { xMin: -13, xMax: 13, yMin: -8.45, yMax: 8.45 },
+              onDrag: function (mx, my) {
+                var mag = Math.min(12, Math.hypot(mx, my));
+                var ang = Math.atan2(my, mx) / D2R; if (ang < 0) ang += 360;
+                f1m.value = String(Math.round(mag * 2) / 2);
+                f1a.value = String(Math.round(ang / 5) * 5);
+                draw();
+              }
+            });
+            SV.dragHandle(f, c2.fx, c2.fy, {
+              color: COL2, hitR: 20, ring: true,
+              bounds: { xMin: -13, xMax: 13, yMin: -8.45, yMax: 8.45 },
+              onDrag: function (mx, my) {
+                var mag = Math.min(12, Math.hypot(mx, my));
+                var ang = Math.atan2(my, mx) / D2R; if (ang < 0) ang += 360;
+                f2m.value = String(Math.round(mag * 2) / 2);
+                f2a.value = String(Math.round(ang / 5) * 5);
+                draw();
+              }
+            });
+          }
+
+          if (SV.renderMath) SV.renderMath(svg);
+        } catch (e) {
+          if (window.console) console.warn("[fig1] 描画失敗:", e);
+          hasSV = false; showFallback(svg, fb);
+        }
+      }
+
+      [f1m, f1a, f2m, f2a].forEach(function (el) {
+        if (el) el.addEventListener("input", draw);
+      });
+      if (resetBtn) resetBtn.addEventListener("click", function () {
+        f1m.value = "8"; f1a.value = "20"; f2m.value = "6"; f2a.value = "80"; draw();
+      });
+
+      function init() { hasSV = svReady(); if (!hasSV) showFallback(svg, fb); draw(); }
+      ready(init);
+    })();
+
+    /* =====================================================================
+       図2：モーメント・レバー
+       ===================================================================== */
+    (function fig2() {
+      var svg = document.getElementById("fig2");
+      var fb = document.getElementById("fig2-fallback");
+      var lever = document.getElementById("lever");
+      var force = document.getElementById("force");
+      var fang = document.getElementById("fang");
+      var leverV = document.getElementById("lever-val");
+      var forceV = document.getElementById("force-val");
+      var fangV = document.getElementById("fang-val");
+      var resetBtn = document.getElementById("fig2-reset");
+      var rd = {
+        force: document.getElementById("rd-force"), arm: document.getElementById("rd-arm"),
+        moment: document.getElementById("rd-moment"), dir: document.getElementById("rd-dir")
+      };
+      var hasSV = svReady();
+      var COLF = "#b91c1c", COLARM = "#0d9488";
+
+      function draw() {
+        var x = parseFloat(lever.value);     // 作用点の水平位置 [m]
+        var F = parseFloat(force.value);     // 力の大きさ [kN]
+        var phi = parseFloat(fang.value);    // 力の向き（真下=90°）。
+        // 力は下半平面向き。角 φ は +x 軸から時計回りに測った下向き角。
+        // → ベクトル = (F cos φ, -F sin φ)。φ=90 →(0,-F)真下。φ=60→(0.5F,-0.87F)右下。
+        var fx = F * Math.cos(phi * D2R);
+        var fy = -F * Math.sin(phi * D2R);
+        // 作用点 (x, 0)。支点 O=(0,0)。モーメント（ccw正）= x*fy - 0*fx = x*fy。
+        var M = momentAbout(0, 0, x, 0, fx, fy);
+        // 腕の長さ d = |M| / F（F>0）。
+        var d = (F > 1e-9) ? Math.abs(M) / F : 0;
+
+        // --- 数値読み出し ---
+        leverV.textContent = x.toFixed(1) + " m";
+        forceV.textContent = F.toFixed(1) + " kN";
+        fangV.textContent = phi.toFixed(0) + "°" + (Math.abs(phi - 90) < 1e-6 ? "（真下）" : "");
+        rd.force.textContent = F.toFixed(1) + " kN";
+        rd.arm.textContent = d.toFixed(3) + " m";
+        rd.moment.textContent = M.toFixed(2) + " kN·m";
+        rd.dir.textContent = (Math.abs(M) < 1e-9) ? "なし" : (M > 0 ? "反時計回り(+)" : "時計回り(−)");
+
+        // --- ライブ数式：d = x·sinφ, M = F·d ---
+        var sinphi = Math.sin(phi * D2R);
+        live("fig2-live-d",
+          "d = x\\,\\sin\\varphi = " + tc(CIN, nf(x, 1)) + "\\cdot\\sin " + tc(CIN, nf(phi, 0)) +
+          "^\\circ = " + tc(COUT, nf(d)) + "\\ \\text{m}");
+        live("fig2-live-m",
+          "M_O = F\\cdot d = " + tc(CIN, nf(F, 1)) + "\\cdot " + tc(CIN, nf(d)) +
+          " = " + tc(COUT, nf(Math.abs(M))) + "\\ \\text{kN}\\!\\cdot\\!\\text{m}");
+
+        if (!hasSV) return;
+        try {
+          SV.clear(svg);
+          var f = SV.Frame(svg, {
+            xDomain: [-1.5, 7], yDomain: [-5.5, 2.2],
+            padding: { top: 20, right: 26, bottom: 24, left: 26 },
+            flipY: true, width: 640, height: 380
+          });
+          // 地面（支点 O）
+          SV.support(f, 0, 0, "pin");
+          // レバー（O から作用点まで水平の剛体棒）
+          SV.member(f, 0, 0, x, 0, { width: 4 });
+          // 作用点マーク
+          SV.el("circle", { cx: f.sx(x), cy: f.sy(0), r: 3.5, fill: "var(--text)" }, f.g);
+
+          // 作用線（力の方向に延ばした破線）。作用点を通り方向(fx,fy)。
+          var uln = Math.hypot(fx, fy) || 1;
+          var ux = fx / uln, uy = fy / uln;
+          // 作用線を両側に延長
+          var ext = 8;
+          SV.el("line", {
+            x1: f.sx(x - ux * ext), y1: f.sy(0 - uy * ext),
+            x2: f.sx(x + ux * ext), y2: f.sy(0 + uy * ext),
+            stroke: "var(--text-faint)", "stroke-width": 1, "stroke-dasharray": "5 5"
+          }, f.g);
+
+          // 腕の長さ d：O から作用線への垂線の足。
+          // 作用線: 点(x,0)方向(ux,uy)。O からの垂線足 P = A + ((O-A)·u)u。
+          var ax = x, ay = 0;
+          var wx = 0 - ax, wy = 0 - ay;
+          var proj = wx * ux + wy * uy;
+          var footx = ax + proj * ux, footy = ay + proj * uy;
+          if (d > 1e-6) {
+            SV.el("line", {
+              x1: f.sx(0), y1: f.sy(0), x2: f.sx(footx), y2: f.sy(footy),
+              stroke: COLARM, "stroke-width": 2.5, "stroke-dasharray": "2 3"
+            }, f.g);
+            SV.text(f.g, f.sx((0 + footx) / 2), f.sy((0 + footy) / 2) - 6,
+              "d = " + d.toFixed(2) + " m",
+              { anchor: "middle", size: 11, color: COLARM, weight: 700, bg: true });
+          }
+
+          // 力ベクトル（作用点から矢印）。長さは見やすさのため固定スケール。
+          var vscale = 0.22; // kN→model長さ
+          drawArrow(SV, f, x, 0, x + fx * vscale, fy * vscale, COLF, 3, "F = " + F.toFixed(1) + " kN", null);
+
+          // モーメント記号（支点まわりの回転）。半径を |M| に比例させ大きさを可視化（12〜34pxにクランプ）。
+          var mR = clampNum(18 + Math.abs(M) * 0.28, 12, 34);
+          SV.momentLoad(f, 0, 0, { dir: (M >= 0 ? "ccw" : "cw"), r: mR, color: "--c-moment",
+            label: "M = " + M.toFixed(1) });
+
+          SV.dimension(f, 0, x, 1.6, "x = " + x.toFixed(1) + " m");
+
+          // 式↔図の対応：F・d・O を引出線で明示（式(3)と同じ記号・色）。
+          if (SV.leader) {
+            SV.leader(f, x + fx * vscale * 0.5, fy * vscale * 0.5, x + 0.6, fy * vscale * 0.5,
+              { label: "F", color: COLF });
+            if (d > 1e-6) SV.leader(f, footx * 0.5, footy * 0.5, footx * 0.5 - 0.4, footy * 0.5 - 1.1,
+              { label: "d (腕)", color: COLARM, labelAnchor: "middle" });
+            SV.leader(f, 0, 0, -0.9, 0.9, { label: "O", color: "--text", labelAnchor: "end" });
+          }
+
+          // ドラッグ：作用点を x 軸方向に掴んで動かす（lever スライダーと同期）。
+          if (SV.dragHandle) {
+            SV.dragHandle(f, x, 0, {
+              color: "--text", hitR: 20, ring: true, axis: "x",
+              bounds: { xMin: 0.5, xMax: 6 },
+              onDrag: function (mx) {
+                lever.value = String(Math.round(mx * 10) / 10);
+                draw();
+              }
+            });
+          }
+
+          if (SV.renderMath) SV.renderMath(svg);
+        } catch (e) {
+          if (window.console) console.warn("[fig2] 描画失敗:", e);
+          hasSV = false; showFallback(svg, fb);
+        }
+      }
+
+      [lever, force, fang].forEach(function (el) { if (el) el.addEventListener("input", draw); });
+      if (resetBtn) resetBtn.addEventListener("click", function () {
+        lever.value = "3"; force.value = "10"; fang.value = "90"; draw();
+      });
+
+      function init() { hasSV = svReady(); if (!hasSV) showFallback(svg, fb); draw(); }
+      ready(init);
+    })();
+
+    /* =====================================================================
+       図3：偶力デモ
+       ===================================================================== */
+    (function fig3() {
+      var svg = document.getElementById("fig3");
+      var fb = document.getElementById("fig3-fallback");
+      var cforce = document.getElementById("cforce");
+      var cdist = document.getElementById("cdist");
+      var cref = document.getElementById("cref");
+      var cforceV = document.getElementById("cforce-val");
+      var cdistV = document.getElementById("cdist-val");
+      var crefV = document.getElementById("cref-val");
+      var resetBtn = document.getElementById("fig3-reset");
+      var rd = {
+        mtop: document.getElementById("rd-mtop"), mbot: document.getElementById("rd-mbot"),
+        mtot: document.getElementById("rd-mtot"), fd: document.getElementById("rd-fd")
+      };
+      var hasSV = svReady();
+      var COLF = "#b91c1c", COLO = "#0d9488", COLAUX = "#7b8794";
+
+      function draw() {
+        var F = parseFloat(cforce.value);   // 力の大きさ [kN]
+        var d = parseFloat(cdist.value);    // 2力の間隔 [m]
+        var ox = parseFloat(cref.value);    // 基準点 O の x 位置 [m]
+
+        // 配置: 鉛直な偶力。左の作用線 x=xL 上で上向き(0,+F)、
+        // 右の作用線 x=xR=xL+d 上で下向き(0,-F)。2作用線は鉛直で間隔 d。
+        // 基準点 O=(ox,0) を水平に動かすと、各力の腕(=|xL-ox|,|xR-ox|)は変わるが
+        // その差は常に d のままなので合計モーメントは一定 = -F·d。
+        var xL = 1, xR = xL + d;         // 2作用線の x 位置
+        // 左の力 (0,F) at (xL,0): M = (xL-ox)*F - 0 = (xL-ox)*F
+        var mLeft = momentAbout(ox, 0, xL, 0, 0, F);
+        // 右の力 (0,-F) at (xR,0): M = (xR-ox)*(-F) - 0 = -(xR-ox)*F
+        var mRight = momentAbout(ox, 0, xR, 0, 0, -F);
+        var mTot = mLeft + mRight;        // = -F*d（一定）
+        var Fd = F * d;
+
+        // --- 数値読み出し ---
+        cforceV.textContent = F.toFixed(1) + " kN";
+        cdistV.textContent = d.toFixed(1) + " m";
+        crefV.textContent = ox.toFixed(1) + " m";
+        rd.mtop.textContent = mLeft.toFixed(2) + " kN·m";
+        rd.mbot.textContent = mRight.toFixed(2) + " kN·m";
+        rd.mtot.textContent = mTot.toFixed(2) + " kN·m";
+        rd.fd.textContent = "−" + Fd.toFixed(2) + " kN·m";
+
+        // --- ライブ数式：M = M_左 + M_右 = −F·d（基準点 o に依らず一定） ---
+        live("fig3-live-sum",
+          "M = (x_L-o)F + (x_R-o)(-F) = " +
+          tc(CIN, nf(mLeft)) + " + (" + tc(CIN, nf(mRight)) + ")" +
+          " = " + tc(COUT, nf(mTot)) + " = -F d = -" + tc(CIN, nf(F, 1)) + "\\cdot" + tc(CIN, nf(d, 1)) +
+          "\\ \\text{kN}\\!\\cdot\\!\\text{m}");
+
+        if (!hasSV) return;
+        try {
+          SV.clear(svg);
+          var f = SV.Frame(svg, {
+            xDomain: [-4, 9], yDomain: [-4.5, 4.5],
+            padding: { top: 20, right: 26, bottom: 24, left: 26 },
+            flipY: true, width: 640, height: 380
+          });
+          // x 軸（O が乗る基準線）
+          SV.el("line", { x1: f.sx(-4), y1: f.sy(0), x2: f.sx(9), y2: f.sy(0),
+            stroke: "var(--border-strong)", "stroke-width": 1 }, f.g);
+
+          // 2つの作用線（鉛直の破線）
+          SV.el("line", { x1: f.sx(xL), y1: f.sy(-4.5), x2: f.sx(xL), y2: f.sy(4.5),
+            stroke: "var(--text-faint)", "stroke-width": 1, "stroke-dasharray": "5 5" }, f.g);
+          SV.el("line", { x1: f.sx(xR), y1: f.sy(-4.5), x2: f.sx(xR), y2: f.sy(4.5),
+            stroke: "var(--text-faint)", "stroke-width": 1, "stroke-dasharray": "5 5" }, f.g);
+
+          // 剛体（2作用点を結ぶ横棒）
+          SV.member(f, xL, 0, xR, 0, { color: "--text-muted", width: 3 });
+
+          // 偶力の2力（鉛直・逆向き）
+          var vscale = 0.30;
+          if (F > 1e-6) {
+            drawArrow(SV, f, xL, 0, xL, F * vscale, COLF, 3, "F", null);
+            drawArrow(SV, f, xR, 0, xR, -F * vscale, COLF, 3, "F", null);
+          }
+
+          // O から各作用線への腕（水平破線＋腕の長さラベル）
+          SV.el("line", { x1: f.sx(ox), y1: f.sy(0), x2: f.sx(xL), y2: f.sy(0),
+            stroke: COLAUX, "stroke-width": 2, "stroke-dasharray": "2 3" }, f.g);
+          SV.el("line", { x1: f.sx(ox), y1: f.sy(0), x2: f.sx(xR), y2: f.sy(0),
+            stroke: COLAUX, "stroke-width": 2, "stroke-dasharray": "2 3" }, f.g);
+          SV.text(f.g, f.sx((ox + xL) / 2), f.sy(0) - 8, Math.abs(xL - ox).toFixed(1),
+            { anchor: "middle", size: 10, color: COLAUX, weight: 700, bg: true });
+          SV.text(f.g, f.sx((ox + xR) / 2), f.sy(0) + 20, Math.abs(xR - ox).toFixed(1),
+            { anchor: "middle", size: 10, color: COLAUX, weight: 700, bg: true });
+
+          // 式↔図の対応：2力 F と間隔 d を引出線・寸法線で明示。
+          if (SV.leader) {
+            SV.leader(f, xL, F * vscale * 0.6, xL - 0.8, F * vscale * 0.6 + 0.5, { label: "F", color: COLF, labelAnchor: "end" });
+            SV.leader(f, xR, -F * vscale * 0.6, xR + 0.8, -F * vscale * 0.6 - 0.5, { label: "F", color: COLF });
+          }
+          // 間隔 d の寸法線（値に比例して幅が変わる）。
+          SV.dimension(f, xL, xR, -3.4, "d = " + d.toFixed(1) + " m");
+
+          // 合成モーメント記号（中央やや上、腕ラベルと重ならない位置）。半径を |M| に比例させる。
+          var m3R = clampNum(14 + Math.abs(mTot) * 0.28, 12, 30);
+          SV.momentLoad(f, (xL + xR) / 2, 1.9, { dir: (mTot >= 0 ? "ccw" : "cw"), r: m3R, color: "--c-moment",
+            label: "M = " + mTot.toFixed(1) });
+
+          // 基準点 O：ドラッグ可能ハンドル（cref スライダーと同期）。
+          if (SV.dragHandle) {
+            SV.dragHandle(f, ox, 0, {
+              color: COLO, hitR: 20, ring: true, axis: "x", label: "O",
+              bounds: { xMin: -3, xMax: 7 },
+              onDrag: function (mx) {
+                cref.value = String(Math.round(mx * 2) / 2);
+                draw();
+              }
+            });
+          } else {
+            SV.el("circle", { cx: f.sx(ox), cy: f.sy(0), r: 5, fill: COLO, stroke: "#fff", "stroke-width": 1.5 }, f.g);
+            SV.text(f.g, f.sx(ox), f.sy(0) - 14, "O", { anchor: "middle", size: 12, color: COLO, weight: 700, bg: true });
+          }
+
+          if (SV.renderMath) SV.renderMath(svg);
+        } catch (e) {
+          if (window.console) console.warn("[fig3] 描画失敗:", e);
+          hasSV = false; showFallback(svg, fb);
+        }
+      }
+
+      [cforce, cdist, cref].forEach(function (el) { if (el) el.addEventListener("input", draw); });
+      if (resetBtn) resetBtn.addEventListener("click", function () {
+        cforce.value = "5"; cdist.value = "4"; cref.value = "0"; draw();
+      });
+
+      function init() { hasSV = svReady(); if (!hasSV) showFallback(svg, fb); draw(); }
+      ready(init);
+    })();
+
+    /* =====================================================================
+       演習の採点
+       ===================================================================== */
+    function wireQuiz(id, fbId, okMsg, ngMsg) {
+      var quiz = document.getElementById(id);
+      if (!quiz) return;
+      var fb = document.getElementById(fbId);
+      quiz.querySelectorAll(".quiz-opt").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          quiz.querySelectorAll(".quiz-opt").forEach(function (b) { b.classList.remove("correct", "wrong"); });
+          var correct = btn.hasAttribute("data-correct");
+          btn.classList.add(correct ? "correct" : "wrong");
+          if (correct) { var c = quiz.querySelector(".quiz-opt[data-correct]"); if (c) c.classList.add("correct"); }
+          if (fb) fb.textContent = correct ? okMsg : ngMsg;
+        });
+      });
+    }
+    ready(function () {
+      wireQuiz("quiz1", "quiz1-fb",
+        "正解。M = F×d = 10×3 = 30 kN·m。腕の長さ d は「点から作用線までの垂直距離」。",
+        "もう一度。M = F×d（積）。10×3 = 30 kN·m。割り算や足し算ではない。");
+      wireQuiz("quiz2", "quiz2-fb",
+        "正解。Fy = F sinθ = 6×sin30° = 6×0.5 = 3 kN。(Fx = 6×cos30° ≈ 5.20 kN)",
+        "違う。y 成分は F sinθ。sin30°=0.5 なので Fy = 6×0.5 = 3 kN。5.20 は x 成分。");
+      wireQuiz("quiz3", "quiz3-fb",
+        "正解。偶力は合力0・純粋モーメント M=F×d で、基準点によらず一定（自由ベクトル）。",
+        "違う。偶力は合力が0だが純粋なモーメント M=F×d が残り、その値は基準点によらず一定。");
+    });
+
+  })();
+  </script>
+
+</body>
+</html>

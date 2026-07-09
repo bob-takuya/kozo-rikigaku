@@ -1,0 +1,932 @@
+<!DOCTYPE html>
+<!-- ============================================================================
+     第2章 支点・反力・釣り合い
+     支点の種類（ローラ/ピン/固定）と反力数、釣り合い3式 ΣH=ΣV=ΣM=0 で反力を解く。
+     反力ソルバー（集中/等分布・位置スライダー）と支点タイプ切替（水平荷重付き）で
+     「操作→反力矢印と数値と途中式が変わる」を体感する。骨格は _template.html に準拠。
+     ============================================================================ -->
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>2章 支点・反力・釣り合い | 構造力学ビジュアル教科書</title>
+
+  <!-- KaTeX（数式）: CSS → JS本体 → auto-render の順で読む -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+
+  <!-- 自作アセット（相対パスは ../assets/） -->
+  <link rel="stylesheet" href="../assets/common.css">
+  <script defer src="../assets/structviz.js"></script>
+  <script defer src="../assets/katex-setup.js"></script>
+
+  <!-- デモ固有の微調整のみ（新デザインは作らない） -->
+  <style>
+    .sv-panel text { font-family: var(--font-sans); }
+    /* ライブラリ未読込時のフォールバック表示 */
+    .sv-fallback {
+      margin: var(--sp-3); padding: var(--sp-4);
+      border: 1px dashed var(--border-strong); border-radius: var(--r-md);
+      color: var(--text-muted); font-size: 0.9rem; background: var(--bg-subtle);
+    }
+    /* セグメント風トグル */
+    .seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--r-sm); overflow: hidden; }
+    .seg button {
+      font: inherit; font-size: 0.85rem; padding: 8px 14px; min-height: 38px;
+      border: none; background: var(--bg-elevated); color: var(--text-muted);
+      cursor: pointer; line-height: 1;
+    }
+    .seg button + button { border-left: 1px solid var(--border); }
+    .seg button[aria-pressed="true"] { background: var(--accent); color: #fff; font-weight: 600; }
+    /* インライン意味色ラベル（色だけに頼らない併記） */
+    .tag-r { color: var(--c-reaction); font-weight: 700; }
+    .tag-l { color: var(--c-load);     font-weight: 700; }
+    /* 支点種類の一覧テーブル */
+    .sup-table { width: 100%; border-collapse: collapse; margin: var(--sp-4) 0; font-size: 0.92rem; }
+    .sup-table th, .sup-table td {
+      border: 1px solid var(--border); padding: var(--sp-2) var(--sp-3); text-align: left; vertical-align: top;
+    }
+    .sup-table th { background: var(--bg-subtle); font-weight: 700; }
+    .sup-table svg { display: block; width: 90px; height: 64px; }
+    /* 途中式の逐次表示 */
+    .work { margin: 0; padding: 0; list-style: none; font-size: 0.92rem; }
+    .work li { padding: 2px 0; }
+    .work .lbl { color: var(--text-muted); margin-right: 6px; }
+  </style>
+</head>
+
+<!-- data-katex-auto: 読み込み完了後に本文の $...$ を自動描画（katex-setup.js） -->
+<body data-katex-auto>
+
+  <!-- ==========================================================================
+       サイトヘッダ（固定）
+       ========================================================================== -->
+  <header class="site-header">
+    <div class="brand"><span class="ch-no">2章</span>支点・反力・釣り合い</div>
+    <nav>
+      <a class="nav-btn" href="../index.html">ホーム</a>
+      <a class="nav-btn" href="ch01_force-moment.html">← 前章</a>
+      <a class="nav-btn" href="ch03_determinacy.html">次章 →</a>
+    </nav>
+  </header>
+
+  <main class="content">
+
+    <!-- ====================== 1) 導入 ====================== -->
+    <h1>支点・反力・釣り合い</h1>
+    <p class="lead">
+      構造物は地面や他の部材に「支えられて」静止している。支えが構造に返す力が
+      <span class="tag-r">反力</span>だ。支点の種類ごとに反力の本数と向きが決まり、
+      静止＝<strong>釣り合い</strong>の3式 $\Sigma H=0,\ \Sigma V=0,\ \Sigma M=0$ を立てれば反力が求まる。
+      この章では支点記号を見分け、単純梁の反力をスライダーを動かしながら解く。
+    </p>
+
+    <!-- ====================== 2) 理論: 支点の種類と反力数 ====================== -->
+    <h2>支点の種類と反力数</h2>
+    <p>
+      支点は「どの方向の動き（並進・回転）を止めるか」で決まり、止めた方向に反力が生じる。
+      代表的な3種を反力数の少ない順に示す。反力数の合計が、後で立てる釣り合い式で解けるかどうかを左右する。
+    </p>
+
+    <table class="sup-table">
+      <thead>
+        <tr><th>支点</th><th>記号</th><th>止める動き</th><th>反力</th><th>反力数</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>ローラ</strong>（可動）</td>
+          <td><svg id="sup-roller" role="img" aria-label="ローラ支点の記号：三角の下にコロ"></svg></td>
+          <td>支持面に<strong>直角</strong>方向の並進のみ</td>
+          <td>面直反力 $R$（1本）</td>
+          <td><strong>1</strong></td>
+        </tr>
+        <tr>
+          <td><strong>ピン／ヒンジ</strong>（回転支承）</td>
+          <td><svg id="sup-pin" role="img" aria-label="ピン支点の記号：三角"></svg></td>
+          <td>水平・鉛直の並進（回転は自由）</td>
+          <td>水平 $H$ ＋ 鉛直 $V$（2本）</td>
+          <td><strong>2</strong></td>
+        </tr>
+        <tr>
+          <td><strong>固定</strong>（剛結・埋込み）</td>
+          <td><svg id="sup-fixed" role="img" aria-label="固定支点の記号：壁のハッチ"></svg></td>
+          <td>水平・鉛直の並進＋<strong>回転</strong></td>
+          <td>水平 $H$ ＋ 鉛直 $V$ ＋ モーメント $M$（3本）</td>
+          <td><strong>3</strong></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="callout key">
+      <p class="callout-title">要点：止めた自由度の数＝反力の数</p>
+      <ul style="margin:0; padding-left:1.2em;">
+        <li>平面構造の1点は「水平・鉛直・回転」の3自由度をもつ。支点はこのうち止めた分だけ反力を返す。</li>
+        <li>ローラ=1、ピン=2、固定=3。組み合わせて構造全体の未知反力数が決まる。</li>
+        <li>反力の向きは初めは仮定でよい。計算結果が負なら「仮定と逆向き」を意味する。</li>
+      </ul>
+    </div>
+
+    <!-- ====================== 3) 理論: 釣り合い3式 ====================== -->
+    <h2>釣り合い3式</h2>
+    <p>
+      平面構造が静止（剛体として動かない）するには、全外力（荷重＋反力）について
+      次の3式が同時に成り立つ必要がある。並進を止める2式と、回転を止める1式だ。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(1)</span>
+      $$ \sum H = 0, \qquad \sum V = 0, \qquad \sum M = 0 $$
+    </div>
+    <p>
+      $\sum M=0$ は<strong>任意の点</strong>まわりで成り立つので、未知反力の1つが必ず消える点を選ぶと計算が楽になる。
+      平面構造では独立な式は<strong>3本</strong>。未知反力数がちょうど3なら、これらだけで反力が一意に決まる
+      （<strong>静定</strong>）。式より未知数が多ければ<strong>不静定</strong>で、この3式だけでは解けない（第3章）。
+    </p>
+
+    <div class="callout info">
+      <p class="callout-title">符号の約束（本章）</p>
+      <p>
+        $\sum H$：右向きを正。$\sum V$：上向きを正。$\sum M$：反時計回りを正。
+        荷重は下向き（重力）が普通なので $\sum V$ では負で入る。反力矢印は
+        <span class="tag-r">ティール</span>で描く。
+      </p>
+    </div>
+
+    <!-- ====================== 3.5) 導出: 単純梁の反力を第一原理から ====================== -->
+    <h2>導出：単純梁の反力を第一原理から</h2>
+    <p>
+      左端 $A$ をピン（$x=0$）、右端 $B$ をローラ（$x=L$）とした単純梁を考える。
+      鉛直集中荷重 $P$ が左端から距離 $a$ の位置に下向きに作用する。水平荷重は無いものとする。
+      前提と符号規約を先に固定してから、釣り合い3式を代数的に展開して反力 $R_A,\ R_B$ を導く。
+    </p>
+
+    <div class="callout info">
+      <p class="callout-title">前提・符号規約・境界条件</p>
+      <ul style="margin:0; padding-left:1.2em;">
+        <li><strong>符号</strong>：$\sum V$ は上向きを正、$\sum M$ は反時計回り（ccw）を正。荷重 $P$ は下向きなので $\sum V$ には $-P$ で入る。</li>
+        <li><strong>反力の仮定向き</strong>：$R_A,\ R_B$ はともに上向き（$+$）と仮定する。結果が負なら実際は下向き。</li>
+        <li><strong>境界条件</strong>：ピン $A$ は水平・鉛直を拘束（$H_A,\ R_A$）、ローラ $B$ は鉛直のみ拘束（$R_B$）。水平荷重が無いので $H_A=0$。</li>
+        <li><strong>未知数</strong>：$H_A,\ R_A,\ R_B$ の3個 ＝ 独立な釣り合い式3本。よって<strong>静定</strong>で一意に解ける。</li>
+      </ul>
+    </div>
+
+    <p><strong>ステップ1：$A$ まわりのモーメント釣り合いで $R_B$ を単独で取り出す。</strong>
+      未知反力 $R_A,\ H_A$ は作用線が $A$ を通るためモーメント腕がゼロで自動的に消え、式に $R_B$ だけが残る。
+      これが「$\sum M$ は任意点で取れる ⇒ 未知数が消える点を選ぶ」の実践だ。</p>
+    <div class="formula">
+      <span class="formula-label">(2)</span>
+      $$ \sum M_A = 0:\quad \underbrace{R_B\cdot L}_{\text{ccw}(+)}\; -\; \underbrace{P\cdot a}_{\text{cw}(-)} \;=\; 0 $$
+    </div>
+    <p>反力 $R_B$ は上向きなので $A$ まわりに反時計回り（腕 $L$）、荷重 $P$ は下向きなので時計回り（腕 $a$）。これを $R_B$ について解くと</p>
+    <div class="formula">
+      <span class="formula-label">(3)</span>
+      $$ R_B \;=\; \frac{P\,a}{L} $$
+    </div>
+
+    <p><strong>ステップ2：鉛直の釣り合いで残る $R_A$ を求める。</strong>
+      上向き反力 $R_A,\ R_B$ と下向き荷重 $P$ の総和がゼロ。</p>
+    <div class="formula">
+      <span class="formula-label">(4)</span>
+      $$ \sum V = 0:\quad R_A + R_B - P = 0
+         \;\;\Longrightarrow\;\;
+         R_A = P - R_B = P - \frac{P a}{L} = \frac{P(L-a)}{L} $$
+    </div>
+    <p>
+      式(3)(4)より、荷重は「近い側の支点により多く」配分される：$a\to L$（荷重が $B$ 直上）で $R_B\to P,\ R_A\to0$、
+      $a\to0$（荷重が $A$ 直上）で $R_A\to P,\ R_B\to0$。これは<strong>てこの原理</strong>（$R_B/R_A = a/(L-a)$）そのものだ。
+      <strong>検算</strong>として $B$ まわりのモーメントを独立に取ると
+      $\sum M_B = -R_A L + P(L-a) = 0 \Rightarrow R_A = P(L-a)/L$ となり式(4)と一致する。
+    </p>
+
+    <p><strong>ステップ3：全長等分布荷重 $w$ の場合。</strong>
+      強度 $w$ の等分布荷重は、合力 $W=wL$ が図心（＝中央 $L/2$）に集中する1つの荷重と等価。
+      式(3)で $P\to wL,\ a\to L/2$ と置換すれば</p>
+    <div class="formula">
+      <span class="formula-label">(5)</span>
+      $$ R_B = \frac{(wL)\cdot (L/2)}{L} = \frac{wL}{2},\qquad
+         R_A = wL - R_B = \frac{wL}{2}
+         \;\;(\text{対称なので } R_A=R_B) $$
+    </div>
+
+    <div class="callout key">
+      <p class="callout-title">導出のまとめ（本章の中核公式）</p>
+      <p style="margin:0;">
+        単純梁・集中荷重：$\ \boxed{R_B=\dfrac{Pa}{L}},\ \boxed{R_A=\dfrac{P(L-a)}{L}}$。
+        全長等分布：$\ \boxed{R_A=R_B=\dfrac{wL}{2}}$。水平荷重が無ければ $H_A=0$。
+        以下のソルバーでは、この導出の各記号（$P,a,L,R_A,R_B$）が図のどこかを引出線で対応づけ、
+        現在値を代入したライブ数式で式(2)→(3)→(4)の流れを追える。
+      </p>
+    </div>
+
+    <!-- ====================== 4) インタラクティブ①: 反力ソルバー ====================== -->
+    <h2>インタラクティブ①：反力ソルバー</h2>
+    <p>
+      スパン $L$ の単純梁（左端 $A$ ピン・右端 $B$ ローラ）。荷重を
+      <strong>集中荷重 $P$</strong> と <strong>等分布荷重 $w$</strong> で切り替え、
+      集中のときは位置 $a$ を<strong>スライダー、または図中の濃赤ハンドルを直接ドラッグ</strong>して動かせる。
+      さらに $P$ の大きさもスライダーで変えられる。
+      反力 <span class="tag-r">$R_A,\ R_B$</span> の<strong>矢印の長さは値に比例して伸縮</strong>し、
+      荷重矢印 $P$ の長さも $P$ に比例する。数値・途中式・下の<strong>代入済みライブ数式</strong>が同時に更新される。
+      図中の記号（$P,\ a,\ L,\ R_A,\ R_B$）は式と同じ記号・同じ色の引出線で対応づけてある。
+    </p>
+
+    <figure class="figure-card">
+      <div class="sv-panel">
+        <svg id="solver" viewBox="0 0 640 260" role="img"
+             aria-label="左ピン右ローラの単純梁に荷重が載り、両端に鉛直反力RA・RBが表示される図。荷重の種類や位置を変えると反力の矢印の長さと数値が更新される。"></svg>
+        <div id="solver-fallback" class="sv-fallback" hidden>
+          図の描画ライブラリ（structviz.js）を読み込めませんでした。数式・本文・反力の数値と途中式は下に表示されます。
+        </div>
+      </div>
+
+      <div class="sv-controls">
+        <div class="sv-control" style="flex-basis:100%;">
+          <label id="s-type-label">荷重の種類</label>
+          <div class="seg" role="group" aria-labelledby="s-type-label">
+            <button type="button" id="s-type-p" aria-pressed="true">集中荷重 P</button>
+            <button type="button" id="s-type-w" aria-pressed="false">等分布荷重 w</button>
+          </div>
+        </div>
+        <div class="sv-control" id="s-pos-control">
+          <label for="s-pos">荷重位置 a <span class="val" id="s-pos-val">2.0 m</span></label>
+          <input class="sv-slider" type="range" id="s-pos" min="0.5" max="5.5" step="0.1" value="2">
+        </div>
+        <div class="sv-control" id="s-mag-control">
+          <label for="s-mag">荷重の大きさ P <span class="val" id="s-mag-val">9.0 kN</span></label>
+          <input class="sv-slider" type="range" id="s-mag" min="2" max="18" step="0.5" value="9">
+        </div>
+        <div class="sv-control">
+          <label for="s-span">スパン L <span class="val" id="s-span-val">6.0 m</span></label>
+          <input class="sv-slider" type="range" id="s-span" min="4" max="9" step="0.5" value="6">
+        </div>
+        <button class="sv-btn ghost" id="s-reset" type="button">既定に戻す</button>
+      </div>
+
+      <div class="sv-readout">
+        <span class="rd"><span class="k">R_A =</span><span class="v num" id="s-ra">—</span></span>
+        <span class="rd"><span class="k">R_B =</span><span class="v num" id="s-rb">—</span></span>
+        <span class="rd"><span class="k">合力（下向き）=</span><span class="v num" id="s-tot">—</span></span>
+      </div>
+      <div class="sv-readout" style="display:block;">
+        <ul class="work">
+          <li><span class="lbl">① ΣM_A = 0 :</span><span id="s-eq-m">—</span></li>
+          <li><span class="lbl">② ΣV = 0 :</span><span id="s-eq-v">—</span></li>
+        </ul>
+      </div>
+
+      <!-- 代入済みライブ数式（現在のスライダー値を式に差し込んで毎回描き直す） -->
+      <div class="sv-readout" style="display:block;">
+        <p style="margin:0 0 4px; font-size:0.85rem; color:var(--text-muted);">式に現在値を代入（<span style="color:#b91c1c;font-weight:700;">濃赤＝入力値</span> / <span style="color:#0d9488;font-weight:700;">ティール＝反力の答え</span>）</p>
+        <div id="s-live-rb" style="overflow-x:auto;">—</div>
+        <div id="s-live-ra" style="overflow-x:auto;">—</div>
+      </div>
+
+      <div class="legend">
+        <span class="chip"><span class="swatch" style="background:var(--c-load)"></span>荷重 P / w（矢印長 ∝ 値）</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-reaction)"></span>反力 R_A, R_B（ティール・上向き・矢印長 ∝ 値）</span>
+        <span class="chip"><span class="swatch line" style="background:var(--text)"></span>梁</span>
+        <span class="chip"><span class="swatch" style="background:var(--text-muted)"></span>引出線（式↔図の対応）</span>
+      </div>
+
+      <figcaption class="fig-caption">
+        <span class="fig-label">図 1</span>
+        反力矢印はティール・上向きで、大きさは矢印そばの数値ラベルで読む。集中荷重を右へ寄せる（$a$ 増）と近い側 $R_B$ が増え、
+        遠い側 $R_A$ が減る。$\sum M_A=0$ で $R_B$ を、$\sum V=0$ で $R_A$ を求める。
+      </figcaption>
+    </figure>
+
+    <div class="callout key">
+      <p class="callout-title">この2式で解ける</p>
+      <p style="margin:0;">
+        集中荷重：$R_B=\dfrac{P\,a}{L}$、$R_A=P-R_B=\dfrac{P(L-a)}{L}$。
+        等分布（全長 $w$）：合力 $wL$ が中央に作用するので $R_A=R_B=\dfrac{wL}{2}$。
+        水平荷重が無いのでピンの水平反力 $H_A=0$。
+      </p>
+    </div>
+
+    <!-- ====================== 5) インタラクティブ②: 支点タイプ切替 ====================== -->
+    <h2>インタラクティブ②：支点タイプ切替と水平荷重</h2>
+    <p>
+      左支点を<strong>ピン⇄固定</strong>、右支点を<strong>ローラ⇄ピン</strong>に切り替え、
+      さらに<strong>水平荷重 $H$</strong>を on/off できる。支点タイプを変えると
+      <span class="tag-r">反力矢印の本数・向き</span>がその場で変わる。未知反力数と
+      「静定/不静定」の判定も表示する。
+    </p>
+
+    <figure class="figure-card">
+      <div class="sv-panel">
+        <svg id="sw" viewBox="0 0 640 280" role="img"
+             aria-label="梁の左右支点の種類を切り替えると、各支点に生じる反力（水平・鉛直・モーメント）の矢印が本数と向きを変えて表示される図。"></svg>
+        <div id="sw-fallback" class="sv-fallback" hidden>
+          図の描画ライブラリを読み込めませんでした。反力の一覧と静定判定は下に表示されます。
+        </div>
+      </div>
+
+      <div class="sv-controls">
+        <div class="sv-control">
+          <label id="sw-left-label">左支点 A</label>
+          <div class="seg" role="group" aria-labelledby="sw-left-label">
+            <button type="button" id="sw-left-pin" aria-pressed="true">ピン</button>
+            <button type="button" id="sw-left-fixed" aria-pressed="false">固定</button>
+          </div>
+        </div>
+        <div class="sv-control">
+          <label id="sw-right-label">右支点 B</label>
+          <div class="seg" role="group" aria-labelledby="sw-right-label">
+            <button type="button" id="sw-right-roller" aria-pressed="true">ローラ</button>
+            <button type="button" id="sw-right-pin" aria-pressed="false">ピン</button>
+          </div>
+        </div>
+        <div class="sv-control">
+          <label id="sw-h-label">水平荷重 H</label>
+          <div class="seg" role="group" aria-labelledby="sw-h-label">
+            <button type="button" id="sw-h-off" aria-pressed="true">なし</button>
+            <button type="button" id="sw-h-on" aria-pressed="false">あり</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="sv-readout">
+        <span class="rd"><span class="k">未知反力数 =</span><span class="v num" id="sw-nr">—</span></span>
+        <span class="rd"><span class="k">釣り合い式数 =</span><span class="v num">3</span></span>
+        <span class="rd"><span class="k">判定：</span><span class="v" id="sw-verdict">—</span></span>
+      </div>
+      <div class="sv-readout" style="display:block;">
+        <ul class="work">
+          <li><span class="lbl">A の反力：</span><span id="sw-ra-list">—</span></li>
+          <li><span class="lbl">B の反力：</span><span id="sw-rb-list">—</span></li>
+        </ul>
+      </div>
+
+      <div class="legend">
+        <span class="chip"><span class="swatch" style="background:var(--c-load)"></span>荷重（鉛直 P / 水平 H）</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-reaction)"></span>反力（V:鉛直・H:水平・M:モーメント）</span>
+      </div>
+
+      <figcaption class="fig-caption">
+        <span class="fig-label">図 2</span>
+        ローラは面直の1本、ピンは水平＋鉛直の2本、固定は水平＋鉛直＋モーメントの3本。
+        未知反力数が3なら静定（3式で解ける）、3を超えると不静定、3未満だと不安定になりうる。
+      </figcaption>
+    </figure>
+
+    <!-- ====================== 6) 解き方の手順 ====================== -->
+    <h2>反力の解き方（3ステップ）</h2>
+    <ol class="steps">
+      <li class="step">
+        <p class="step-title">支点から未知反力を書き出す</p>
+        <p>各支点の種類に応じて反力を仮定（向きも仮に決める）。ピン=$H,V$、ローラ=面直1本、固定=$H,V,M$。合計が3なら静定。</p>
+      </li>
+      <li class="step">
+        <p class="step-title">$\sum M=0$ で1つ求める</p>
+        <p>未知反力が最も多く消える点（例：左支点 $A$）まわりでモーメントを取り、$R_B$ を先に決める。分布荷重は「合力＝面積」を重心位置に置いて計算。</p>
+      </li>
+      <li class="step">
+        <p class="step-title">$\sum V=0$・$\sum H=0$ で残りを求める</p>
+        <p>鉛直の釣り合いで $R_A$、水平の釣り合いで $H_A$ を求める。負の値が出たら仮定した向きが逆だったということ。</p>
+      </li>
+    </ol>
+
+    <div class="callout info">
+      <p class="callout-title">例題：張出し梁</p>
+      <p style="margin:0;">
+        $L=6$ m の単純梁（左ピン $A$・右ローラ $B$）の右端からさらに $1$ m 張り出した先端に $P=6$ kN。
+        $\sum M_A=0:\ R_B\cdot 6 - 6\cdot 7 = 0 \Rightarrow R_B=7$ kN。
+        $\sum V=0:\ R_A = 6 - 7 = -1$ kN（＝下向き $1$ kN。張出し荷重で $A$ が浮こうとするため）。
+      </p>
+    </div>
+
+    <!-- ====================== 7) 演習（quiz） ====================== -->
+    <div class="quiz" id="quiz1">
+      <p class="quiz-q">
+        $L=6$ m の単純梁（左ピン・右ローラ）に、左から $a=2$ m の位置へ集中荷重 $P=9$ kN。
+        右反力 $R_B$ は？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">$6\ \mathrm{kN}$</button>
+        <button class="quiz-opt" type="button" data-correct>$3\ \mathrm{kN}$</button>
+        <button class="quiz-opt" type="button">$4.5\ \mathrm{kN}$</button>
+        <button class="quiz-opt" type="button">$9\ \mathrm{kN}$</button>
+      </div>
+      <p class="quiz-feedback" id="quiz1-fb"></p>
+    </div>
+
+    <div class="quiz" id="quiz2">
+      <p class="quiz-q">
+        平面構造で「未知反力数＝4」のとき、釣り合い3式だけで反力は？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">一意に解ける（静定）</button>
+        <button class="quiz-opt" type="button" data-correct>3式では解けない（不静定）</button>
+        <button class="quiz-opt" type="button">常に不安定で解が存在しない</button>
+      </div>
+      <p class="quiz-feedback" id="quiz2-fb"></p>
+    </div>
+
+    <!-- ====================== 8) まとめ ====================== -->
+    <h2>まとめ</h2>
+    <ul>
+      <li>支点の反力数：<strong>ローラ=1（面直）、ピン=2（水平＋鉛直）、固定=3（水平＋鉛直＋モーメント）</strong>。止めた自由度の数だけ反力が出る。</li>
+      <li>釣り合い3式 $\sum H=0,\ \sum V=0,\ \sum M=0$。平面では独立式は3本。</li>
+      <li>未知反力数＝3なら静定で3式から一意に解ける。$\sum M$ は好きな点で取れるので、未知数が消える点を選ぶ。</li>
+      <li>単純梁の集中荷重：$R_B=\dfrac{Pa}{L},\ R_A=\dfrac{P(L-a)}{L}$。全長等分布：$R_A=R_B=\dfrac{wL}{2}$。</li>
+      <li>反力が負なら仮定した向きが逆。張出し荷重では支点反力が下向き（浮上り）になることもある。</li>
+      <li>次章（第3章 判別）では、未知反力数と釣り合い式数の比較を骨組全体へ拡張し、静定・不静定・不安定を判定する。</li>
+    </ul>
+
+  </main>
+
+  <!-- ==========================================================================
+       章スクリプト
+       - 反力計算は純粋関数に分離（ライブラリ非依存・検算可能）。
+       - 描画は SV 契約に忠実。未読込・例外でも本文/数式/数値/途中式は生かす。
+       ========================================================================== -->
+  <script>
+  (function () {
+    "use strict";
+
+    /* =====================================================================
+       0. モデル定数
+       ===================================================================== */
+    var W = 4;    // 等分布荷重強度 [kN/m]（全長載荷）
+    // ★比例描画の基準値（refMax 的役割）。矢印長 = base_px × (値 / REF)。
+    //   荷重・反力とも同じスケールで描くので「P を 2 倍 → 矢印も約 2 倍」が成立する。
+    var REF_FORCE = 18;   // 力の基準最大値 [kN]（P の上限に一致）
+    var LOAD_MAX_PX = 88; // 基準最大値のときの矢印長 [px]
+    var LOAD_MIN_PX = 14; // 視認のための下限クランプ [px]
+
+    /* =====================================================================
+       1. 反力の純粋計算関数（ライブラリ非依存・検算可能）
+       符号：上向き正・右向き正・反時計回り正。
+       単純梁（左ピンA x=0 / 右ローラB x=L）。
+       ===================================================================== */
+    // 集中荷重 P が左端から距離 a：RB=Pa/L, RA=P(L-a)/L
+    function reactionsPoint(P, a, L) {
+      var RB = P * a / L;
+      var RA = P - RB;              // = P(L-a)/L
+      return { RA: RA, RB: RB, tot: P };
+    }
+    // 全長等分布 w：合力 wL が中央に作用 → RA=RB=wL/2
+    function reactionsUdl(L) {
+      var R = W * L / 2;
+      return { RA: R, RB: R, tot: W * L };
+    }
+    // 力 [kN] → 矢印長 [px]（値に比例、下限クランプで視認性確保）。
+    function forceToPx(val) {
+      var px = LOAD_MAX_PX * Math.abs(val) / REF_FORCE;
+      return Math.max(LOAD_MIN_PX, px);
+    }
+    function svReady() {
+      return (typeof window.SV !== "undefined") && (typeof window.SV.Frame === "function");
+    }
+    function showFallback(svgEl, fbEl) {
+      if (svgEl) svgEl.style.display = "none";
+      if (fbEl) fbEl.hidden = false;
+    }
+    var hasSV = svReady();
+
+    /* =====================================================================
+       2. 理論セクションの支点記号ミニ図（静的）
+       ===================================================================== */
+    function drawSupportGlyph(id, type) {
+      var svg = document.getElementById(id);
+      if (!svg || !hasSV) { if (svg) svg.style.display = "none"; return; }
+      try {
+        SV.clear(svg);
+        var f = SV.Frame(svg, {
+          xDomain: [-1, 1], yDomain: [-0.4, 1.2],
+          padding: { top: 6, right: 6, bottom: 6, left: 6 },
+          width: 90, height: 64, flipY: true
+        });
+        SV.member(f, -0.9, 0.9, 0.9, 0.9, { width: 3 });
+        SV.support(f, 0, 0.9, type);
+      } catch (e) { svg.style.display = "none"; }
+    }
+
+    /* =====================================================================
+       3. インタラクティブ①：反力ソルバー
+       ===================================================================== */
+    var solver = {
+      svg:  document.getElementById("solver"),
+      fb:   document.getElementById("solver-fallback"),
+      pos:  document.getElementById("s-pos"),
+      posV: document.getElementById("s-pos-val"),
+      posC: document.getElementById("s-pos-control"),
+      mag:  document.getElementById("s-mag"),
+      magV: document.getElementById("s-mag-val"),
+      magC: document.getElementById("s-mag-control"),
+      span: document.getElementById("s-span"),
+      spanV:document.getElementById("s-span-val"),
+      btnP: document.getElementById("s-type-p"),
+      btnW: document.getElementById("s-type-w"),
+      reset:document.getElementById("s-reset"),
+      ra:   document.getElementById("s-ra"),
+      rb:   document.getElementById("s-rb"),
+      tot:  document.getElementById("s-tot"),
+      eqM:  document.getElementById("s-eq-m"),
+      eqV:  document.getElementById("s-eq-v"),
+      liveRb: document.getElementById("s-live-rb"),
+      liveRa: document.getElementById("s-live-ra"),
+      type: "point"
+    };
+
+    // 意味色（引出線・強調の直接色）。CSS変数の実値と一致させる。
+    var COL_LOAD = "#b91c1c";      // 荷重（濃赤）
+    var COL_REACTION = "#0d9488";  // 反力（ティール）
+    var COL_DIM = "#52606d";       // 寸法・引出線（灰）
+
+    // 値に比例する上向き反力矢印を自前で描く（SV.reaction は固定長のため使わない）。
+    // 三角矢じりを path で明示的に描くので、値が変われば幾何(head/line)も変わる。
+    function reactionArrowUp(f, x, y, val, label) {
+      var g = SV.el("g", { "class": "sv-reaction ch-reaction" });
+      var px = f.sx(x), py = f.sy(y);
+      var len = forceToPx(val);
+      var y0 = py + len;           // 始点は下、矢じりは作用点(py)で上向き。
+      SV.el("line", { x1: px, y1: y0, x2: px, y2: py + 2,
+        stroke: COL_REACTION, "stroke-width": 3, "stroke-linecap": "round" }, g);
+      // 上向き三角矢じり（頂点が作用点）。
+      SV.el("path", { d: "M" + px + "," + py + " L" + (px - 6) + "," + (py + 11)
+        + " L" + (px + 6) + "," + (py + 11) + " Z", fill: COL_REACTION }, g);
+      if (label != null) {
+        SV.text(g, px + 8, y0 - 4, String(label), { anchor: "start", color: COL_REACTION, size: 12, weight: 700 });
+      }
+      f.add(g);
+      return { y0: y0, py: py, px: px };
+    }
+
+    // 現在の状態を一箇所で組み立てる（純粋・検算しやすい）。
+    function solverState() {
+      var L = parseFloat(solver.span.value);
+      var aMax = L - 0.5;
+      solver.pos.max = String(aMax);
+      var a = Math.min(parseFloat(solver.pos.value), aMax);
+      var P = parseFloat(solver.mag.value);
+      var st = (solver.type === "point") ? reactionsPoint(P, a, L) : reactionsUdl(L);
+      return { L: L, a: a, P: P, st: st };
+    }
+
+    function drawSolver() {
+      var S = solverState();
+      var L = S.L;
+
+      // --- 読み出し・途中式・ライブ数式は常に更新（ライブラリ非依存） ---
+      updateReadouts(S);
+
+      if (!hasSV) return;
+      try {
+        // フレームはスパン L が変わったときだけ作り直す（ドラッグ中は L 不変なので
+        // frame・ハンドルを保持でき、掴んでいる要素が消えない）。
+        var needNewFrame = !solver.frame || solver.frameL !== L;
+        if (needNewFrame) {
+          SV.clear(solver.svg);
+          var f = SV.Frame(solver.svg, {
+            xDomain: [-0.7, L + 0.7], yDomain: [-2.4, 2.8],
+            padding: { top: 34, right: 34, bottom: 44, left: 34 },
+            width: 640, height: 260, flipY: true
+          });
+          solver.frame = f;
+          solver.frameL = L;
+          // 2つの持続グループ: シーン（毎回クリア）とハンドル（保持）。
+          solver.sceneG = SV.el("g", { "class": "ch-scene" }, f.g);
+          solver.handleG = SV.el("g", { "class": "ch-handleg" }, f.g);
+          if (solver.handle && solver.handle.destroy) { solver.handle.destroy(); solver.handle = null; }
+        }
+        renderScene(S);
+        if (SV.renderMath) SV.renderMath(solver.svg);
+      } catch (e) {
+        if (window.console) console.warn("[solver] 描画失敗:", e);
+        hasSV = false;
+        showFallback(solver.svg, solver.fb);
+      }
+    }
+
+    // シーン（部材・支点・荷重・反力・寸法・引出線）を scene グループへ描く。
+    // ハンドルは handleG に置き、ここでは消さない（ドラッグ継続のため）。
+    function renderScene(S) {
+      var f = solver.frame, L = S.L, a = S.a, P = S.P, st = S.st;
+      // scene グループだけをクリア（frame.g そのものは触らない）。
+      SV.clear(solver.sceneG);
+      // frame.add はルート g に足すので、一時的に add 先を sceneG へ差し替える。
+      var origAdd = f.add, origG = f.g;
+      f.add = function (child) { solver.sceneG.appendChild(child); return child; };
+      f.g = solver.sceneG;
+      try {
+        SV.member(f, 0, 0, L, 0);
+        SV.support(f, 0, 0, "pin");
+        SV.support(f, L, 0, "roller");
+        if (solver.type === "point") {
+          SV.pointLoad(f, a, 0, { mag: P, angleDeg: 90, len: forceToPx(P),
+            label: "P = " + P.toFixed(1) + " kN" });
+        } else {
+          drawUdlScaled(f, 0, L, W);
+        }
+        reactionArrowUp(f, 0, 0, st.RA, "R_A = " + st.RA.toFixed(2));
+        reactionArrowUp(f, L, 0, st.RB, "R_B = " + st.RB.toFixed(2));
+        SV.dimension(f, 0, L, -1.9, "L = " + L.toFixed(1) + " m");
+        if (solver.type === "point") SV.dimension(f, 0, a, 2.2, "a = " + a.toFixed(1) + " m");
+        SV.leader(f, 0, 0, -0.5, -0.9, { label: "R_A", color: COL_REACTION, labelAnchor: "end" });
+        SV.leader(f, L, 0, L + 0.5, -0.9, { label: "R_B", color: COL_REACTION });
+        if (solver.type === "point") {
+          SV.leader(f, a, 0, a, 1.55, { label: "P", color: COL_LOAD, labelAnchor: "middle", dashed: true });
+        }
+      } finally {
+        f.add = origAdd; f.g = origG;
+      }
+
+      // --- ドラッグハンドル（集中荷重時のみ）。保持し、位置だけ setPos で更新 ---
+      if (solver.type === "point") {
+        if (!solver.handle) {
+          solver.handle = SV.dragHandle(f, a, 0, {
+            color: "load", label: "ドラッグで a", axis: "x", parent: solver.handleG,
+            bounds: { xMin: 0.5, xMax: L - 0.5 },
+            onDrag: function (mx) {
+              var v = Math.max(0.5, Math.min(L - 0.5, mx));
+              solver.pos.value = String(Math.round(v * 10) / 10);
+              solver.dragging = true;
+              // シーンとライブ数値のみ更新（handle 要素は消さない）。
+              var S2 = solverState();
+              updateReadouts(S2);
+              renderScene(S2);
+              if (SV.renderMath) SV.renderMath(solver.svg);
+            },
+            onEnd: function () { solver.dragging = false; }
+          });
+        } else {
+          solver.handle.setPos(a, 0);
+          if (solver.handleG) solver.handleG.style.display = "";
+        }
+      } else if (solver.handleG) {
+        // 等分布のときはハンドルを隠す。
+        solver.handleG.style.display = "none";
+      }
+    }
+
+    // 読み出し・途中式・ライブ数式のテキスト更新のみ（drawSolver の非SVG部分）。
+    function updateReadouts(S) {
+      var L = S.L, a = S.a, P = S.P, st = S.st;
+      solver.posV.textContent  = a.toFixed(1) + " m";
+      solver.magV.textContent  = P.toFixed(1) + " kN";
+      solver.spanV.textContent = L.toFixed(1) + " m";
+      solver.ra.textContent  = st.RA.toFixed(2) + " kN";
+      solver.rb.textContent  = st.RB.toFixed(2) + " kN";
+      solver.tot.textContent = st.tot.toFixed(2) + " kN";
+      if (solver.type === "point") {
+        solver.eqM.textContent =
+          "R_B·" + L.toFixed(1) + " − " + P.toFixed(1) + "×" + a.toFixed(1) + " = 0"
+          + "  →  R_B = " + P.toFixed(1) + "×" + a.toFixed(1) + " / " + L.toFixed(1)
+          + " = " + st.RB.toFixed(2) + " kN";
+        solver.eqV.textContent =
+          "R_A + R_B − P = 0  →  R_A = " + P.toFixed(1) + " − " + st.RB.toFixed(2)
+          + " = " + st.RA.toFixed(2) + " kN";
+      } else {
+        solver.eqM.textContent =
+          "R_B·" + L.toFixed(1) + " − (" + W + "×" + L.toFixed(1) + ")×" + (L / 2).toFixed(2)
+          + " = 0  →  R_B = wL/2 = " + st.RB.toFixed(2) + " kN";
+        solver.eqV.textContent =
+          "R_A + R_B − wL = 0  →  R_A = wL/2 = " + st.RA.toFixed(2) + " kN";
+      }
+      updateLiveMath(S);
+    }
+
+    // 合力 wL に比例した高さの等分布荷重（自前描画）。値が2倍→矢印も約2倍。
+    function drawUdlScaled(f, x1, x2, w) {
+      var g = SV.el("g", { "class": "sv-udl ch-udl" });
+      var xa = f.sx(x1), xb = f.sx(x2), yb = f.sy(0);
+      var L = x2 - x1;
+      var arrowLen = forceToPx(w * L) * 0.55; // 合力に比例（見やすさで係数）
+      var yTop = yb - arrowLen;
+      SV.el("line", { x1: xa, y1: yTop, x2: xb, y2: yTop, stroke: COL_LOAD, "stroke-width": 1.8 }, g);
+      var n = Math.max(3, Math.round((xb - xa) / 34));
+      for (var i = 0; i <= n; i++) {
+        var xx = xa + ((xb - xa) * i) / n;
+        SV.el("line", { x1: xx, y1: yTop, x2: xx, y2: yb - 2, stroke: COL_LOAD, "stroke-width": 1.8 }, g);
+        SV.el("path", { d: "M" + xx + "," + yb + " L" + (xx - 4) + "," + (yb - 8)
+          + " L" + (xx + 4) + "," + (yb - 8) + " Z", fill: COL_LOAD }, g);
+      }
+      SV.text(g, (xa + xb) / 2, yTop - 6, "w = " + w.toFixed(1) + " kN/m", { anchor: "middle", color: COL_LOAD, size: 12, weight: 600 });
+      f.add(g);
+    }
+
+    // 代入済みライブ数式（SV.mathLive）。集中/等分布で内容を切替。
+    function updateLiveMath(S) {
+      if (!solver.liveRb || !SV.mathLive) return;
+      var L = S.L, a = S.a, P = S.P, st = S.st;
+      var r = function (c, v) { return "\\textcolor{" + c + "}{" + v + "}"; };
+      if (solver.type === "point") {
+        // ΣM_A=0: P·a − R_B·L = 0 → R_B = Pa/L に代入
+        SV.mathLive(solver.liveRb,
+          "R_B=\\dfrac{P\\,a}{L}"
+          + "=\\dfrac{" + r(COL_LOAD, P.toFixed(1)) + "\\cdot " + r(COL_LOAD, a.toFixed(1)) + "}"
+          + "{" + r(COL_LOAD, L.toFixed(1)) + "}"
+          + "=" + r(COL_REACTION, st.RB.toFixed(2)) + "\\ \\text{kN}");
+        SV.mathLive(solver.liveRa,
+          "R_A=\\dfrac{P(L-a)}{L}"
+          + "=\\dfrac{" + r(COL_LOAD, P.toFixed(1)) + "(" + r(COL_LOAD, L.toFixed(1)) + "-" + r(COL_LOAD, a.toFixed(1)) + ")}"
+          + "{" + r(COL_LOAD, L.toFixed(1)) + "}"
+          + "=" + r(COL_REACTION, st.RA.toFixed(2)) + "\\ \\text{kN}");
+      } else {
+        SV.mathLive(solver.liveRb,
+          "R_B=\\dfrac{wL}{2}"
+          + "=\\dfrac{" + r(COL_LOAD, W.toFixed(1)) + "\\cdot " + r(COL_LOAD, L.toFixed(1)) + "}{2}"
+          + "=" + r(COL_REACTION, st.RB.toFixed(2)) + "\\ \\text{kN}");
+        SV.mathLive(solver.liveRa,
+          "R_A=\\dfrac{wL}{2}=R_B=" + r(COL_REACTION, st.RA.toFixed(2)) + "\\ \\text{kN}");
+      }
+    }
+
+    function setSolverType(t) {
+      solver.type = t;
+      var isP = (t === "point");
+      solver.btnP.setAttribute("aria-pressed", isP ? "true" : "false");
+      solver.btnW.setAttribute("aria-pressed", isP ? "false" : "true");
+      solver.pos.disabled = !isP;
+      solver.mag.disabled = !isP;
+      solver.posC.style.opacity = isP ? "1" : "0.45";
+      solver.magC.style.opacity = isP ? "1" : "0.45";
+      // 荷重種別が変わると図の構成（矢印/ハンドル）が変わるので、フレームを
+      // 作り直して確実に再レイアウトする（ハンドルも破棄し再生成）。
+      solver.frameL = null;
+      drawSolver();
+    }
+
+    /* =====================================================================
+       4. インタラクティブ②：支点タイプ切替＋水平荷重
+       ===================================================================== */
+    var sw = {
+      svg: document.getElementById("sw"),
+      fb:  document.getElementById("sw-fallback"),
+      leftPin:   document.getElementById("sw-left-pin"),
+      leftFixed: document.getElementById("sw-left-fixed"),
+      rightRoller: document.getElementById("sw-right-roller"),
+      rightPin:    document.getElementById("sw-right-pin"),
+      hOff: document.getElementById("sw-h-off"),
+      hOn:  document.getElementById("sw-h-on"),
+      nr:   document.getElementById("sw-nr"),
+      verdict: document.getElementById("sw-verdict"),
+      raList:  document.getElementById("sw-ra-list"),
+      rbList:  document.getElementById("sw-rb-list"),
+      left: "pin",     // 'pin' | 'fixed'
+      right: "roller", // 'roller' | 'pin'
+      hLoad: false
+    };
+    var SW_L = 6;      // 固定スパン [m]
+    var SW_P = 10;     // 鉛直荷重 [kN]（中央）
+    var SW_H = 4;      // 水平荷重 [kN]
+
+    function reactionCount(type) {
+      return type === "fixed" ? 3 : (type === "pin" ? 2 : 1); // roller=1
+    }
+    function reactionLabels(type) {
+      if (type === "fixed") return ["H", "V", "M"];
+      if (type === "pin")   return ["H", "V"];
+      return ["V"]; // roller（鉛直支持面なので面直＝鉛直）
+    }
+
+    function drawSwitch() {
+      var nA = reactionCount(sw.left), nB = reactionCount(sw.right);
+      var nr = nA + nB;
+      var verdict = (nr < 3) ? "不安定（式より未知数が少ない）"
+                  : (nr === 3) ? "静定（3式で解ける）"
+                  : "不静定（次数 " + (nr - 3) + "）";
+
+      sw.nr.textContent = String(nr);
+      sw.verdict.textContent = verdict;
+      sw.raList.textContent = reactionLabels(sw.left).join(", ")
+        + "（" + reactionCount(sw.left) + "本）";
+      sw.rbList.textContent = reactionLabels(sw.right).join(", ")
+        + "（" + reactionCount(sw.right) + "本）";
+
+      if (!hasSV) return;
+      try {
+        SV.clear(sw.svg);
+        var L = SW_L;
+        var f = SV.Frame(sw.svg, {
+          xDomain: [-0.9, L + 0.9], yDomain: [-2.2, 2.6],
+          padding: { top: 30, right: 34, bottom: 42, left: 34 },
+          width: 640, height: 280, flipY: true
+        });
+        SV.member(f, 0, 0, L, 0);
+        SV.support(f, 0, 0, sw.left === "fixed" ? "fixed" : "pin");
+        SV.support(f, L, 0, sw.right === "pin" ? "pin" : "roller");
+
+        // 荷重：中央に鉛直 P、任意で梁上に水平 H
+        SV.pointLoad(f, L / 2, 0, { mag: SW_P, angleDeg: 90, label: "P = " + SW_P + " kN" });
+        if (sw.hLoad) {
+          SV.pointLoad(f, L / 2, 0, { mag: SW_H, angleDeg: 0, label: "H = " + SW_H + " kN" });
+        }
+
+        // 反力矢印（支点タイプで本数・向きが変わる）
+        drawSupportReactions(f, 0, 0, sw.left, "A", true);
+        drawSupportReactions(f, L, 0, sw.right, "B", false);
+
+        SV.dimension(f, 0, L, -1.6, "L = " + L + " m");
+        if (SV.renderMath) SV.renderMath(sw.svg);
+      } catch (e) {
+        if (window.console) console.warn("[switch] 描画失敗:", e);
+        hasSV = false;
+        showFallback(sw.svg, sw.fb);
+      }
+    }
+
+    // 支点タイプに応じて反力矢印（H/V/M）を描く。leftSide で水平反力の向きを内向きに。
+    function drawSupportReactions(f, x, y, type, name, leftSide) {
+      // 鉛直反力（全タイプ共通・上向き）
+      SV.reaction(f, x, y, { comp: "V", dir: 1, label: "V_" + name, mag: null });
+      if (type === "pin" || type === "fixed") {
+        // 水平反力（ピン・固定）。左支点は右向き(+1)、右支点は左向き(-1)を既定に。
+        SV.reaction(f, x, y, { comp: "H", dir: leftSide ? 1 : -1, label: "H_" + name, mag: null });
+      }
+      if (type === "fixed") {
+        // モーメント反力（固定のみ）
+        SV.reaction(f, x, y, { comp: "M", dir: 1, label: "M_" + name, mag: null });
+      }
+    }
+
+    function setLeft(t) {
+      sw.left = t;
+      sw.leftPin.setAttribute("aria-pressed", t === "pin" ? "true" : "false");
+      sw.leftFixed.setAttribute("aria-pressed", t === "fixed" ? "true" : "false");
+      drawSwitch();
+    }
+    function setRight(t) {
+      sw.right = t;
+      sw.rightRoller.setAttribute("aria-pressed", t === "roller" ? "true" : "false");
+      sw.rightPin.setAttribute("aria-pressed", t === "pin" ? "true" : "false");
+      drawSwitch();
+    }
+    function setH(on) {
+      sw.hLoad = on;
+      sw.hOff.setAttribute("aria-pressed", on ? "false" : "true");
+      sw.hOn.setAttribute("aria-pressed", on ? "true" : "false");
+      drawSwitch();
+    }
+
+    /* =====================================================================
+       5. イベント配線
+       ===================================================================== */
+    if (solver.pos)  solver.pos.addEventListener("input", drawSolver);
+    if (solver.mag)  solver.mag.addEventListener("input", drawSolver);
+    if (solver.span) solver.span.addEventListener("input", drawSolver);
+    if (solver.btnP) solver.btnP.addEventListener("click", function () { setSolverType("point"); });
+    if (solver.btnW) solver.btnW.addEventListener("click", function () { setSolverType("udl"); });
+    if (solver.reset) solver.reset.addEventListener("click", function () {
+      solver.span.value = "6"; solver.pos.value = "2"; solver.mag.value = "9";
+      if (solver.type !== "point") setSolverType("point"); else drawSolver();
+    });
+
+    if (sw.leftPin)   sw.leftPin.addEventListener("click", function () { setLeft("pin"); });
+    if (sw.leftFixed) sw.leftFixed.addEventListener("click", function () { setLeft("fixed"); });
+    if (sw.rightRoller) sw.rightRoller.addEventListener("click", function () { setRight("roller"); });
+    if (sw.rightPin)    sw.rightPin.addEventListener("click", function () { setRight("pin"); });
+    if (sw.hOff) sw.hOff.addEventListener("click", function () { setH(false); });
+    if (sw.hOn)  sw.hOn.addEventListener("click", function () { setH(true); });
+
+    /* =====================================================================
+       6. 初期化
+       ===================================================================== */
+    function init() {
+      hasSV = svReady();
+      if (!hasSV) {
+        showFallback(solver.svg, solver.fb);
+        showFallback(sw.svg, sw.fb);
+      }
+      drawSupportGlyph("sup-roller", "roller");
+      drawSupportGlyph("sup-pin", "pin");
+      drawSupportGlyph("sup-fixed", "fixed");
+      drawSolver();
+      drawSwitch();
+    }
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", init, { once: true });
+    } else { init(); }
+
+    /* =====================================================================
+       7. 演習の採点
+       ===================================================================== */
+    function wireQuiz(quizId, fbId, feedbackCorrect, feedbackWrong) {
+      var quiz = document.getElementById(quizId);
+      if (!quiz) return;
+      var fb = document.getElementById(fbId);
+      quiz.querySelectorAll(".quiz-opt").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          quiz.querySelectorAll(".quiz-opt").forEach(function (b) {
+            b.classList.remove("correct", "wrong");
+          });
+          var correct = btn.hasAttribute("data-correct");
+          btn.classList.add(correct ? "correct" : "wrong");
+          if (correct) quiz.querySelector(".quiz-opt[data-correct]").classList.add("correct");
+          if (fb) fb.textContent = correct ? feedbackCorrect : feedbackWrong;
+        });
+      });
+    }
+    wireQuiz("quiz1", "quiz1-fb",
+      "正解。ΣM_A=0 より R_B·L = P·a → R_B = Pa/L = 9×2/6 = 3 kN。ΣV=0 で R_A = 9−3 = 6 kN。",
+      "もう一度。ΣM_A=0（A まわり）で R_B·L − P·a = 0 → R_B = Pa/L = 9×2/6 = 3 kN。");
+    wireQuiz("quiz2", "quiz2-fb",
+      "正解。未知数4＞式3 なので不静定（次数1）。3式だけでは反力を一意に決められず、変形の条件が追加で要る。",
+      "違う。未知反力数4は釣り合い式3より多い＝不静定。式が足りず3式だけでは解けない（不安定ではない）。");
+  })();
+  </script>
+
+</body>
+</html>

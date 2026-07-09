@@ -1,0 +1,924 @@
+<!DOCTYPE html>
+<!-- ============================================================================
+     第10章 曲げ・せん断応力度
+     曲げ応力度 σ=M/Z=(M/I)y（直線分布）と、せん断応力度 τ=Q·S(y)/(I·b)（矩形は
+     放物線分布）を可視化し、軸力＋曲げの組合せ応力度で中立軸が移動する様子を体感する。
+     骨格は chapters/_template.html / ch04 に準拠。
+     ============================================================================ -->
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>10章 曲げ・せん断応力度 | 構造力学ビジュアル教科書</title>
+
+  <!-- KaTeX（数式）: CSS → JS本体 → auto-render の順で読む -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+
+  <!-- 自作アセット（相対パスは ../assets/） -->
+  <link rel="stylesheet" href="../assets/common.css">
+  <script defer src="../assets/structviz.js"></script>
+  <script defer src="../assets/katex-setup.js"></script>
+
+  <!-- デモ固有の微調整のみ（新デザインは作らない） -->
+  <style>
+    .sv-panel text { font-family: var(--font-sans); }
+    .sv-fallback {
+      margin: var(--sp-3); padding: var(--sp-4);
+      border: 1px dashed var(--border-strong); border-radius: var(--r-md);
+      color: var(--text-muted); font-size: 0.9rem; background: var(--bg-subtle);
+    }
+    /* インライン意味色ラベル（色だけに頼らないための併記） */
+    .tag-sigma { color: var(--c-tension);     font-weight: 700; }  /* 曲げ縁応力度 σ（引張=青を代表色に） */
+    .tag-tau   { color: var(--c-shear);       font-weight: 700; }  /* せん断応力度 τ */
+    .tag-comp  { color: var(--c-compression); font-weight: 700; }  /* 圧縮 */
+    .tag-ten   { color: var(--c-tension);     font-weight: 700; }  /* 引張 */
+    .tag-n     { color: var(--c-axial);       font-weight: 700; }  /* 軸力 N */
+    .tag-m     { color: var(--c-moment);      font-weight: 700; }  /* 曲げ M */
+  </style>
+</head>
+
+<!-- data-katex-auto: 読み込み完了後に本文の $...$ を自動描画（katex-setup.js） -->
+<body data-katex-auto>
+
+  <!-- ==========================================================================
+       サイトヘッダ（固定）
+       ========================================================================== -->
+  <header class="site-header">
+    <div class="brand"><span class="ch-no">10章</span>曲げ・せん断応力度</div>
+    <nav>
+      <a class="nav-btn" href="../index.html">ホーム</a>
+      <a class="nav-btn" href="ch09_section-properties.html">← 前章</a>
+      <a class="nav-btn" href="ch11_deflection.html">次章 →</a>
+    </nav>
+  </header>
+
+  <main class="content">
+
+    <!-- ====================== 1) 導入 ====================== -->
+    <h1>曲げ・せん断応力度</h1>
+    <p class="lead">
+      断面力（第4章の <span class="tag-m">M</span>・<span class="tag-tau">Q</span>・<span class="tag-n">N</span>）は
+      断面全体をまとめた「合力」だった。ここではそれを断面内の各点でどれだけの力が働くか＝<strong>応力度</strong>
+      $[\mathrm{N/mm^2}=\mathrm{MPa}]$ に分解する。曲げモーメント $M$ は高さ方向に<strong>直線分布</strong>する
+      <span class="tag-sigma">曲げ応力度 $\sigma$</span> を、せん断力 $Q$ は矩形断面で<strong>放物線分布</strong>する
+      <span class="tag-tau">せん断応力度 $\tau$</span> を生む。最後に軸力と曲げを重ねた<strong>組合せ応力度</strong>を見る。
+    </p>
+
+    <!-- ====================== 2) 理論: 曲げ応力度 ====================== -->
+    <h2>理論①：曲げ応力度 σ = M/Z = (M/I)·y — 第一原理からの導出</h2>
+
+    <div class="callout info">
+      <p class="callout-title">前提・符号規約・境界条件</p>
+      <ul style="margin:0; padding-left:1.2em;">
+        <li><strong>平面保持の仮定</strong>：曲げ後も断面は平面のまま（Euler–Bernoulli）。</li>
+        <li>材料は<strong>線形弾性</strong>（フック $\sigma=E\varepsilon$）、断面は対称。</li>
+        <li>符号：中立軸から測る座標 $y$ は<strong>上向きを正</strong>。$M>0$ は下側引張（下縁が伸びる）。</li>
+        <li>境界条件：中立軸（図心を通る軸）で $\varepsilon=0,\ \sigma=0$。</li>
+      </ul>
+    </div>
+
+    <p>
+      <strong>① 幾何（平面保持）</strong>：曲率半径 $\rho$ で曲がった微小区間 $dx$ を考える。中立軸から距離
+      $y$ の繊維の伸びは $y\,d\theta$、元の長さは $dx=\rho\,d\theta$。よってひずみは $y$ に比例する。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(1)</span>
+      $$ \varepsilon(y)=\frac{y\,d\theta}{\rho\,d\theta}=\frac{y}{\rho} $$
+    </div>
+    <p><strong>② 材料則（フック）</strong>：応力度もそのまま $y$ に比例する（＝直線分布の起源）。</p>
+    <div class="formula">
+      <span class="formula-label">(2)</span>
+      $$ \sigma(y)=E\,\varepsilon(y)=\frac{E}{\rho}\,y $$
+    </div>
+    <p>
+      <strong>③ 軸方向の釣り合い</strong>：軸力ゼロ（純曲げ）なら $\displaystyle\int_A \sigma\,dA=\frac{E}{\rho}\int_A y\,dA=0$。
+      これは $\int_A y\,dA=0$、すなわち<strong>中立軸が図心を通る</strong>ことを意味する（境界条件の根拠）。
+    </p>
+    <p>
+      <strong>④ モーメントの釣り合い</strong>：内部応力度が作るモーメントの総和が外力 $M$ に等しい。
+      ここで $\displaystyle\int_A y^2\,dA=I$（断面二次モーメント）が現れる。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(3)</span>
+      $$ M=\int_A \sigma\,y\,dA=\frac{E}{\rho}\int_A y^2\,dA=\frac{E}{\rho}\,I
+         \;\;\Longrightarrow\;\; \frac{E}{\rho}=\frac{M}{I} $$
+    </div>
+    <p>
+      <strong>⑤ (2) と (3) を結合</strong>して $E/\rho$ を消すと、応力度が断面力 $M$ だけで書ける。
+      縁（$y=\pm h/2$）を代入すれば断面係数 $Z=I/y_{\max}$ による縁応力度になる。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(4)</span>
+      $$ \boxed{\ \sigma(y)=\frac{M}{I}\,y\ },\qquad
+         \sigma_{\max}=\frac{M}{I}\cdot\frac{h}{2}=\frac{M}{Z},\qquad
+         Z=\frac{I}{y_{\max}} $$
+    </div>
+    <p>
+      $I$ は断面二次モーメント、$Z=I/y_{\max}$ は<strong>断面係数</strong>（第9章）。
+      縁応力度は $\sigma=M/Z$ の1本で決まる。矩形 $b\times h$ なら
+      $I=\dfrac{bh^3}{12}$、$Z=\dfrac{bh^2}{6}$。式(1)→(4)の各ステップで
+      「平面保持 → フック → 図心 → $M$ との釣り合い」と論理が一本に通っていることに注目。
+    </p>
+    <div class="callout key">
+      <p class="callout-title">要点：曲げ応力度</p>
+      <ul style="margin:0; padding-left:1.2em;">
+        <li>分布は<strong>直線</strong>。中立軸で $0$、上下縁で最大 $\pm\sigma_{\max}$。</li>
+        <li>下側引張の曲げ（$M>0$）なら下縁が<span class="tag-ten">引張（＋）</span>、上縁が<span class="tag-comp">圧縮（−）</span>。</li>
+        <li>縁応力度 $\sigma_{\max}=M/Z$。断面を強くする＝$Z$ を大きくすること。</li>
+      </ul>
+    </div>
+
+    <!-- ====================== 3) 理論: せん断応力度 ====================== -->
+    <h2>理論②：せん断応力度 τ = Q·S(y)/(I·b) — 要素の水平釣り合いから</h2>
+    <p>
+      せん断力 $Q$ は断面内に $\tau$ を生む。導出の鍵は「曲げ応力度が $x$ 方向に変化すると、
+      切り出した<strong>ブロックの上下面に働く曲げ応力度の差</strong>が生じ、それを打ち消すように水平せん断が現れる」という
+      <strong>水平方向（軸方向）の釣り合い</strong>である。
+    </p>
+    <p>
+      <strong>① ブロックを切り出す</strong>：微小長さ $dx$ の梁片から、高さ $y$ より上の部分（縁側）を切り出す。
+      左面・右面には曲げ応力度 $\sigma=\dfrac{M}{I}\eta$ と $\sigma+d\sigma=\dfrac{M+dM}{I}\eta$ が働く。
+      その差の合力（水平方向）は、
+    </p>
+    <div class="formula">
+      <span class="formula-label">(5)</span>
+      $$ dF=\int_{y}^{h/2}\frac{dM}{I}\,\eta\,b\,d\eta
+           =\frac{dM}{I}\int_{y}^{h/2} b\,\eta\,d\eta
+           =\frac{dM}{I}\,S(y),\qquad
+         S(y)=\int_{y}^{h/2} b\,\eta\,d\eta $$
+    </div>
+    <p>
+      <strong>② 水平釣り合い</strong>：この差 $dF$ を、切断面（幅 $b$、長さ $dx$）に生じる水平せん断応力度 $\tau$ が
+      $\tau\,b\,dx$ で受け持つ。$dF=\tau\,b\,dx$ とおき、$\tau$ について解く。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(6)</span>
+      $$ \tau\,b\,dx=\frac{dM}{I}\,S(y)
+         \;\;\Longrightarrow\;\;
+         \tau(y)=\frac{1}{I\,b}\frac{dM}{dx}\,S(y)
+                =\boxed{\ \frac{Q\,S(y)}{I\,b}\ }
+         \quad\left(Q=\frac{dM}{dx}\right) $$
+    </div>
+    <p>
+      最後に $\dfrac{dM}{dx}=Q$（第4章：せん断力＝曲げの傾き）を使った。<strong>相反性</strong>により
+      水平せん断応力度と鉛直せん断応力度は等しいので、これがそのまま断面内の $\tau(y)$ になる。
+    </p>
+    <p>
+      <strong>③ 矩形へ代入</strong>：$\displaystyle S(y)=\int_{y}^{h/2} b\,\eta\,d\eta
+      =\dfrac{b}{2}\!\left(\dfrac{h^2}{4}-y^2\right)$ と $A=bh,\ I=\dfrac{bh^3}{12}$ を(6)に入れると
+      <strong>放物線分布</strong>になり、中立軸 $y=0$ で最大：
+    </p>
+    <div class="formula">
+      <span class="formula-label">(7)</span>
+      $$ \tau(y)=\frac{Q}{I\,b}\cdot\frac{b}{2}\!\left(\frac{h^2}{4}-y^2\right)
+              =\frac{3Q}{2A}\!\left(1-\left(\frac{2y}{h}\right)^{2}\right),\qquad
+         \tau_{\max}=\frac{3}{2}\,\frac{Q}{A}=1.5\,\frac{Q}{A}\;(\text{中立軸}) $$
+    </div>
+    <div class="callout info">
+      <p class="callout-title">断面形と τ_max の割増係数</p>
+      <ul style="margin:0; padding-left:1.2em;">
+        <li>矩形：$\tau_{\max}=1.5\,\dfrac{Q}{A}$（中立軸で最大、縁でゼロ）。</li>
+        <li>円形：$\tau_{\max}=\dfrac{4}{3}\,\dfrac{Q}{A}\approx1.33\,\dfrac{Q}{A}$。</li>
+        <li>曲げの $\sigma$ は縁で最大なのに対し、せん断の $\tau$ は<strong>中立軸で最大</strong>（対照的）。</li>
+      </ul>
+    </div>
+
+    <!-- ====================== 4) 理論: 組合せ応力度 ====================== -->
+    <h2>理論③：組合せ応力度 σ = N/A ± M/Z</h2>
+    <p>
+      軸力 $N$ による一様応力度 $N/A$ に、曲げ $M$ による直線分布 $\pm M/Z$ を重ね合わせる。
+      直線分布の全体が上下に平行移動（シフト）し、中立軸（$\sigma=0$ の高さ）が図心からずれる。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(8)</span>
+      $$ \sigma=\frac{N}{A}\pm\frac{M}{Z},\qquad
+         \sigma_{\text{上縁}}=\frac{N}{A}-\frac{M}{Z},\quad
+         \sigma_{\text{下縁}}=\frac{N}{A}+\frac{M}{Z} $$
+    </div>
+    <p>
+      引張軸力を正とし、下側引張の曲げを正とする。$|N/A|$ が $|M/Z|$ を上回ると断面全体が同符号になり、
+      中立軸は断面外へ出る（全断面引張または全断面圧縮）。
+    </p>
+
+    <!-- ====================== 5) インタラクティブ①: 応力度分布ビューア ====================== -->
+    <h2>インタラクティブ①：応力度分布ビューア（σ 直線 vs τ 放物線）</h2>
+    <p>
+      矩形断面 $b=100\,\mathrm{mm}$、$h=200\,\mathrm{mm}$（$A=20000\,\mathrm{mm^2}$、$Z=6.667\times10^{5}\,\mathrm{mm^3}$）。
+      $M$ を動かすと左側の<span class="tag-sigma">曲げ応力度 $\sigma$</span>が直線分布（縁で最大）で、
+      $Q$ を動かすと右側の<span class="tag-tau">せん断応力度 $\tau$</span>が放物線分布（中立軸で最大）で更新される。
+      <strong>荷重を2倍にすれば分布の振幅もほぼ2倍</strong>になる（高さは固定基準 $\mathrm{refMax}$ でスケール）。
+      図中の<strong>丸いハンドルを上下にドラッグ</strong>すると着目高さ $y$ が動き、その位置の
+      $\sigma(y)$・$\tau(y)$ が下に表示される。<strong>σ は直線・τ は放物線</strong>という形の違いを見比べよう。
+    </p>
+
+    <figure class="figure-card">
+      <div class="sv-panel">
+        <svg id="dist" viewBox="0 0 680 360" role="img"
+             aria-label="矩形断面の高さ方向に、左は曲げ応力度σの直線分布（中立軸でゼロ、縁で最大）、右はせん断応力度τの放物線分布（中立軸で最大、縁でゼロ）を並べて表示する図。MとQのスライダーで各分布が更新される。"></svg>
+        <div id="dist-fallback" class="sv-fallback" hidden>
+          図の描画ライブラリ（structviz.js）を読み込めませんでした。数式・本文・数値は下に表示されます。
+        </div>
+      </div>
+
+      <div class="sv-controls">
+        <div class="sv-control">
+          <label for="m1">曲げモーメント M <span class="val" id="m1-val">50 kN·m</span></label>
+          <input class="sv-slider" type="range" id="m1" min="0" max="100" step="1" value="50">
+        </div>
+        <div class="sv-control">
+          <label for="q1">せん断力 Q <span class="val" id="q1-val">60 kN</span></label>
+          <input class="sv-slider" type="range" id="q1" min="0" max="120" step="1" value="60">
+        </div>
+        <button class="sv-btn ghost" id="reset1" type="button">最大 M・Q ⇄ 検算値</button>
+      </div>
+
+      <div class="sv-readout">
+        <span class="rd"><span class="k">σ_max = M/Z =</span><span class="v num" id="sigmax">—</span></span>
+        <span class="rd"><span class="k">τ_max = 1.5 Q/A =</span><span class="v num" id="taumax">—</span></span>
+        <span class="rd"><span class="k">τ_平均 = Q/A =</span><span class="v num" id="tauavg">—</span></span>
+        <span class="rd"><span class="k">着目 y =</span><span class="v num" id="probe-y">—</span></span>
+        <span class="rd"><span class="k">σ(y) =</span><span class="v num" id="probe-sig">—</span></span>
+        <span class="rd"><span class="k">τ(y) =</span><span class="v num" id="probe-tau">—</span></span>
+      </div>
+
+      <!-- ライブ数式（読み仮名）: 現在のスライダー値を代入した計算過程を毎回描き直す -->
+      <div class="formula" style="background:var(--bg-subtle);">
+        <div id="live-sig" style="min-height:2.2em;">σ_max = M/Z</div>
+        <div id="live-tau" style="min-height:2.2em;">τ_max = 1.5·Q/A</div>
+      </div>
+
+      <div class="legend">
+        <span class="chip"><span class="swatch" style="background:var(--c-tension)"></span>引張側 σ（＋）</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-compression)"></span>圧縮側 σ（−）</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-shear)"></span>せん断応力度 τ</span>
+        <span class="chip"><span class="swatch line" style="background:var(--text-muted)"></span>中立軸</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-load)"></span>ドラッグ可能な着目点 y</span>
+      </div>
+
+      <figcaption class="fig-caption">
+        <span class="fig-label">図 1</span>
+        左：<span class="tag-sigma">σ の直線分布</span>（縁で $\pm M/Z$、中立軸で $0$）。
+        右：<span class="tag-tau">τ の放物線分布</span>（中立軸で $1.5\,Q/A$、縁で $0$）。
+        断面高さは共通で、応力度の大きさを横方向に描いている。
+      </figcaption>
+    </figure>
+
+    <!-- ====================== 6) インタラクティブ②: 組合せ応力度 ====================== -->
+    <h2>インタラクティブ②：組合せ応力度 σ = N/A ± M/Z</h2>
+    <p>
+      同じ矩形断面に、軸力 $N$（引張正）と曲げ $M$ を同時に作用させる。
+      $N$ だけの一様分布（$N/A$）に $M$ の直線分布を重ねると、直線が横に<strong>シフト</strong>し、
+      中立軸（$\sigma=0$ の高さ）が図心から移動する。$|N/A|>|M/Z|$ になると中立軸は断面外へ出る。
+    </p>
+
+    <figure class="figure-card">
+      <div class="sv-panel">
+        <svg id="combo" viewBox="0 0 680 360" role="img"
+             aria-label="矩形断面に軸力Nと曲げMを重ねた組合せ応力度。左に軸力分布N/A、中央に曲げ分布±M/Z、右に合成分布N/A±M/Zを表示し、合成では中立軸が図心から移動する。NとMのスライダーで更新される。"></svg>
+        <div id="combo-fallback" class="sv-fallback" hidden>
+          図の描画ライブラリを読み込めませんでした。合成応力度の式と数値は下に表示されます。
+        </div>
+      </div>
+
+      <div class="sv-controls">
+        <div class="sv-control">
+          <label for="n2">軸力 N（引張＋） <span class="val" id="n2-val">400 kN</span></label>
+          <input class="sv-slider" type="range" id="n2" min="-800" max="800" step="10" value="400">
+        </div>
+        <div class="sv-control">
+          <label for="m2">曲げモーメント M <span class="val" id="m2-val">50 kN·m</span></label>
+          <input class="sv-slider" type="range" id="m2" min="-100" max="100" step="1" value="50">
+        </div>
+        <button class="sv-btn ghost" id="reset2" type="button">純曲げ（N=0）⇄ N+M</button>
+      </div>
+
+      <div class="sv-readout">
+        <span class="rd"><span class="k">N/A =</span><span class="v num" id="na">—</span></span>
+        <span class="rd"><span class="k">M/Z =</span><span class="v num" id="mz">—</span></span>
+        <span class="rd"><span class="k">σ_上縁 = N/A − M/Z =</span><span class="v num" id="stop">—</span></span>
+        <span class="rd"><span class="k">σ_下縁 = N/A + M/Z =</span><span class="v num" id="sbot">—</span></span>
+        <span class="rd"><span class="k">中立軸 y₀ =</span><span class="v num" id="y0">—</span></span>
+      </div>
+
+      <div class="legend">
+        <span class="chip"><span class="swatch" style="background:var(--c-axial)"></span>軸力分布 N/A</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-moment)"></span>曲げ分布 ±M/Z</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-tension)"></span>合成 引張（＋）</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-compression)"></span>合成 圧縮（−）</span>
+        <span class="chip"><span class="swatch line" style="background:var(--text-muted)"></span>中立軸 y₀</span>
+      </div>
+
+      <figcaption class="fig-caption">
+        <span class="fig-label">図 2</span>
+        左：一様な<span class="tag-n">軸力分布 $N/A$</span>。中：<span class="tag-m">曲げ分布 $\pm M/Z$</span>。
+        右：<strong>合成 $\sigma=N/A\pm M/Z$</strong>。直線が横にシフトし、$\sigma=0$ となる中立軸 $y_0$ が移動する。
+      </figcaption>
+    </figure>
+
+    <!-- ====================== 7) 解き方の手順 ====================== -->
+    <h2>応力度を求める手順</h2>
+    <ol class="steps">
+      <li class="step">
+        <p class="step-title">断面の性質を用意する</p>
+        <p>図心・$A$・$I$・$Z=I/y_{\max}$ を求める（第9章）。矩形なら $I=\dfrac{bh^3}{12}$、$Z=\dfrac{bh^2}{6}$。</p>
+      </li>
+      <li class="step">
+        <p class="step-title">曲げ応力度 σ を求める</p>
+        <p>着目断面の $M$ から $\sigma(y)=\dfrac{M}{I}y$、縁応力度 $\sigma_{\max}=\dfrac{M}{Z}$。直線分布として作図。</p>
+      </li>
+      <li class="step">
+        <p class="step-title">せん断応力度 τ を求める</p>
+        <p>$S(y)$ を計算し $\tau(y)=\dfrac{Q\,S(y)}{I\,b}$。矩形は放物線で $\tau_{\max}=1.5\dfrac{Q}{A}$（中立軸）。</p>
+      </li>
+      <li class="step">
+        <p class="step-title">必要なら組合せる</p>
+        <p>軸力があれば $\sigma=\dfrac{N}{A}\pm\dfrac{M}{Z}$ で上下縁応力度を評価。中立軸の位置も確認。</p>
+      </li>
+    </ol>
+
+    <!-- ====================== 8) 演習（quiz） ====================== -->
+    <div class="quiz" id="quiz1">
+      <p class="quiz-q">
+        矩形断面 $b=100$, $h=200\,\mathrm{mm}$（$Z=6.667\times10^{5}\,\mathrm{mm^3}$）に $M=50\,\mathrm{kN\cdot m}$ が作用するときの縁応力度 $\sigma_{\max}$ は？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">$37.5\ \mathrm{MPa}$</button>
+        <button class="quiz-opt" type="button" data-correct>$75\ \mathrm{MPa}$</button>
+        <button class="quiz-opt" type="button">$150\ \mathrm{MPa}$</button>
+        <button class="quiz-opt" type="button">$4.5\ \mathrm{MPa}$</button>
+      </div>
+      <p class="quiz-feedback" id="quiz1-fb"></p>
+    </div>
+
+    <div class="quiz" id="quiz2">
+      <p class="quiz-q">
+        矩形断面のせん断応力度 $\tau$ について<strong>正しい</strong>のはどれ？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">縁で最大、中立軸でゼロ（曲げと同じ形）</button>
+        <button class="quiz-opt" type="button" data-correct>中立軸で最大 $1.5\,Q/A$、縁でゼロの放物線分布</button>
+        <button class="quiz-opt" type="button">断面内で一様に $Q/A$</button>
+      </div>
+      <p class="quiz-feedback" id="quiz2-fb"></p>
+    </div>
+
+    <!-- ====================== 9) まとめ ====================== -->
+    <h2>まとめ</h2>
+    <ul>
+      <li><span class="tag-sigma">曲げ応力度</span>：$\sigma(y)=\dfrac{M}{I}y$。<strong>直線分布</strong>、中立軸で $0$、縁で最大 $\sigma_{\max}=M/Z$。</li>
+      <li><span class="tag-tau">せん断応力度</span>：$\tau=\dfrac{Q\,S(y)}{I\,b}$。矩形は<strong>放物線分布</strong>で $\tau_{\max}=1.5\dfrac{Q}{A}$（中立軸）、円形は $\dfrac{4}{3}\dfrac{Q}{A}$。</li>
+      <li>$\sigma$ は縁で最大、$\tau$ は中立軸で最大（対照的）。</li>
+      <li>組合せ：$\sigma=\dfrac{N}{A}\pm\dfrac{M}{Z}$。直線分布がシフトし中立軸が移動。$|N/A|>|M/Z|$ で中立軸は断面外。</li>
+      <li>検算：$b{=}100,h{=}200 \Rightarrow Z{=}6.667\times10^{5}$。$M{=}50\,\mathrm{kN\cdot m}\Rightarrow\sigma{=}75\,\mathrm{MPa}$。$Q{=}60\,\mathrm{kN}\Rightarrow\tau_{\max}{=}4.5\,\mathrm{MPa}$。</li>
+      <li>次章（第11章 はりのたわみ）では、この応力度の元となる曲げが部材をどれだけ変形させるかを扱う。</li>
+    </ul>
+
+  </main>
+
+  <!-- ==========================================================================
+       章スクリプト
+       - 応力度の計算は純粋関数に分離（ライブラリ非依存・検算可能）。
+       - 描画は SV 契約に忠実。未読込・例外でも本文/数式/数値は生かす。
+       ========================================================================== -->
+  <script>
+  (function () {
+    "use strict";
+
+    /* =====================================================================
+       0. 断面定数（矩形 b×h）と単位系
+       単位: 長さ mm、力 N、モーメント N·mm、応力度 N/mm²=MPa。
+       UI は M[kN·m], Q[kN], N[kN] で受け、内部で N·mm / N へ換算する。
+       ===================================================================== */
+    var B = 100;                 // 幅 b [mm]
+    var H = 200;                 // 高さ h [mm]
+    var A = B * H;               // 断面積 [mm²] = 20000
+    var I = B * H * H * H / 12;  // 断面二次モーメント [mm⁴] = 6.6667e7
+    var Z = I / (H / 2);         // 断面係数 [mm³] = 6.6667e5
+    // 換算係数
+    var KNM_TO_NMM = 1e6;        // 1 kN·m = 1e6 N·mm
+    var KN_TO_N = 1e3;           // 1 kN   = 1e3 N
+
+    /* =====================================================================
+       1. 純粋計算関数（ライブラリ非依存・検算可能）
+       ===================================================================== */
+
+    // 曲げ応力度 σ(y) = M/I · y   [MPa]（M は N·mm, y は mm）
+    function sigmaBending(M_Nmm, y) { return M_Nmm / I * y; }
+    // 縁応力度 σ_max = M/Z  [MPa]
+    function sigmaMax(M_Nmm) { return M_Nmm / Z; }
+
+    // 矩形の断面一次モーメント S(y) = (b/2)(h²/4 − y²)  [mm³]
+    function firstMoment(y) { return (B / 2) * (H * H / 4 - y * y); }
+    // せん断応力度 τ(y) = Q·S(y)/(I·b)  [MPa]（Q は N）
+    function tauShear(Q_N, y) { return Q_N * firstMoment(y) / (I * B); }
+    // τ_max = 1.5 Q/A  [MPa]（中立軸 y=0）
+    function tauMax(Q_N) { return 1.5 * Q_N / A; }
+
+    // 組合せ σ(y) = N/A + (M/I)·y  [MPa]（下側 y>0 を引張正、下側引張の M>0）
+    function sigmaCombined(N_N, M_Nmm, y) { return N_N / A + M_Nmm / I * y; }
+
+    /* =====================================================================
+       1b. 固定基準（refMax 相当）= 「数字だけ動いて図が動かない」を撲滅する要
+       各スライダーの最大値に対応する応力度を固定基準にし、分布の横幅を
+       s/REF でマップする。値が大きいほど図が横に広がる＝振幅が比例して増える。
+       毎回オートフィットしない（＝基準は定数）。
+       ===================================================================== */
+    var M1_MAX = 100, Q1_MAX = 120;                 // 図①スライダー上限 [kN·m], [kN]
+    var SREF = sigmaMax(M1_MAX * KNM_TO_NMM);       // σ の固定基準 = 150 MPa
+    var TREF = tauMax(Q1_MAX * KN_TO_N);            // τ の固定基準 = 9.0 MPa
+    // 図②（組合せ）の固定基準：N,M 上限での縁応力度スケール。
+    var N2_MAX = 800, M2_MAX = 100;
+    var CREF = Math.abs(N2_MAX * KN_TO_N / A) + Math.abs(M2_MAX * KNM_TO_NMM / Z); // = 40+150=190 MPa
+
+    // ライブ数式用の色つき数値ヘルパ（代入値=濃赤 / 結果=青）。
+    var CT = "#b91c1c", CR = "#2563eb";
+    function texVal(v) { return "\\textcolor{" + CT + "}{" + v + "}"; }
+    function texRes(v) { return "\\textcolor{" + CR + "}{" + v + "}"; }
+    // ライブ数式を描く（SV.mathLive→KaTeX直接→生テキスト の三段フォールバック）。
+    function drawLive(el, latex) {
+      if (!el) return;
+      if (window.SV && typeof SV.mathLive === "function") { SV.mathLive(el, latex); return; }
+      if (window.katex && typeof katex.render === "function") {
+        try { katex.render(latex, el, { displayMode: true, throwOnError: false }); return; } catch (e) {}
+      }
+      el.textContent = latex;
+    }
+
+    /* =====================================================================
+       2. 共通ユーティリティ
+       ===================================================================== */
+    function svReady() {
+      return (typeof window.SV !== "undefined") && (typeof window.SV.Frame === "function");
+    }
+    var hasSV = svReady();
+    function showFallback(svgEl, fbEl) {
+      if (svgEl) svgEl.style.display = "none";
+      if (fbEl) fbEl.hidden = false;
+    }
+
+    /* =====================================================================
+       3. インタラクティブ①：応力度分布ビューア
+       左に σ（直線・高さ方向）、右に τ（放物線・高さ方向）を並べる。
+       断面高さ h をモデル y[-h/2, h/2] に、応力度を横方向モデル x に取る。
+       ===================================================================== */
+    var distSvg = document.getElementById("dist");
+    var distFb  = document.getElementById("dist-fallback");
+    var m1El = document.getElementById("m1"), m1Val = document.getElementById("m1-val");
+    var q1El = document.getElementById("q1"), q1Val = document.getElementById("q1-val");
+    var reset1 = document.getElementById("reset1");
+    var out1 = {
+      sig: document.getElementById("sigmax"),
+      tau: document.getElementById("taumax"),
+      avg: document.getElementById("tauavg"),
+      py:  document.getElementById("probe-y"),
+      psig: document.getElementById("probe-sig"),
+      ptau: document.getElementById("probe-tau")
+    };
+    var liveSig = document.getElementById("live-sig");
+    var liveTau = document.getElementById("live-tau");
+    // 着目高さ y（ドラッグ状態）。断面内 [-h/2, h/2]。初期は中立軸上（0）。
+    var probeY = 0;
+
+    function drawDist() {
+      var Mkn = parseFloat(m1El.value);     // [kN·m]
+      var Qkn = parseFloat(q1El.value);     // [kN]
+      var M = Mkn * KNM_TO_NMM;             // [N·mm]
+      var Q = Qkn * KN_TO_N;               // [N]
+      var sMax = sigmaMax(M);               // [MPa]
+      var tMax = tauMax(Q);                 // [MPa]
+      var tAvg = Q / A;                     // [MPa]
+
+      // 着目点の応力度（描画座標は上向き+y。物理では y>0=上側=圧縮なので σ は -y で評価）。
+      var sigAtY = sigmaBending(M, -probeY);  // [MPa] 上側で圧縮(−)、下側で引張(+)
+      var tauAtY = tauShear(Q, probeY);       // [MPa] 放物線（中立軸で最大）
+
+      // --- 読み出しは常に更新（ライブラリ非依存） ---
+      m1Val.textContent = Mkn.toFixed(0) + " kN·m";
+      q1Val.textContent = Qkn.toFixed(0) + " kN";
+      out1.sig.textContent = sMax.toFixed(2) + " MPa";
+      out1.tau.textContent = tMax.toFixed(2) + " MPa";
+      out1.avg.textContent = tAvg.toFixed(2) + " MPa";
+      out1.py.textContent  = probeY.toFixed(0) + " mm";
+      out1.psig.textContent = sigAtY.toFixed(2) + " MPa";
+      out1.ptau.textContent = tauAtY.toFixed(2) + " MPa";
+
+      // --- ライブ数式（読み仮名）: σ_max=M/Z, τ_max=1.5Q/A に現在値を代入 ---
+      // Z=6.667e5 mm³, A=20000 mm²。M[N·mm]=Mkn·1e6, Q[N]=Qkn·1e3。
+      var texSig = "\\sigma_{\\max}=\\dfrac{M}{Z}"
+        + "=\\dfrac{" + texVal(Mkn.toFixed(0)) + "\\times 10^{6}}{6.667\\times 10^{5}}"
+        + "=" + texRes(sMax.toFixed(1)) + "\\ \\text{MPa}";
+      var texTau = "\\tau_{\\max}=1.5\\,\\dfrac{Q}{A}"
+        + "=1.5\\cdot\\dfrac{" + texVal(Qkn.toFixed(0)) + "\\times 10^{3}}{20000}"
+        + "=" + texRes(tMax.toFixed(2)) + "\\ \\text{MPa}";
+      drawLive(liveSig, texSig);
+      drawLive(liveTau, texTau);
+
+      if (!hasSV) return;
+      try {
+        SV.clear(distSvg);
+        var VW = 680, VH = 360;
+        var yTop = H / 2, yBot = -H / 2;
+
+        // ---- 左：曲げ応力度 σ（直線）。固定基準 SREF で横幅をマップ（値に比例）----
+        var fS = SV.Frame(distSvg, {
+          xDomain: [-1.15, 1.15], yDomain: [yBot * 1.25, yTop * 1.25],
+          padding: { top: 40, right: 360, bottom: 34, left: 40 },
+          width: VW, height: VH, flipY: true
+        });
+        drawSectionAxis(fS, "曲げ応力度 σ [MPa]", "--c-tension");
+        var sigPts = [
+          { y: yTop, s: sigmaBending(M, -yTop) },  // 上縁: 圧縮(−)
+          { y: 0,    s: 0 },
+          { y: yBot, s: sigmaBending(M, -yBot) }   // 下縁: 引張(+)
+        ];
+        drawStressProfile(fS, sigPts, SREF, {
+          posColor: "var(--c-tension)", negColor: "var(--c-compression)",
+          posFill: "var(--c-tension-fill)", negFill: "var(--c-compression-fill)"
+        });
+        edgeLabel(fS, yBot, SREF, (sMax >= 0 ? "+" : "") + sMax.toFixed(1), "--c-tension", sMax);
+        edgeLabel(fS, yTop, SREF, (-sMax).toFixed(1), "--c-compression", -sMax);
+        // 式↔図の対応（leader）: σ_max（下縁）, 中立軸, 断面高さ h。
+        SV.leader(fS, clampX(sMax / SREF), yBot, 0.55, yBot - 60, {
+          label: "σ_max = M/Z（下縁・引張）", color: "--c-tension", labelAnchor: "start"
+        });
+        SV.leader(fS, 0, 0, -0.7, 30, { label: "中立軸 σ=0", color: "--text-muted", labelAnchor: "end" });
+
+        // 着目点ハンドル（左パネル・σ 側）: y を上下ドラッグで変える。
+        // ドラッグ中は SVG を作り直さず updateProbe() で位置・数値だけ更新（掴んだ要素を壊さない）。
+        distFrameS = fS;
+        distProbeS = SV.dragHandle(fS, clampX(sigAtY / SREF), probeY, {
+          color: "--c-load", label: "y", axis: "y",
+          bounds: { yMin: yBot, yMax: yTop },
+          onDrag: function (mx, my) { probeY = Math.max(yBot, Math.min(yTop, my)); updateProbe(); },
+          onEnd: function () { drawDist(); }
+        });
+
+        // ---- 右：せん断応力度 τ（放物線）。固定基準 TREF ----
+        var fT = SV.Frame(distSvg, {
+          xDomain: [-1.15, 1.15], yDomain: [yBot * 1.25, yTop * 1.25],
+          padding: { top: 40, right: 40, bottom: 34, left: 360 },
+          width: VW, height: VH, flipY: true
+        });
+        distFrameT = fT;
+        drawSectionAxis(fT, "せん断応力度 τ [MPa]", "--c-shear");
+        var tauPts = [];
+        var NT = 40;
+        for (var i = 0; i <= NT; i++) {
+          var yy = yBot + (H * i) / NT;
+          tauPts.push({ y: yy, s: tauShear(Q, yy) });
+        }
+        drawStressProfile(fT, tauPts, TREF, {
+          posColor: "var(--c-shear)", negColor: "var(--c-shear)",
+          posFill: "var(--c-shear-fill)", negFill: "var(--c-shear-fill)"
+        });
+        edgeLabel(fT, 0, TREF, tMax.toFixed(2), "--c-shear", tMax);
+        // 式↔図の対応（leader）: τ_max（中立軸）, 縁でゼロ。
+        SV.leader(fT, clampX(tMax / TREF), 0, 0.7, -55, {
+          label: "τ_max = 1.5 Q/A（中立軸）", color: "--c-shear", labelAnchor: "start"
+        });
+        SV.leader(fT, 0, yTop, -0.55, yTop + 10, { label: "縁で τ=0", color: "--text-muted", labelAnchor: "end" });
+
+        // 着目点ハンドル（右パネル・τ 側）: 同じ probeY を共有し、両図が連動して動く。
+        distProbeT = SV.dragHandle(fT, clampX(tauAtY / TREF), probeY, {
+          color: "--c-load", label: "y", axis: "y",
+          bounds: { yMin: yBot, yMax: yTop },
+          onDrag: function (mx, my) { probeY = Math.max(yBot, Math.min(yTop, my)); updateProbe(); },
+          onEnd: function () { drawDist(); }
+        });
+        // 着目高さの水平ガイド線（両パネルの y を目で結ぶ）。参照を保持し updateProbe で移動。
+        // 着目高さの水平ガイド線は装飾。pointer-events:none にしないと、ハンドルの
+        // 当たり判定円の上に重なってドラッグの pointerdown を奪ってしまう（SVGにz-indexは無く
+        // 後から追加した要素が最前面になるため）。ここが「掴めない」不具合の元だった。
+        guideT = SV.el("line", { x1: fT.sx(-1.1), y1: fT.sy(probeY), x2: fT.sx(1.1), y2: fT.sy(probeY),
+          stroke: "var(--c-load)", "stroke-width": 1, "stroke-dasharray": "3 3", opacity: 0.5,
+          "pointer-events": "none" }, fT.g);
+        guideS = SV.el("line", { x1: fS.sx(-1.1), y1: fS.sy(probeY), x2: fS.sx(1.1), y2: fS.sy(probeY),
+          stroke: "var(--c-load)", "stroke-width": 1, "stroke-dasharray": "3 3", opacity: 0.5,
+          "pointer-events": "none" }, fS.g);
+
+        if (SV.renderMath) SV.renderMath(distSvg);
+      } catch (e) {
+        if (window.console) console.warn("[dist] 描画失敗:", e);
+        hasSV = false;
+        showFallback(distSvg, distFb);
+      }
+    }
+    var distProbeS = null, distProbeT = null, distFrameS = null, distFrameT = null;
+    var guideS = null, guideT = null;
+
+    // ドラッグ中の軽量更新: SVG を作り直さず、着目点ハンドル位置・ガイド線・読み出し・
+    // 着目 σ(y)/τ(y) だけを更新する（掴んでいる要素を破壊しないので実ドラッグが効く）。
+    function updateProbe() {
+      var Mkn = parseFloat(m1El.value), Qkn = parseFloat(q1El.value);
+      var M = Mkn * KNM_TO_NMM, Q = Qkn * KN_TO_N;
+      var yTop = H / 2, yBot = -H / 2;
+      var sigAtY = sigmaBending(M, -probeY);
+      var tauAtY = tauShear(Q, probeY);
+      out1.py.textContent  = probeY.toFixed(0) + " mm";
+      out1.psig.textContent = sigAtY.toFixed(2) + " MPa";
+      out1.ptau.textContent = tauAtY.toFixed(2) + " MPa";
+      if (distProbeS && distFrameS) distProbeS.setPos(clampX(sigAtY / SREF), probeY);
+      if (distProbeT && distFrameT) distProbeT.setPos(clampX(tauAtY / TREF), probeY);
+      if (guideS && distFrameS) { guideS.setAttribute("y1", distFrameS.sy(probeY)); guideS.setAttribute("y2", distFrameS.sy(probeY)); }
+      if (guideT && distFrameT) { guideT.setAttribute("y1", distFrameT.sy(probeY)); guideT.setAttribute("y2", distFrameT.sy(probeY)); }
+    }
+
+    // 断面の縦棒（中立軸）＋タイトルを描く。x=0 が中立軸(応力度0の基線)。
+    function drawSectionAxis(f, title, cssCol) {
+      // 中立軸（縦の基線, x=0）
+      SV.el("line", {
+        x1: f.sx(0), y1: f.sy(H / 2 * 1.2), x2: f.sx(0), y2: f.sy(-H / 2 * 1.2),
+        stroke: "var(--text-muted)", "stroke-width": 1.5
+      }, f.g);
+      // 断面の上下縁を示す短い水平線
+      SV.el("line", { x1: f.sx(-0.08), y1: f.sy(H / 2), x2: f.sx(0.08), y2: f.sy(H / 2), stroke: "var(--text-muted)", "stroke-width": 1 }, f.g);
+      SV.el("line", { x1: f.sx(-0.08), y1: f.sy(-H / 2), x2: f.sx(0.08), y2: f.sy(-H / 2), stroke: "var(--text-muted)", "stroke-width": 1 }, f.g);
+      // 中立軸ラベル
+      SV.text(f.g, f.sx(0) - 4, f.sy(0) - 4, "中立軸", { anchor: "end", size: 10, color: "--text-muted" });
+      // タイトル（パネル上端）
+      SV.text(f.g, f.sx(0), f.sy(H / 2 * 1.2) - 8, title, { anchor: "middle", size: 12, weight: 700, color: cssCol });
+      // 高さ寸法
+      SV.text(f.g, f.sx(0), f.sy(-H / 2 * 1.2) + 16, "h = " + H + " mm", { anchor: "middle", size: 10, color: "--text-muted" });
+    }
+
+    // 応力度プロファイルを描く。pts=[{y,s}]（s は MPa, y は mm）。ref は横幅正規化用の最大応力度。
+    // opts: posColor/negColor（外形線）, posFill/negFill（塗り）。x = s/ref を [-1,1] にマップ。
+    function drawStressProfile(f, pts, ref, opts) {
+      var scaleX = 1 / ref; // s=ref のとき x=1
+      // 塗り：基線(x=0)→各点→基線 の閉多角形。正負で色分け。
+      // 正(s>0)と負(s<0)は連続なので、符号ごとに塗る簡易版（直線/放物線とも端点は0付近）。
+      var d = "M" + f.sx(0) + "," + f.sy(pts[0].y);
+      for (var i = 0; i < pts.length; i++) {
+        d += " L" + f.sx(clampX(pts[i].s * scaleX)) + "," + f.sy(pts[i].y);
+      }
+      d += " L" + f.sx(0) + "," + f.sy(pts[pts.length - 1].y) + " Z";
+      // 平均符号で塗り色を決める（σは正負混在だが放物線τは正のみ）。
+      var anyPos = false, anyNeg = false;
+      for (var k = 0; k < pts.length; k++) { if (pts[k].s > 1e-9) anyPos = true; if (pts[k].s < -1e-9) anyNeg = true; }
+      // 混在時は上半分/下半分で分けず、正負それぞれ別pathで塗る。
+      if (anyPos && anyNeg) {
+        fillSignedHalf(f, pts, scaleX, opts.posFill, true);
+        fillSignedHalf(f, pts, scaleX, opts.negFill, false);
+      } else {
+        SV.el("path", { d: d, fill: (anyNeg ? opts.negFill : opts.posFill), stroke: "none" }, f.g);
+      }
+      // 外形線：符号ごとに色分け。ゼロ交差点を補間で挿入し、区間ごとに posColor/negColor で描く。
+      // これにより合成σのように正負が混在する分布でも、圧縮側(負)と引張側(正)の線色が正しく分かれる。
+      var poly = [];
+      for (var j = 0; j < pts.length; j++) {
+        if (j > 0) {
+          var pA = pts[j - 1], pB = pts[j];
+          // 符号が変わる区間はゼロ交差点(s=0)を挿入。
+          if ((pA.s > 1e-9 && pB.s < -1e-9) || (pA.s < -1e-9 && pB.s > 1e-9)) {
+            var t = pA.s / (pA.s - pB.s);              // s=0 となる内分比
+            poly.push({ y: pA.y + t * (pB.y - pA.y), s: 0 });
+          }
+        }
+        poly.push({ y: pts[j].y, s: pts[j].s });
+      }
+      // 連続する区間を符号でまとめて描く。
+      for (var k = 1; k < poly.length; k++) {
+        var a = poly[k - 1], b = poly[k];
+        var segSign = (a.s + b.s); // 区間の代表符号（片端が0なら他端で決まる）
+        var col = (segSign < -1e-9) ? opts.negColor : opts.posColor;
+        SV.el("path", {
+          d: "M" + f.sx(clampX(a.s * scaleX)) + "," + f.sy(a.y) +
+             " L" + f.sx(clampX(b.s * scaleX)) + "," + f.sy(b.y),
+          fill: "none", stroke: col, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round"
+        }, f.g);
+      }
+    }
+    // 符号でクリップした塗り（isPos=true なら s>=0 の点のみ、基線に落とす）。
+    function fillSignedHalf(f, pts, scaleX, fill, isPos) {
+      var d = null;
+      var started = false;
+      for (var i = 0; i < pts.length; i++) {
+        var s = pts[i].s;
+        var use = isPos ? (s >= 0) : (s <= 0);
+        var xv = use ? s : 0;
+        var px = f.sx(clampX(xv * scaleX)), py = f.sy(pts[i].y);
+        if (!started) { d = "M" + f.sx(0) + "," + py + " L" + px + "," + py; started = true; }
+        else { d += " L" + px + "," + py; }
+      }
+      if (d) { d += " L" + f.sx(0) + "," + f.sy(pts[pts.length - 1].y) + " Z"; SV.el("path", { d: d, fill: fill, stroke: "none" }, f.g); }
+    }
+    function clampX(x) { return (x < -1.1) ? -1.1 : (x > 1.1 ? 1.1 : x); }
+
+    // 縁（または中立軸）に応力度の数値ラベルを置く。yMm は mm, ref は正規化最大, val は MPa。
+    function edgeLabel(f, yMm, ref, txt, cssCol, val) {
+      var xn = clampX((val / ref));
+      SV.text(f.g, f.sx(xn) + (xn >= 0 ? 6 : -6), f.sy(yMm) + 4, txt, {
+        anchor: xn >= 0 ? "start" : "end", size: 11, color: cssCol, weight: 700, bg: true
+      });
+    }
+
+    /* =====================================================================
+       4. インタラクティブ②：組合せ応力度 σ = N/A ± M/Z
+       左に N/A（一様）、中に ±M/Z（直線）、右に合成（シフトした直線）。
+       ===================================================================== */
+    var comboSvg = document.getElementById("combo");
+    var comboFb  = document.getElementById("combo-fallback");
+    var n2El = document.getElementById("n2"), n2Val = document.getElementById("n2-val");
+    var m2El = document.getElementById("m2"), m2Val = document.getElementById("m2-val");
+    var reset2 = document.getElementById("reset2");
+    var out2 = {
+      na: document.getElementById("na"),
+      mz: document.getElementById("mz"),
+      top: document.getElementById("stop"),
+      bot: document.getElementById("sbot"),
+      y0: document.getElementById("y0")
+    };
+
+    function drawCombo() {
+      var Nkn = parseFloat(n2El.value);     // [kN]
+      var Mkn = parseFloat(m2El.value);     // [kN·m]
+      var N = Nkn * KN_TO_N;               // [N]
+      var M = Mkn * KNM_TO_NMM;            // [N·mm]
+      var na = N / A;                       // [MPa]
+      var mz = M / Z;                       // [MPa]（縁での曲げ応力度の大きさ）
+      // 上縁 y=+h/2: 下側引張の M>0 では上縁は圧縮 → σ_top = na - mz
+      // 下縁 y=-h/2: 引張 → σ_bot = na + mz
+      var sTop = na - mz;
+      var sBot = na + mz;
+      // 中立軸 y0（作図と同じ視覚座標：上向きを +y とする）。
+      // 作図の合成分布は σ(y_vis) = na − mz·(y_vis/(h/2))（上縁 y_vis=+h/2 で na−mz = sTop）。
+      // σ=0 → y_vis = +na/mz·(h/2)。引張 N を加えると圧縮寄り(上側)へ中立軸が移動する向きに一致する。
+      var y0 = null;
+      if (Math.abs(mz) > 1e-9) y0 = na / mz * (H / 2);   // [mm]（±h/2 内なら断面内, +は上縁側）
+
+      // --- 読み出しは常に更新 ---
+      n2Val.textContent = Nkn.toFixed(0) + " kN";
+      m2Val.textContent = Mkn.toFixed(0) + " kN·m";
+      out2.na.textContent = na.toFixed(2) + " MPa";
+      out2.mz.textContent = mz.toFixed(2) + " MPa";
+      out2.top.textContent = sTop.toFixed(2) + " MPa";
+      out2.bot.textContent = sBot.toFixed(2) + " MPa";
+      if (y0 == null) {
+        out2.y0.textContent = "—（M=0）";
+      } else if (Math.abs(y0) <= H / 2 + 1e-6) {
+        out2.y0.textContent = y0.toFixed(1) + " mm（+は上縁側・断面内）";
+      } else {
+        out2.y0.textContent = "断面外（全断面 " + (sTop >= 0 && sBot >= 0 ? "引張" : "圧縮") + "）";
+      }
+
+      if (!hasSV) return;
+      try {
+        SV.clear(comboSvg);
+        var VW = 680, VH = 360;
+        var yTop = H / 2, yBot = -H / 2;
+        // 全体の正規化基準は「固定基準 CREF」。オートフィットしないので、N・M を増やすと
+        // 3図とも横幅（＝応力度の大きさ）が比例して伸びる（数字だけ動く現象を防ぐ）。
+        var ref = CREF;
+
+        // 3パネルを左/中/右に配置（padding で横スライス）。各パネル幅 ~200px。
+        function panel(leftPad, rightPad) {
+          return SV.Frame(comboSvg, {
+            xDomain: [-1.2, 1.2], yDomain: [yBot * 1.3, yTop * 1.3],
+            padding: { top: 44, right: rightPad, bottom: 34, left: leftPad },
+            width: VW, height: VH, flipY: true
+          });
+        }
+        // ---- 左：軸力分布 N/A（一様の矩形） ----
+        var fN = panel(36, 470);
+        panelAxis(fN, "軸力 N/A", "--c-axial");
+        // 一様分布：上下縁とも na。
+        drawStressProfile(fN, [
+          { y: yTop, s: na }, { y: 0, s: na }, { y: yBot, s: na }
+        ], ref, {
+          posColor: "var(--c-axial)", negColor: "var(--c-axial)",
+          posFill: "var(--c-axial-fill)", negFill: "var(--c-axial-fill)"
+        });
+        SV.text(fN.g, fN.sx(na >= 0 ? 0.5 : -0.5) , fN.sy(0) - 6, na.toFixed(1), {
+          anchor: "middle", size: 11, color: "--c-axial", weight: 700, bg: true
+        });
+
+        // ---- 中：曲げ分布 ±M/Z（直線） ----
+        var fM = panel(253, 253);
+        panelAxis(fM, "曲げ ±M/Z", "--c-moment");
+        drawStressProfile(fM, [
+          { y: yTop, s: -mz }, { y: 0, s: 0 }, { y: yBot, s: mz }
+        ], ref, {
+          posColor: "var(--c-moment)", negColor: "var(--c-moment)",
+          posFill: "var(--c-moment-fill)", negFill: "var(--c-moment-fill)"
+        });
+
+        // ---- 右：合成 σ = N/A ± M/Z（シフトした直線） ----
+        var fC = panel(470, 36);
+        panelAxis(fC, "合成 σ = N/A ± M/Z", "--c-tension");
+        var comboPts = [
+          { y: yTop, s: sTop },
+          { y: 0,    s: na },
+          { y: yBot, s: sBot }
+        ];
+        drawStressProfile(fC, comboPts, ref, {
+          posColor: "var(--c-tension)", negColor: "var(--c-compression)",
+          posFill: "var(--c-tension-fill)", negFill: "var(--c-compression-fill)"
+        });
+        // 縁の数値
+        edgeLabel(fC, yTop, ref, sTop.toFixed(1), sTop >= 0 ? "--c-tension" : "--c-compression", sTop);
+        edgeLabel(fC, yBot, ref, sBot.toFixed(1), sBot >= 0 ? "--c-tension" : "--c-compression", sBot);
+        // 中立軸 y0（断面内なら水平破線でマーク＋leaderで式の y₀ と対応づけ）
+        if (y0 != null && Math.abs(y0) <= H / 2 + 1e-6) {
+          SV.el("line", {
+            x1: fC.sx(-1.2), y1: fC.sy(y0), x2: fC.sx(1.2), y2: fC.sy(y0),
+            stroke: "var(--text-muted)", "stroke-width": 1.5, "stroke-dasharray": "5 4"
+          }, fC.g);
+          SV.leader(fC, 0, y0, -0.8, y0 - 40, {
+            label: "中立軸 y₀ (σ=0)", color: "--text-muted", labelAnchor: "end"
+          });
+        }
+        // 縁ラベルを式記号と対応づける leader（上縁=N/A−M/Z, 下縁=N/A+M/Z）。
+        SV.leader(fC, clampX(sTop / ref), yTop, 0.75, yTop + 6, {
+          label: "σ_上 = N/A − M/Z", color: (sTop >= 0 ? "--c-tension" : "--c-compression"), labelAnchor: "start"
+        });
+        SV.leader(fC, clampX(sBot / ref), yBot, 0.75, yBot - 6, {
+          label: "σ_下 = N/A + M/Z", color: (sBot >= 0 ? "--c-tension" : "--c-compression"), labelAnchor: "start"
+        });
+
+        if (SV.renderMath) SV.renderMath(comboSvg);
+      } catch (e) {
+        if (window.console) console.warn("[combo] 描画失敗:", e);
+        hasSV = false;
+        showFallback(comboSvg, comboFb);
+      }
+    }
+
+    // 組合せパネル用の軸（中立線＋断面枠＋タイトル）。
+    function panelAxis(f, title, cssCol) {
+      SV.el("line", {
+        x1: f.sx(0), y1: f.sy(H / 2 * 1.25), x2: f.sx(0), y2: f.sy(-H / 2 * 1.25),
+        stroke: "var(--text-muted)", "stroke-width": 1.5
+      }, f.g);
+      // 図心（y=0）に小さな印
+      SV.el("circle", { cx: f.sx(0), cy: f.sy(0), r: 2.5, fill: "var(--text-muted)" }, f.g);
+      SV.el("line", { x1: f.sx(-0.08), y1: f.sy(H / 2), x2: f.sx(0.08), y2: f.sy(H / 2), stroke: "var(--text-muted)", "stroke-width": 1 }, f.g);
+      SV.el("line", { x1: f.sx(-0.08), y1: f.sy(-H / 2), x2: f.sx(0.08), y2: f.sy(-H / 2), stroke: "var(--text-muted)", "stroke-width": 1 }, f.g);
+      SV.text(f.g, f.sx(0), f.sy(H / 2 * 1.25) - 8, title, { anchor: "middle", size: 11, weight: 700, color: cssCol });
+    }
+
+    /* =====================================================================
+       5. イベント配線
+       ===================================================================== */
+    if (m1El) m1El.addEventListener("input", drawDist);
+    if (q1El) q1El.addEventListener("input", drawDist);
+    // トグル：検算値(M=50,Q=60) ⇄ 最大値(M=100,Q=120)。クリックの度に必ず状態が変わる。
+    if (reset1) reset1.addEventListener("click", function () {
+      var atCheck = (parseFloat(m1El.value) === 50 && parseFloat(q1El.value) === 60);
+      if (atCheck) { m1El.value = "100"; q1El.value = "120"; }
+      else { m1El.value = "50"; q1El.value = "60"; }
+      drawDist();
+    });
+    if (n2El) n2El.addEventListener("input", drawCombo);
+    if (m2El) m2El.addEventListener("input", drawCombo);
+    // トグル：N=0（純曲げ）⇄ N=400。曲げ M は保持。クリックの度に中立軸の移動が切り替わる。
+    if (reset2) reset2.addEventListener("click", function () {
+      if (parseFloat(n2El.value) === 0) { n2El.value = "400"; }
+      else { n2El.value = "0"; }
+      drawCombo();
+    });
+
+    /* =====================================================================
+       6. 初期化
+       ===================================================================== */
+    function init() {
+      hasSV = svReady();
+      if (!hasSV) { showFallback(distSvg, distFb); showFallback(comboSvg, comboFb); }
+      drawDist();
+      drawCombo();
+    }
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", init, { once: true });
+    } else {
+      init();
+    }
+
+    /* =====================================================================
+       7. 演習の採点
+       ===================================================================== */
+    function wireQuiz(quizId, fbId, feedbackCorrect, feedbackWrong) {
+      var quiz = document.getElementById(quizId);
+      if (!quiz) return;
+      var fb = document.getElementById(fbId);
+      quiz.querySelectorAll(".quiz-opt").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          quiz.querySelectorAll(".quiz-opt").forEach(function (b) { b.classList.remove("correct", "wrong"); });
+          var correct = btn.hasAttribute("data-correct");
+          btn.classList.add(correct ? "correct" : "wrong");
+          if (correct) quiz.querySelector(".quiz-opt[data-correct]").classList.add("correct");
+          if (fb) fb.textContent = correct ? feedbackCorrect : feedbackWrong;
+        });
+      });
+    }
+    wireQuiz("quiz1", "quiz1-fb",
+      "正解。σ_max = M/Z = 5×10⁷ N·mm / 6.667×10⁵ mm³ = 75 MPa。（37.5 は M/(2Z) の誤り）",
+      "もう一度。σ_max = M/Z。M=50 kN·m=5×10⁷ N·mm、Z=6.667×10⁵ mm³ なので 75 MPa。");
+    wireQuiz("quiz2", "quiz2-fb",
+      "正解。矩形の τ は放物線分布で、中立軸(y=0)で最大 τ_max=1.5 Q/A、上下縁でゼロ。曲げσとは逆の形。",
+      "違う。曲げσは縁で最大だが、せん断τは中立軸で最大(1.5 Q/A)・縁でゼロの放物線分布。");
+  })();
+  </script>
+
+</body>
+</html>

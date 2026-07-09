@@ -1,0 +1,12 @@
+# 依存（グローバルへのsymlink。QCツール実行時のみ必要、デプロイ不要）
+node_modules/
+
+# QCスクリーンショット（大容量の生成物・約485MB）
+tools/shots/
+
+# OS
+.DS_Store
+**/.DS_Store
+
+# symlink形のnode_modules
+node_modules

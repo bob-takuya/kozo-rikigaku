@@ -1,0 +1,1125 @@
+<!DOCTYPE html>
+<!-- ============================================================================
+     第17章 マトリクス変位法（剛性マトリクス法・FEM入門）
+     全体剛性方程式 [K]{u}={f} の組立(アセンブリ)・境界条件処理・求解を、
+     直列ばね系のライブビューアで体感する。要素剛性行列が全体行列の
+     どこに"はまる"かを色ブロックの積み重ねアニメで見せ、SV.solve で
+     節点変位を解いて変形図を描く。
+     骨格は chapters/_template.html / ch04 / ch11 に準拠。
+     ============================================================================ -->
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>17章 マトリクス変位法（剛性マトリクス法） | 構造力学ビジュアル教科書</title>
+
+  <!-- KaTeX（数式）: CSS → JS本体 → auto-render の順で読む -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+
+  <!-- 自作アセット（相対パスは ../assets/） -->
+  <link rel="stylesheet" href="../assets/common.css">
+  <script defer src="../assets/structviz.js"></script>
+  <script defer src="../assets/katex-setup.js"></script>
+
+  <!-- デモ固有の微調整のみ（新デザインは作らない） -->
+  <style>
+    .sv-panel text { font-family: var(--font-sans); }
+    .sv-fallback {
+      margin: var(--sp-3); padding: var(--sp-4);
+      border: 1px dashed var(--border-strong); border-radius: var(--r-md);
+      color: var(--text-muted); font-size: 0.9rem; background: var(--bg-subtle);
+    }
+    /* セグメント風トグル（要素数・境界条件の切替） */
+    .seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--r-sm); overflow: hidden; }
+    .seg button {
+      font: inherit; font-size: 0.85rem; padding: 8px 14px; min-height: 38px;
+      border: none; background: var(--bg-elevated); color: var(--text-muted);
+      cursor: pointer; line-height: 1;
+    }
+    .seg button + button { border-left: 1px solid var(--border); }
+    .seg button[aria-pressed="true"] { background: var(--accent); color: #fff; font-weight: 600; }
+    /* 意味色の要素インライン強調（要素ごとに色分け） */
+    .el1 { color: #0d9488; font-weight: 700; }  /* 要素1 = ティール寄り */
+    .el2 { color: #7c3aed; font-weight: 700; }  /* 要素2 = 紫 */
+    .el3 { color: #ea580c; font-weight: 700; }  /* 要素3 = 橙 */
+    .tag-u { color: var(--c-deformed); font-weight: 700; }
+    .tag-f { color: var(--c-load); font-weight: 700; }
+    /* 行列を綺麗に読むための等幅 */
+    .matnote { font-family: var(--font-mono); font-size: 0.85rem; color: var(--text-muted); }
+  </style>
+</head>
+
+<!-- data-katex-auto: 本文の $...$ を自動描画（katex-setup.js） -->
+<body data-katex-auto>
+
+  <!-- ========================== サイトヘッダ ========================== -->
+  <header class="site-header">
+    <div class="brand"><span class="ch-no">17章</span>マトリクス変位法（剛性マトリクス法）</div>
+    <nav>
+      <a class="nav-btn" href="../index.html">ホーム</a>
+      <a class="nav-btn" href="ch16_moment-distribution.html">← 前章</a>
+      <a class="nav-btn" href="ch18_buckling.html">次章 →</a>
+    </nav>
+  </header>
+
+  <main class="content">
+
+    <!-- ====================== 1) 導入 ====================== -->
+    <h1>マトリクス変位法（剛性マトリクス法・FEM入門）</h1>
+    <p class="lead">
+      有限要素法（FEM）や構造解析ソフトの心臓部が、この<strong>剛性マトリクス法</strong>だ。
+      構造を要素に分け、各要素の<strong>剛性行列</strong>を作り、それらを共有する<strong>節点自由度</strong>の位置に
+      足し合わせて<strong>全体剛性行列 $[K]$</strong> を組み上げる。あとは
+      $[K]\{u\}=\{f\}$ を解くだけで、全節点の変位 <span class="tag-u">$\{u\}$</span> が一気に求まる。
+      この章では<strong>直列ばね系</strong>を舞台に、要素行列が全体行列に"はまる"様子・境界条件で行列が解けるようになる様子を、
+      色ブロックが積み重なるアニメで体感する。
+    </p>
+
+    <!-- ====================== 2) 理論: 要素剛性行列（第一原理から導出） ====================== -->
+    <h2>要素剛性行列を第一原理から導く</h2>
+    <p>
+      結果 $k\!\begin{bmatrix}1&-1\\-1&1\end{bmatrix}$ を暗記するのではなく、<strong>構成則（フックの法則）</strong>と
+      <strong>節点のつり合い</strong>の2本だけから組み立てる。以降の<strong>符号規約</strong>を固定する：
+      変位 $u$・力 $P$ は<strong>右向きを正</strong>、軸力 $N$ は<strong>引張を正</strong>（<span style="color:#2563eb;font-weight:700">青＝引張</span>／<span style="color:#dc2626;font-weight:700">赤＝圧縮</span>）。
+    </p>
+
+    <p><strong>① 構成則（伸び→内力）。</strong>
+      両端に節点 $i,\,j$ を持つばね（剛性 $k$、トラスなら $k=EA/L$）の<strong>伸び</strong>は端点変位の差
+      $\Delta=u_j-u_i$。フックの法則で内力（軸力）は伸びに比例する。</p>
+    <div class="formula">
+      <span class="formula-label">(1)</span>
+      $$ N = k\,\Delta = k\,(u_j - u_i) \qquad\text{（$N>0$＝引張）} $$
+    </div>
+
+    <p><strong>② 節点のつり合い（内力→端点外力）。</strong>
+      引張 $N$ は、節点 $j$ を要素側（左＝$-$向き）へ、節点 $i$ を要素側（右＝$+$向き）へ引く。
+      各節点で「外から加える力 $P$」＝「要素が節点に及ぼす力の反対」だから、</p>
+    <div class="formula">
+      <span class="formula-label">(2)</span>
+      $$ P_i = -N = -k(u_j-u_i) = \;\;k\,u_i - k\,u_j,\qquad
+         P_j = +N = +k(u_j-u_i) = -k\,u_i + k\,u_j $$
+    </div>
+
+    <p><strong>③ 行列にまとめる。</strong>
+      (2) の2式を $\{u_i,u_j\}$ の係数で並べると、そのまま $2\times2$ の<strong>要素剛性行列</strong>になる。
+      $\dfrac{\partial P_i}{\partial u_i}=k,\;\dfrac{\partial P_i}{\partial u_j}=-k,\dots$ が各成分だ。</p>
+    <div class="formula">
+      <span class="formula-label">(3)</span>
+      $$ \begin{Bmatrix} P_i \\ P_j \end{Bmatrix}
+         = \underbrace{k \begin{bmatrix} 1 & -1 \\ -1 & 1 \end{bmatrix}}_{[k]^{(e)}\ \text{要素剛性行列}}
+           \begin{Bmatrix} u_i \\ u_j \end{Bmatrix} $$
+    </div>
+    <p>
+      トラス（軸力）要素も同形で、剛性だけ $k=\dfrac{EA}{L}$（$E$：ヤング率、$A$：断面積、$L$：材長）に置き換わる。
+      弾性ひずみエネルギー $U=\tfrac12 k\Delta^2$ を $u_i,u_j$ で2階微分しても同じ行列 $\dfrac{\partial^2 U}{\partial u_a\partial u_b}$ が出る（エネルギー法との一致）。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(4)</span>
+      $$ [k]^{(e)}=\frac{EA}{L}\begin{bmatrix} 1 & -1 \\ -1 & 1 \end{bmatrix} $$
+    </div>
+    <div class="callout key">
+      <p class="callout-title">要点：要素剛性行列の性質</p>
+      <ul style="margin:0; padding-left:1.2em;">
+        <li><strong>対称</strong>（$k_{ij}=k_{ji}$）。各行・各列の和は $0$（剛体移動で力が生じない）。</li>
+        <li>単独では<strong>特異</strong>（行列式 $=0$）。剛体モードがあるので拘束しないと解けない。</li>
+        <li>対角は正（$+k$）、非対角は負（$-k$）。伸び $u_j-u_i$ が内力を生む形。</li>
+      </ul>
+    </div>
+
+    <!-- ====================== 3) 理論: 全体行列の組立 ====================== -->
+    <h2>全体剛性行列の組立（アセンブリ）</h2>
+    <p>
+      アセンブリの原理は<strong>「節点ごとのつり合い」</strong>だ。ある節点 $p$ に外から加わる力
+      $F_p$ は、その節点に集まる<strong>すべての要素</strong>から受ける端点力の総和に等しい。
+      要素 $e$ の端点 $(i,j)$ が全体自由度 $(p,q)$ に対応するなら、その要素の $[k]^{(e)}$ の各成分を
+      全体行列の $(p,q)$ 位置へ<strong>足し込む（加算する）</strong>。
+      節点 $0\text{–}1\text{–}2$ を直列につなぐ2ばね（要素1: 自由度 $(0,1)$／要素2: 自由度 $(1,2)$）を重ねると：
+    </p>
+    <div class="formula">
+      <span class="formula-label">(5)</span>
+      $$ \underbrace{\begin{bmatrix} k_1 & -k_1 & 0 \\ -k_1 & k_1 & 0 \\ 0&0&0 \end{bmatrix}}_{\text{要素1を }(0,1)\text{ へ}}
+        +\underbrace{\begin{bmatrix} 0&0&0 \\ 0& k_2 & -k_2 \\ 0 & -k_2 & k_2 \end{bmatrix}}_{\text{要素2を }(1,2)\text{ へ}}
+        =[K]=\begin{bmatrix}
+        k_1 & -k_1 & 0 \\
+        -k_1 & \boxed{k_1+k_2} & -k_2 \\
+        0 & -k_2 & k_2
+      \end{bmatrix} $$
+    </div>
+    <p>
+      中央節点 $1$ は両要素に共有されるので、その対角位置 $(1,1)$ で $k_1$ と $k_2$ が<strong>重なって加算</strong>され $k_1+k_2$ になる。
+      拘束前の $[K]$ は各列の和が $0$（$k_1-k_1+0=0$ 等）＝<strong>特異</strong>で、剛体移動モードが残るため $\{u\}$ を一意に決められない。
+    </p>
+
+    <!-- ====================== 4) 理論: 境界条件と求解 ====================== -->
+    <h2>境界条件処理と求解</h2>
+    <p>
+      拘束（変位が既知＝多くは $0$）の自由度は、対応する<strong>行と列を消去</strong>して縮約する
+      （または対角に大きな数を入れる「大数法／ペナルティ法」）。縮約後の $[\hat K]$ は<strong>正則</strong>になり、
+      連立方程式を解けば自由節点の変位が求まる。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(6)</span>
+      $$ [\hat K]\{u_f\}=\{f_f\}\ \Longrightarrow\ \{u_f\}=[\hat K]^{-1}\{f_f\},
+         \qquad \{P\}^{(e)}=k^{(e)}\!\begin{bmatrix}1&-1\\-1&1\end{bmatrix}\{u\}^{(e)} $$
+    </div>
+    <div class="callout info">
+      <p class="callout-title">直列ばねの手計算チェック（後で検算に使う）</p>
+      <p>
+        節点 $0$ を固定、$k_1,k_2$ を直列、右端 節点 $2$ に力 $F$ を作用させると、$[K]$ の $0$ 行・$0$ 列を消して拘束後は
+      </p>
+      <div class="formula">
+        <span class="formula-label">(7)</span>
+        $$ \begin{bmatrix} k_1+k_2 & -k_2 \\ -k_2 & k_2 \end{bmatrix}\!\begin{Bmatrix}u_1\\u_2\end{Bmatrix}=\begin{Bmatrix}0\\F\end{Bmatrix} $$
+      </div>
+      <p>
+        1行目 $(k_1+k_2)u_1-k_2u_2=0$ から $u_2=\dfrac{k_1+k_2}{k_2}u_1$。2行目 $-k_2u_1+k_2u_2=F$ に代入すると
+        $-k_2u_1+(k_1+k_2)u_1=k_1u_1=F$、よって
+      </p>
+      <div class="formula">
+        <span class="formula-label">(8)</span>
+        $$ u_1=\frac{F}{k_1},\qquad u_2=\frac{F}{k_1}+\frac{F}{k_2}=F\!\left(\frac1{k_1}+\frac1{k_2}\right) $$
+      </div>
+      <p>
+        右端変位 $u_2$ は<strong>直列ばねの合成コンプライアンス $\dfrac{1}{k_1}+\dfrac{1}{k_2}$</strong> そのもの。
+        ここから <strong>$u\propto F$（力に正比例）</strong>・<strong>$u\propto 1/k$（剛性に反比例）</strong>が読める——下のビューアの図は必ずこの比例で動く。
+      </p>
+    </div>
+
+    <!-- ====================== 5) インタラクティブ①: アセンブリ・ビジュアライザ ====================== -->
+    <h2>インタラクティブ①：剛性行列アセンブリ・ビジュアライザ</h2>
+    <p>
+      直列ばね系（要素数 2 or 3、節点 $0$ 固定・右端に荷重 $F$）。各ばねの剛性 $k_e$ と右端荷重 $F$ を
+      スライダーで、あるいは<strong>右端節点をドラッグ</strong>して変える。
+      左のパネルは<strong>要素剛性行列が全体行列のどこに"はまる"か</strong>を色ブロックで示し（「アセンブリ再生」で
+      積み重なるアニメ）、右のパネルは<strong>節点変位 $\{u\}$ を SV.solve で解いた変形図</strong>。
+      $k$ や $F$ を動かすと即座に $[K]$・$\{u\}$・変形図が再計算される。
+      <strong>荷重 $F$ を2倍にすれば荷重矢印も各節点の変位量（藍の節点の移動・ばねの伸び）も約2倍</strong>に、
+      剛性 $k$ を上げれば変位は小さくなる（$u\propto F,\ u\propto 1/k$ を式(8)どおり図で確認できる）。
+    </p>
+
+    <figure class="figure-card">
+      <div class="sv-panel" style="display:grid; grid-template-columns:1fr 1fr; gap:0;">
+        <!-- 左：全体剛性行列（色ブロックのアセンブリ） -->
+        <svg id="mat" viewBox="0 0 360 340" role="img"
+             aria-label="全体剛性行列を格子で表し、各ばね要素の2×2剛性行列が対応する自由度の位置に色ブロックとして積み重なる様子を示す図。中央節点では剛性が加算される。"></svg>
+        <!-- 右：ばね系の骨組と変形図 -->
+        <svg id="spring" viewBox="0 0 360 340" role="img"
+             aria-label="直列ばね系の骨組と、荷重を受けた後の各節点の変位（変形図）。左端は固定支持、右端に荷重が作用する。"></svg>
+      </div>
+      <div id="asm-fallback" class="sv-fallback" hidden>
+        図の描画ライブラリ（structviz.js）を読み込めませんでした。全体行列と節点変位の数値は下の読み出しに表示されます。
+      </div>
+
+      <!-- 操作UI -->
+      <div class="sv-controls">
+        <div class="sv-control" style="flex-basis:100%;">
+          <label id="ne-label">要素（ばね）の数</label>
+          <div class="seg" role="group" aria-labelledby="ne-label">
+            <button type="button" id="ne-2" aria-pressed="false">2 ばね（節点0-1-2）</button>
+            <button type="button" id="ne-3" aria-pressed="true">3 ばね（節点0-1-2-3）</button>
+          </div>
+        </div>
+        <div class="sv-control">
+          <label for="k1">剛性 k₁ <span class="val" id="k1-val">100</span></label>
+          <input class="sv-slider" type="range" id="k1" min="20" max="400" step="10" value="100">
+        </div>
+        <div class="sv-control">
+          <label for="k2">剛性 k₂ <span class="val" id="k2-val">200</span></label>
+          <input class="sv-slider" type="range" id="k2" min="20" max="400" step="10" value="200">
+        </div>
+        <div class="sv-control" id="k3-control">
+          <label for="k3">剛性 k₃ <span class="val" id="k3-val">150</span></label>
+          <input class="sv-slider" type="range" id="k3" min="20" max="400" step="10" value="150">
+        </div>
+        <div class="sv-control">
+          <label for="ff">右端荷重 F <span class="val" id="ff-val">50</span></label>
+          <input class="sv-slider" type="range" id="ff" min="-100" max="100" step="5" value="50">
+        </div>
+        <button class="sv-btn" id="play" type="button">アセンブリ再生 ▶</button>
+      </div>
+
+      <!-- 読み出し: 全体行列・変位・要素力 -->
+      <div class="sv-readout" id="matrix-readout">
+        <span class="rd"><span class="k">[K] =</span><span class="v num" id="rd-K">—</span></span>
+      </div>
+      <div class="sv-readout">
+        <span class="rd"><span class="k">節点変位（無次元単位系）</span></span>
+        <span class="rd"><span class="k">u₁ =</span><span class="v num" id="rd-u1">—</span></span>
+        <span class="rd"><span class="k">u₂ =</span><span class="v num" id="rd-u2">—</span></span>
+        <span class="rd" id="rd-u3-wrap"><span class="k">u₃ =</span><span class="v num" id="rd-u3">—</span></span>
+        <span class="rd"><span class="k">要素力 N =</span><span class="v num" id="rd-N">—</span></span>
+      </div>
+
+      <!-- (3) ライブ代入数式：現在のスライダー値を [K]{u}={f} に代入して u を解く過程 -->
+      <div class="mathlive-wrap" style="padding:var(--sp-3) var(--sp-4); border-top:1px solid var(--border); background:var(--bg-subtle); overflow-x:auto;">
+        <div class="matnote" style="margin-bottom:6px; color:var(--text);">ライブ代入：拘束後 $[\hat K]\{u\}=\{f\}$ に現在値を入れて解く</div>
+        <div id="live-Ku" style="min-height:2.4em;">[K̂]{u} = {f} …</div>
+        <div id="live-u" style="min-height:2.2em; margin-top:8px;">u = …</div>
+        <p style="font-size:0.78rem; color:var(--text-muted); margin:8px 0 0;">
+          <span style="color:#b91c1c; font-weight:700;">赤字</span>＝代入した現在の剛性・荷重、
+          <span style="color:#2563eb; font-weight:700;">青字</span>＝解いた節点変位。$F$ を2倍にすると各 $u$ も2倍になる（$u\propto F$）。
+        </p>
+      </div>
+
+      <!-- 凡例 -->
+      <div class="legend">
+        <span class="chip"><span class="swatch" style="background:#0d9488"></span>要素1 の剛性ブロック</span>
+        <span class="chip"><span class="swatch" style="background:#7c3aed"></span>要素2 の剛性ブロック</span>
+        <span class="chip"><span class="swatch" style="background:#ea580c"></span>要素3 の剛性ブロック</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-load)"></span>荷重 F</span>
+        <span class="chip"><span class="swatch line" style="background:var(--c-undeformed)"></span>変形前</span>
+        <span class="chip"><span class="swatch line" style="background:var(--c-deformed)"></span>変形後（節点 u を引出線で式と対応）</span>
+      </div>
+
+      <figcaption class="fig-caption">
+        <span class="fig-label">図 1</span>
+        左：全体剛性行列 $[K]$。各<span class="el1">要素1</span>／<span class="el2">要素2</span>／<span class="el3">要素3</span>の
+        $2\times2$ ブロックが自由度位置に重なる（中央節点セルは色が重なり加算）。
+        右：解いた $\{u\}$ による変形図（灰＝変形前、藍＝変形後）。$k$／$F$ で即再計算。
+      </figcaption>
+    </figure>
+
+    <!-- ====================== 6) インタラクティブ②: 境界条件トグル ====================== -->
+    <h2>インタラクティブ②：境界条件トグル（特異 → 可解）</h2>
+    <p>
+      同じ2ばね系（$k_1,k_2$ は上の値を共有）で、<strong>各節点の固定/自由を切り替える</strong>。
+      固定した自由度は行・列が消え、縮約行列 $[\hat K]$ が正則なら<span class="tag-u">$\{u\}$</span>が解ける。
+      拘束が足りない（剛体モードが残る）と行列は<strong>特異</strong>で、警告が出て解けない。
+    </p>
+
+    <figure class="figure-card">
+      <div class="sv-panel">
+        <svg id="bc" viewBox="0 0 640 260" role="img"
+             aria-label="2ばね系の全体剛性行列で、固定した節点に対応する行と列がグレーアウトして消え、残った縮約行列が解ける様子を示す図。拘束不足のときは特異の警告を表示する。"></svg>
+      </div>
+      <div id="bc-fallback" class="sv-fallback" hidden>
+        図の描画ライブラリを読み込めませんでした。縮約行列と可解性の判定は下の読み出しに表示されます。
+      </div>
+
+      <div class="sv-controls">
+        <div class="sv-control" style="flex-basis:100%;">
+          <label id="fix-label">固定する節点（クリックでトグル）</label>
+          <div class="seg" role="group" aria-labelledby="fix-label">
+            <button type="button" id="fix-0" aria-pressed="true">節点0を固定</button>
+            <button type="button" id="fix-1" aria-pressed="false">節点1を固定</button>
+            <button type="button" id="fix-2" aria-pressed="false">節点2を固定</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="sv-readout">
+        <span class="rd"><span class="k">拘束自由度：</span><span class="v" id="bc-fixed">—</span></span>
+        <span class="rd"><span class="k">縮約後サイズ：</span><span class="v num" id="bc-size">—</span></span>
+        <span class="rd"><span class="k">可解性：</span><span class="v" id="bc-status">—</span></span>
+      </div>
+
+      <div class="legend">
+        <span class="chip"><span class="swatch" style="background:var(--c-reaction)"></span>固定した自由度（消える行・列）</span>
+        <span class="chip"><span class="swatch" style="background:var(--accent-soft)"></span>残る（解く）自由度</span>
+      </div>
+
+      <figcaption class="fig-caption">
+        <span class="fig-label">図 2</span>
+        固定した節点の行・列がグレーアウトして縮約される。
+        残った $[\hat K]$ が正則（少なくとも1点固定で剛体移動を止められる）なら可解、
+        全て自由なら特異で解けない。
+      </figcaption>
+    </figure>
+
+    <!-- ====================== 7) 解き方の手順 ====================== -->
+    <h2>剛性マトリクス法の手順</h2>
+    <ol class="steps">
+      <li class="step">
+        <p class="step-title">要素剛性行列を作る</p>
+        <p>各要素で $k^{(e)}\!\begin{bmatrix}1&-1\\-1&1\end{bmatrix}$（トラスは $k=EA/L$）。端点の全体自由度番号を控えておく。</p>
+      </li>
+      <li class="step">
+        <p class="step-title">全体行列へ足し込む（アセンブリ）</p>
+        <p>各要素行列の $(i,j)$ 成分を、対応する全体自由度の位置へ<strong>加算</strong>。共有節点の対角で剛性が重なる。</p>
+      </li>
+      <li class="step">
+        <p class="step-title">境界条件で縮約する</p>
+        <p>拘束自由度（$u=0$）の行・列を消去（または大数法）。少なくとも1点固定して剛体モードを除く。</p>
+      </li>
+      <li class="step">
+        <p class="step-title">解いて要素力を逆算</p>
+        <p>$\{u_f\}=[\hat K]^{-1}\{f_f\}$ で節点変位、続いて各要素で $\{P\}^{(e)}=k^{(e)}\!\begin{bmatrix}1&-1\\-1&1\end{bmatrix}\{u\}^{(e)}$ から内力（軸力）を求める。</p>
+      </li>
+    </ol>
+
+    <!-- ====================== 8) 演習（quiz） ====================== -->
+    <div class="quiz" id="quiz1">
+      <p class="quiz-q">
+        剛性 $k_1,k_2$ の2ばねを直列につなぎ、左端固定・右端に力 $F$ を加えた。右端節点の変位 $u_2$ は？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">$\dfrac{F}{k_1+k_2}$</button>
+        <button class="quiz-opt" type="button" data-correct>$\dfrac{F}{k_1}+\dfrac{F}{k_2}$</button>
+        <button class="quiz-opt" type="button">$\dfrac{F(k_1+k_2)}{k_1 k_2}\cdot\dfrac12$</button>
+        <button class="quiz-opt" type="button">$\dfrac{F}{2}\left(\dfrac1{k_1}\cdot\dfrac1{k_2}\right)$</button>
+      </div>
+      <p class="quiz-feedback" id="quiz1-fb"></p>
+    </div>
+
+    <div class="quiz" id="quiz2">
+      <p class="quiz-q">
+        拘束（境界条件）を一切与えない全体剛性行列 $[K]$ について正しいのは？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">正則で、そのまま $\{u\}=[K]^{-1}\{f\}$ を解ける</button>
+        <button class="quiz-opt" type="button" data-correct>特異（行列式 $=0$）で、剛体モードがあり解が一意に定まらない</button>
+        <button class="quiz-opt" type="button">対称でなく、成分の和も $0$ にならない</button>
+      </div>
+      <p class="quiz-feedback" id="quiz2-fb"></p>
+    </div>
+
+    <!-- ====================== 9) まとめ ====================== -->
+    <h2>まとめ</h2>
+    <ul>
+      <li>ばね／軸要素の剛性行列は $k\!\begin{bmatrix}1&-1\\-1&1\end{bmatrix}$（トラスは $k=EA/L$）。対称・列和 $0$・単独では特異。</li>
+      <li><strong>アセンブリ</strong>：要素行列を共有自由度の位置に<strong>加算</strong>して全体 $[K]$ を作る。共有節点の対角で剛性が重なる。</li>
+      <li>拘束前の $[K]$ は<strong>特異</strong>（剛体モード）。境界条件で拘束行・列を消去（大数法）すると正則になり解ける。</li>
+      <li>$\{u_f\}=[\hat K]^{-1}\{f_f\}$ を解き、要素ごとに $\{P\}=k\!\begin{bmatrix}1&-1\\-1&1\end{bmatrix}\{u\}$ で内力を逆算。</li>
+      <li>直列ばねの検算：$u_1=F/k_1,\ u_2=F/k_1+F/k_2$。次章（第18章 座屈）では剛性が幾何学的効果でゼロに近づく現象を扱う。</li>
+    </ul>
+
+  </main>
+
+  <!-- ==========================================================================
+       章スクリプト
+       - 剛性行列の組立・求解は純粋関数に分離（ライブラリ非依存で検算可能）。
+       - 描画は SV 契約に忠実。SV.solve で連立方程式を解く。未読込・例外でも
+         本文/数式/数値読み出しは生かす。
+       ========================================================================== -->
+  <script>
+  (function () {
+    "use strict";
+
+    /* =====================================================================
+       0. 定数・色
+       ===================================================================== */
+    // 各要素の色（凡例と一致）。要素インデックス e=0,1,2。
+    var EL_COLORS = ["#0d9488", "#7c3aed", "#ea580c"];
+    var L_SEG = 2.0;   // 各ばねの自然長 [m]（描画用）
+    // ★(2) 変位の固定描画倍率。state に依存しない定数にすることで u∝F, u∝1/k を
+    //   図がそのまま反映する（オートフィットしない）。代表 k=100,F=80 → 右端 u=2.4 を
+    //   画面 ~1.0 モデル単位へ。通常のスライダー範囲では clampD に達さず厳密に比例し、
+    //   極端な組合せ（小 k×大 F）のみ drawSpring 内 clampD(±1.35) で枠に収める。
+    var DISP_SCALE = 0.42;
+
+    /* =====================================================================
+       1. 純粋計算関数（ライブラリ非依存・検算可能）
+       ===================================================================== */
+
+    /**
+     * assembleK(ks) — 直列ばねの全体剛性行列を組み立てる。
+     * ks = [k1, k2, ...]（要素数 = ks.length, 節点数 = ks.length+1）。
+     * 節点 i と i+1 を要素 i がつなぐ。各要素 k[[1,-1],[-1,1]] を加算。
+     * 返り値: n×n 行列（n=節点数）。
+     */
+    function assembleK(ks) {
+      var n = ks.length + 1;
+      var K = [];
+      for (var i = 0; i < n; i++) { K.push(new Array(n).fill(0)); }
+      for (var e = 0; e < ks.length; e++) {
+        var k = ks[e];
+        var a = e, b = e + 1;   // この要素がつなぐ全体自由度
+        K[a][a] += k; K[a][b] += -k;
+        K[b][a] += -k; K[b][b] += k;
+      }
+      return K;
+    }
+
+    /**
+     * reduceK(K, fixed) — 拘束自由度(fixed: index配列)の行・列を消去し縮約。
+     * 返り値 { Kr, free }（Kr は縮約行列, free は残った自由度の元index配列）。
+     */
+    function reduceK(K, fixed) {
+      var n = K.length;
+      var free = [];
+      for (var i = 0; i < n; i++) { if (fixed.indexOf(i) < 0) free.push(i); }
+      var Kr = [];
+      for (var r = 0; r < free.length; r++) {
+        var row = [];
+        for (var c = 0; c < free.length; c++) row.push(K[free[r]][free[c]]);
+        Kr.push(row);
+      }
+      return { Kr: Kr, free: free };
+    }
+
+    /**
+     * solveSeries(ks, F, fixed) — 直列ばね系を解く。
+     * 荷重は最終節点(右端)にのみ F を与える（他は0）。
+     * fixed: 拘束節点index配列。SV.solve で縮約系を解く。
+     * 返り値 { u: 全節点変位[n]（拘束は0）, ok: bool, Kr, free }。
+     */
+    function solveSeries(ks, F, fixed) {
+      var n = ks.length + 1;
+      var K = assembleK(ks);
+      // 全体荷重ベクトル：右端節点(n-1)にのみ F。
+      var f = new Array(n).fill(0);
+      f[n - 1] = F;
+      var rd = reduceK(K, fixed);
+      var u = new Array(n).fill(0);
+      if (rd.free.length === 0) return { u: u, ok: true, Kr: rd.Kr, free: rd.free, K: K };
+      var fr = rd.free.map(function (i) { return f[i]; });
+      var sol = null;
+      if (typeof window.SV !== "undefined" && typeof window.SV.solve === "function") {
+        sol = window.SV.solve(rd.Kr, fr);
+      } else {
+        sol = gaussFallback(rd.Kr, fr);   // ライブラリ未読込時の自前解法
+      }
+      if (!sol) return { u: u, ok: false, Kr: rd.Kr, free: rd.free, K: K };
+      for (var j = 0; j < rd.free.length; j++) u[rd.free[j]] = sol[j];
+      return { u: u, ok: true, Kr: rd.Kr, free: rd.free, K: K };
+    }
+
+    // SV 非読込時のガウス消去（部分ピボット）。特異なら null。
+    function gaussFallback(A, b) {
+      var n = A.length;
+      var M = [];
+      for (var i = 0; i < n; i++) { M.push(A[i].slice()); M[i].push(b[i]); }
+      var EPS = 1e-12;
+      for (var col = 0; col < n; col++) {
+        var piv = col, mx = Math.abs(M[col][col]);
+        for (var r = col + 1; r < n; r++) { if (Math.abs(M[r][col]) > mx) { mx = Math.abs(M[r][col]); piv = r; } }
+        if (mx < EPS) return null;
+        if (piv !== col) { var t = M[piv]; M[piv] = M[col]; M[col] = t; }
+        for (var r2 = col + 1; r2 < n; r2++) {
+          var ff = M[r2][col] / M[col][col];
+          for (var c2 = col; c2 <= n; c2++) M[r2][c2] -= ff * M[col][c2];
+        }
+      }
+      var x = new Array(n);
+      for (var p = n - 1; p >= 0; p--) {
+        var s = M[p][n];
+        for (var q = p + 1; q < n; q++) s -= M[p][q] * x[q];
+        if (Math.abs(M[p][p]) < EPS) return null;
+        x[p] = s / M[p][p];
+      }
+      return x;
+    }
+
+    // 縮約行列が正則か（行列式が非ゼロか）を判定。空(全固定)は正則扱い。
+    function isSolvable(Kr) {
+      if (!Kr.length) return true;
+      // ガウス消去のピボットで判定（solveと同じ数値基準）。
+      var n = Kr.length, M = [];
+      for (var i = 0; i < n; i++) M.push(Kr[i].slice());
+      var EPS = 1e-9;
+      for (var col = 0; col < n; col++) {
+        var piv = col, mx = Math.abs(M[col][col]);
+        for (var r = col + 1; r < n; r++) { if (Math.abs(M[r][col]) > mx) { mx = Math.abs(M[r][col]); piv = r; } }
+        if (mx < EPS) return false;
+        if (piv !== col) { var t = M[piv]; M[piv] = M[col]; M[col] = t; }
+        for (var r2 = col + 1; r2 < n; r2++) {
+          var ff = M[r2][col] / M[col][col];
+          for (var c2 = col; c2 < n; c2++) M[r2][c2] -= ff * M[col][c2];
+        }
+      }
+      return true;
+    }
+
+    /* =====================================================================
+       2. DOM 参照
+       ===================================================================== */
+    var matSvg    = document.getElementById("mat");
+    var springSvg = document.getElementById("spring");
+    var asmFb     = document.getElementById("asm-fallback");
+    var bcSvg     = document.getElementById("bc");
+    var bcFb      = document.getElementById("bc-fallback");
+
+    var ne2 = document.getElementById("ne-2");
+    var ne3 = document.getElementById("ne-3");
+    var k1s = document.getElementById("k1");
+    var k2s = document.getElementById("k2");
+    var k3s = document.getElementById("k3");
+    var ffs = document.getElementById("ff");
+    var k3ctl = document.getElementById("k3-control");
+    var playBtn = document.getElementById("play");
+
+    var outK  = document.getElementById("rd-K");
+    var outU1 = document.getElementById("rd-u1");
+    var outU2 = document.getElementById("rd-u2");
+    var outU3 = document.getElementById("rd-u3");
+    var outU3wrap = document.getElementById("rd-u3-wrap");
+    var outN  = document.getElementById("rd-N");
+    var k1val = document.getElementById("k1-val");
+    var k2val = document.getElementById("k2-val");
+    var k3val = document.getElementById("k3-val");
+    var ffval = document.getElementById("ff-val");
+
+    var liveKu = document.getElementById("live-Ku");
+    var liveU  = document.getElementById("live-u");
+
+    var fix0 = document.getElementById("fix-0");
+    var fix1 = document.getElementById("fix-1");
+    var fix2 = document.getElementById("fix-2");
+    var bcFixed = document.getElementById("bc-fixed");
+    var bcSize  = document.getElementById("bc-size");
+    var bcStatus= document.getElementById("bc-status");
+
+    var nEl = 3;               // 要素数（2 or 3）。既定は3ばね。
+    var animT = 1;             // アセンブリアニメ進捗（0..1）。1=完全表示。
+    var animCtl = null;        // 実行中アニメのハンドル
+
+    function svReady() {
+      return (typeof window.SV !== "undefined") && (typeof window.SV.Frame === "function");
+    }
+    var hasSV = svReady();
+
+    // 現在のばね剛性配列を取得。
+    function currentKs() {
+      var arr = [parseFloat(k1s.value), parseFloat(k2s.value)];
+      if (nEl >= 3) arr.push(parseFloat(k3s.value));
+      return arr;
+    }
+
+    /* =====================================================================
+       3. インタラクティブ①：アセンブリ＋変形図
+       ===================================================================== */
+    function drawAssembly() {
+      var ks = currentKs();
+      var n = ks.length + 1;         // 節点数
+      var st = solveSeries(ks, parseFloat(ffs.value), [0]);   // 節点0固定
+      var K = st.K;
+
+      // --- 数値読み出しは常に更新 ---
+      k1val.textContent = k1s.value;
+      k2val.textContent = k2s.value;
+      k3val.textContent = k3s.value;
+      ffval.textContent = ffs.value;
+
+      // 全体行列を文字列で読み出し。
+      var rows = [];
+      for (var i = 0; i < n; i++) {
+        rows.push("[" + K[i].map(function (v) { return fmtInt(v); }).join(", ") + "]");
+      }
+      outK.textContent = rows.join("  ");
+
+      outU1.textContent = fmt3(st.u[1]);
+      outU2.textContent = fmt3(st.u[2]);
+      if (n >= 4) {
+        outU3wrap.hidden = false;
+        outU3wrap.style.display = "";
+        outU3.textContent = fmt3(st.u[3]);
+      } else {
+        // hidden 属性は .sv-readout .rd{display:inline-flex} に負けるので
+        // インライン display で確実に消す（stale な u₃ を残さない）。
+        outU3wrap.hidden = true;
+        outU3wrap.style.display = "none";
+        outU3.textContent = "—";
+      }
+      // 要素力（軸力）＝全ばねで同じ＝右端荷重 F（直列・端荷重）。
+      var Nforce = ks[0] * (st.u[1] - st.u[0]);
+      outN.textContent = fmt3(Nforce);
+
+      // (3) ライブ代入数式（ライブラリ非依存の数値は常に、KaTeX描画は可能なら）。
+      updateLiveMath(ks, parseFloat(ffs.value), st.u, n);
+
+      if (!hasSV) { showFallback(matSvg, asmFb); showFallback(springSvg, null); return; }
+
+      try {
+        drawMatrix(K, ks, n);
+        drawSpring(ks, st.u, n);
+      } catch (e) {
+        if (window.console) console.warn("[demo①] 描画失敗:", e);
+        hasSV = false;
+        showFallback(matSvg, asmFb);
+      }
+    }
+
+    // --- (3) ライブ代入数式：拘束後 [K̂]{u}={f} に現在値を代入し、解いた u を表示 ---
+    // 節点0固定。縮約系は自由度 1..n-1（2ばねなら 1,2）。KaTeX 未読込ならプレーン文字列。
+    function updateLiveMath(ks, F, u, n) {
+      if (!liveKu && !liveU) return;
+      var R = "#b91c1c", B = "#2563eb";                // 赤=代入値, 青=結果
+      function rc(v) { return "\\textcolor{" + R + "}{" + fmtInt(v) + "}"; }  // 剛性・荷重
+      function bc(v) { return "\\textcolor{" + B + "}{" + fmt3(v) + "}"; }    // 解いた変位
+      // 縮約行列（節点0固定）。free = 1..n-1。
+      var K = assembleK(ks);
+      var free = []; for (var i = 1; i < n; i++) free.push(i);
+      // 行列 LaTeX（縮約後、剛性を赤で代入）。
+      function matTex() {
+        var rows = free.map(function (r) {
+          return free.map(function (c) { return rc(K[r][c]); }).join(" & ");
+        });
+        return "\\begin{bmatrix}" + rows.join("\\\\") + "\\end{bmatrix}";
+      }
+      function uVec() { return "\\begin{Bmatrix}" + free.map(function (r) { return "u_{" + r + "}"; }).join("\\\\") + "\\end{Bmatrix}"; }
+      function fVec() {
+        return "\\begin{Bmatrix}" + free.map(function (r) {
+          return rc(r === n - 1 ? F : 0);
+        }).join("\\\\") + "\\end{Bmatrix}";
+      }
+      function uSol() { return "\\begin{Bmatrix}" + free.map(function (r) { return bc(u[r]); }).join("\\\\") + "\\end{Bmatrix}"; }
+
+      var kuLatex = "[\\hat K]\\{u\\}=\\{f\\}:\\quad " + matTex() + uVec() + "=" + fVec();
+      // 解の要点：u_end = F(1/k1+...+1/kn) を数値で。
+      var comp = 0; for (var e = 0; e < ks.length; e++) comp += 1 / ks[e];
+      var uEnd = F * comp;
+      var uLatex = uVec() + "=" + uSol()
+        + "\\qquad u_{" + (n - 1) + "}=F\\!\\left(\\tfrac1{k_1}+\\cdots\\right)"
+        + "=" + rc(F) + "\\cdot" + "\\textcolor{" + R + "}{" + comp.toFixed(4) + "}"
+        + "=" + bc(uEnd);
+
+      if (window.SV && typeof SV.mathLive === "function" && window.katex) {
+        SV.mathLive(liveKu, kuLatex);
+        SV.mathLive(liveU, uLatex);
+      } else {
+        // フォールバック（KaTeX未読込）：プレーン文字列で読める形に。
+        if (liveKu) liveKu.textContent = "[K̂]{u}={f}（縮約 " + free.length + "×" + free.length + "）";
+        if (liveU) liveU.textContent = "u" + (n - 1) + " = " + fmt3(uEnd) + "（= F·Σ1/k）";
+      }
+    }
+
+    // --- 左パネル：全体剛性行列の色ブロックアセンブリ ---
+    function drawMatrix(K, ks, n) {
+      SV.clear(matSvg);
+      var f = SV.Frame(matSvg, {
+        xDomain: [0, 1], yDomain: [0, 1],
+        padding: { top: 4, right: 4, bottom: 4, left: 4 },
+        width: 360, height: 340, flipY: false
+      });
+      var g = f.g;
+
+      // 格子レイアウト（px）。左上に自由度ラベルの帯を取る。
+      var pad = 44, top = 40, size = 340 - top - 12;
+      var cell = Math.min((360 - pad - 12), size) / n;
+      var x0 = pad, y0 = top;
+
+      // タイトル。
+      SV.text(g, 8, 22, "全体剛性行列 [K]（" + n + "×" + n + "）", { anchor: "start", size: 13, weight: 700, color: "--text" });
+
+      // 自由度番号ラベル（上・左）。
+      for (var i = 0; i < n; i++) {
+        SV.text(g, x0 + cell * (i + 0.5), y0 - 8, "u" + i, { anchor: "middle", size: 11, color: "--text-muted" });
+        SV.text(g, x0 - 8, y0 + cell * (i + 0.5) + 4, "u" + i, { anchor: "end", size: 11, color: "--text-muted" });
+      }
+
+      // 各セルの枠（空の格子）。
+      for (var r = 0; r < n; r++) {
+        for (var c = 0; c < n; c++) {
+          SV.el("rect", {
+            x: x0 + c * cell, y: y0 + r * cell, width: cell, height: cell,
+            fill: "var(--bg-subtle)", stroke: "var(--border)", "stroke-width": 1
+          }, g);
+        }
+      }
+
+      // 要素ブロックを積み重ねる。要素 e は自由度 (e, e+1) の 2×2 に色を塗る。
+      // animT に応じて「これまでに積んだ要素数」を決める（アニメ演出）。
+      var shown = Math.max(0, Math.min(ks.length, Math.ceil(animT * ks.length)));
+      // 途中要素は部分不透明でフェードイン。
+      var lastFrac = (animT * ks.length) - (shown - 1);
+      // ★(2) 剛性 k_e に比例してブロックを濃く＆内側の「充填矩形」を高くする。
+      //   k が大きい要素ほど剛性ブロックが濃く/満たされ、行列の中身が値に反応する。
+      var KMAX = 400;   // スライダー上限（k を [0,1] へ正規化する基準）
+      for (var e = 0; e < shown; e++) {
+        var col = EL_COLORS[e % EL_COLORS.length];
+        var fade = (e === shown - 1 && shown === Math.ceil(animT * ks.length) && animT < 1)
+                 ? Math.max(0.15, Math.min(1, lastFrac)) : 1;
+        var kf = Math.max(0.12, Math.min(1, ks[e] / KMAX));   // k の比率（0.12..1）
+        var idx = [e, e + 1];
+        for (var a = 0; a < 2; a++) {
+          for (var b = 0; b < 2; b++) {
+            var rr = idx[a], cc = idx[b];
+            // 下地：薄い色ブロック（位置は自由度で固定）。
+            SV.el("rect", {
+              x: x0 + cc * cell + 2, y: y0 + rr * cell + 2, width: cell - 4, height: cell - 4,
+              fill: col, opacity: 0.18 * fade, rx: 3
+            }, g);
+            // ★k に比例して下から満ちる充填矩形（高さ ∝ k）。値が図形に反映される。
+            var fillH = (cell - 4) * kf;
+            SV.el("rect", {
+              x: x0 + cc * cell + 2, y: y0 + rr * cell + 2 + (cell - 4 - fillH),
+              width: cell - 4, height: fillH,
+              fill: col, opacity: 0.5 * fade, rx: 3
+            }, g);
+          }
+        }
+      }
+
+      // 完全表示（animT≒1）のとき、各セルに数値を書く。
+      if (animT >= 0.999) {
+        for (var r2 = 0; r2 < n; r2++) {
+          for (var c2 = 0; c2 < n; c2++) {
+            var v = K[r2][c2];
+            if (Math.abs(v) < 1e-9) continue;
+            // 中央節点(対角で加算された)セルは太字で強調。
+            var isSum = (r2 === c2) && (r2 > 0) && (r2 < n - 1);
+            SV.text(g, x0 + c2 * cell + cell / 2, y0 + r2 * cell + cell / 2 + 4,
+              fmtInt(v), { anchor: "middle", size: cell > 60 ? 13 : 11,
+              weight: isSum ? 700 : 500, color: "--text" });
+          }
+        }
+        // 加算セルに注記。
+        for (var d = 1; d < n - 1; d++) {
+          SV.text(g, x0 + d * cell + cell / 2, y0 + d * cell + cell - 4,
+            "= k" + d + "+k" + (d + 1), { anchor: "middle", size: 9, color: "--text-faint" });
+        }
+      } else {
+        // アニメ中：現在積んでいる要素名を表示。
+        var e2 = Math.min(ks.length - 1, shown - 1);
+        if (e2 >= 0) {
+          SV.text(g, 180, 332, "要素 " + (e2 + 1) + " を自由度(" + e2 + "," + (e2 + 1) + ")へ加算…",
+            { anchor: "middle", size: 12, weight: 600, color: EL_COLORS[e2 % EL_COLORS.length] });
+        }
+      }
+    }
+
+    // --- 右パネル：直列ばねの骨組と変形図 ---
+    function drawSpring(ks, u, n) {
+      SV.clear(springSvg);
+      var totalLen = L_SEG * ks.length;
+      var f = SV.Frame(springSvg, {
+        xDomain: [-0.5, totalLen + 0.9], yDomain: [-1.6, 1.6],
+        padding: { top: 30, right: 20, bottom: 40, left: 20 },
+        width: 360, height: 340, flipY: true
+      });
+      var g = f.g;
+
+      SV.text(g, 8, 22, "ばね系と変形図", { anchor: "start", size: 13, weight: 700, color: "--text" });
+
+      // ★(2) 比例化：オートフィット（毎回 umax=0.9 に正規化）を廃止。
+      //   dScale を「固定倍率」にすることで、F を2倍にすれば u も2倍→図の変位も2倍、
+      //   k を上げれば u が小さくなる、という物理を図がそのまま映す。
+      //   基準：代表ケース k=100(相当)・F=50 の右端 u≈0.5〜1.0 を画面 ~0.9m へ。
+      //   極端値は clampD で枠内に抑える（比例は保持、方向は保つ）。
+      var dScale = DISP_SCALE;   // 固定（state に依存しない）
+      function clampD(dm) { var L = 1.35; return dm < -L ? -L : (dm > L ? L : dm); }
+
+      // 節点の元位置(x)と変形後位置（固定倍率＋視認クランプ）。
+      var x0s = [], xds = [];
+      for (var q = 0; q < n; q++) { x0s.push(L_SEG * q); xds.push(L_SEG * q + clampD(u[q] * dScale)); }
+
+      // 左端の固定壁（fixed 支点）。
+      SV.support(f, 0, -0.9, "fixed", { angleDeg: 0 });
+      SV.el("line", { x1: f.sx(0), y1: f.sy(-0.9), x2: f.sx(0), y2: f.sy(0.9),
+        stroke: "var(--text)", "stroke-width": 3 }, g);
+
+      // 変形前ばね（灰・上段 y=+0.45）。
+      for (var e = 0; e < ks.length; e++) {
+        drawSpringGlyph(g, f, x0s[e], x0s[e + 1], 0.45, "var(--c-undeformed)", 1.6);
+      }
+      // 変形後ばね（要素色・下段 y=-0.35）。ばねの伸縮が見える。
+      for (var e2 = 0; e2 < ks.length; e2++) {
+        drawSpringGlyph(g, f, xds[e2], xds[e2 + 1], -0.35, EL_COLORS[e2 % EL_COLORS.length], 2.2);
+      }
+
+      // 節点マーカー（変形前＝灰、変形後＝藍）＋番号。
+      for (var m = 0; m < n; m++) {
+        SV.el("circle", { cx: f.sx(x0s[m]), cy: f.sy(0.45), r: 3.5, fill: "var(--c-undeformed)" }, g);
+        SV.el("circle", { cx: f.sx(xds[m]), cy: f.sy(-0.35), r: 4.5,
+          fill: "var(--c-deformed)", stroke: "#fff", "stroke-width": 1.5 }, g);
+        SV.text(g, f.sx(x0s[m]), f.sy(0.45) - 10, String(m), { anchor: "middle", size: 11, color: "--text-muted" });
+        // 変位の対応線（変形前→変形後）。
+        if (m > 0) {
+          SV.el("line", { x1: f.sx(x0s[m]), y1: f.sy(0.45), x2: f.sx(xds[m]), y2: f.sy(-0.35),
+            stroke: "var(--c-deformed)", "stroke-width": 1, "stroke-dasharray": "3 3", opacity: 0.5 }, g);
+        }
+      }
+
+      // (4) 各節点変位 u_m を引出線で式（u₁,u₂,…）と対応づける。藍＝変形後の色。
+      //     u=0 の固定節点0は省略。各節点の変位量を実値で表示。
+      for (var mm = 1; mm < n; mm++) {
+        var ly = (mm % 2 === 0) ? -1.15 : -0.85;   // 交互にずらして重なり回避
+        SV.leader(f, xds[mm], -0.35, xds[mm], ly,
+          { label: "u" + mm + "=" + fmt3(u[mm]), color: "deformed",
+            labelAnchor: "middle" });
+      }
+
+      // 右端荷重 F（変形後の右端節点に）。★(2) 矢印長を |F| に比例（視認クランプ付き）。
+      var F = parseFloat(ffs.value);
+      if (Math.abs(F) > 1e-6) {
+        var dir = F >= 0 ? 1 : -1;  // 正=右向き
+        var arrowLen = Math.max(16, Math.min(60, Math.abs(F) * 0.55));  // F=50→~27, F=100→~55
+        SV.el("line", {
+          x1: f.sx(xds[n - 1]), y1: f.sy(-0.35),
+          x2: f.sx(xds[n - 1]) + dir * arrowLen, y2: f.sy(-0.35),
+          stroke: "var(--c-load)", "stroke-width": 2.5,
+          "marker-end": arrowFor(f, "var(--c-load)")
+        }, g);
+        SV.text(g, f.sx(xds[n - 1]) + dir * (arrowLen + 4), f.sy(-0.35) - 8, "F=" + fmtInt(F),
+          { anchor: dir > 0 ? "start" : "end", size: 12, weight: 700, color: "--c-load", bg: true });
+      }
+
+      // (5) ドラッグハンドル：右端節点を x 方向にドラッグ → その画面変位に比例して F を更新。
+      //     掴みやすい当たり判定つき（SV.dragHandle）。スライダーとも連動。
+      addDragHandle(f, xds[n - 1], -0.35, ks, n);
+    }
+
+    // (5) 右端節点のドラッグハンドル。ドラッグ量（元位置からのモデル変位）を
+    //     u_end に見立て、u_end = F·Σ(1/k) を逆に解いて F を決める。F を更新して再描画。
+    function addDragHandle(f, hx, hy, ks, n) {
+      var comp = 0; for (var e = 0; e < ks.length; e++) comp += 1 / ks[e];  // Σ1/k
+      var x0end = L_SEG * (n - 1);   // 右端節点の元(無変形)位置
+      SV.dragHandle(f, hx, hy, {
+        color: "load", label: "つかむ", r: 7, hitR: 20, axis: "x",
+        bounds: { xMin: x0end - 1.35, xMax: x0end + 1.35 },
+        onDrag: function (mx) {
+          // 画面上の変位(model) → 実 u_end（= dispModel / DISP_SCALE）→ F。
+          var dispModel = mx - x0end;
+          var uEnd = dispModel / DISP_SCALE;
+          var F = (comp > 1e-12) ? (uEnd / comp) : 0;
+          // スライダー範囲へクランプ＆step丸め。
+          var mn = parseFloat(ffs.min), mx2 = parseFloat(ffs.max), st = parseFloat(ffs.step) || 1;
+          F = Math.max(mn, Math.min(mx2, Math.round(F / st) * st));
+          if (parseFloat(ffs.value) !== F) {
+            ffs.value = String(F);
+            ffs.dispatchEvent(new Event("input", { bubbles: true }));
+          }
+        }
+      });
+    }
+
+    // ばね記号（ジグザグ）を描く補助。y はモデル高さ。
+    function drawSpringGlyph(g, f, xa, xb, y, col, w) {
+      var coils = 7;
+      var pts = [];
+      pts.push([f.sx(xa), f.sy(y)]);
+      var seg = (xb - xa);
+      for (var i = 0; i < coils; i++) {
+        var t0 = (i + 0.5) / coils;
+        var xx = xa + seg * t0;
+        var yy = y + ((i % 2 === 0) ? 0.16 : -0.16);
+        pts.push([f.sx(xx), f.sy(yy)]);
+      }
+      pts.push([f.sx(xb), f.sy(y)]);
+      var d = "M" + pts[0][0] + "," + pts[0][1];
+      for (var p = 1; p < pts.length; p++) d += " L" + pts[p][0] + "," + pts[p][1];
+      SV.el("path", { d: d, fill: "none", stroke: col, "stroke-width": w, "stroke-linejoin": "round" }, g);
+    }
+
+    // 矢じり marker を得る（内部関数が無いので簡易生成）。
+    var _arrowCache = {};
+    function arrowFor(f, col) {
+      if (_arrowCache[col]) return _arrowCache[col];
+      var defs = f.svg.querySelector("defs.local-defs");
+      if (!defs) { defs = SV.el("defs", { "class": "local-defs" }); f.svg.insertBefore(defs, f.svg.firstChild); }
+      var id = "ar-" + Object.keys(_arrowCache).length;
+      var m = SV.el("marker", { id: id, viewBox: "0 0 10 10", refX: 9, refY: 5,
+        markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse", markerUnits: "userSpaceOnUse" }, defs);
+      SV.el("path", { d: "M0,0 L10,5 L0,10 L2.5,5 Z", fill: col }, m);
+      var url = "url(#" + id + ")";
+      _arrowCache[col] = url;
+      return url;
+    }
+
+    /* =====================================================================
+       4. アセンブリ再生アニメ
+       ===================================================================== */
+    function playAssembly() {
+      if (animCtl) animCtl.cancel();
+      if (typeof SV === "undefined" || typeof SV.animate !== "function") { animT = 1; drawAssembly(); return; }
+      animT = 0;
+      drawAssembly();
+      animCtl = SV.animate({
+        duration: 1100, ease: "inOutCubic",
+        onUpdate: function (t) { animT = t; drawAssembly(); },
+        onDone: function () { animT = 1; drawAssembly(); }
+      });
+    }
+
+    /* =====================================================================
+       5. インタラクティブ②：境界条件トグル
+       ===================================================================== */
+    var bcFixedSet = { 0: true, 1: false, 2: false };  // 節点0を既定で固定
+
+    function drawBC() {
+      var ks = [parseFloat(k1s.value), parseFloat(k2s.value)];   // 2ばね固定（3節点）
+      var n = 3;
+      var K = assembleK(ks);
+      var fixed = [];
+      for (var i = 0; i < n; i++) { if (bcFixedSet[i]) fixed.push(i); }
+      var rd = reduceK(K, fixed);
+      var solvable = (rd.free.length > 0) && isSolvable(rd.Kr);
+      var allFixed = (rd.free.length === 0);
+
+      // --- 読み出し（常に更新） ---
+      bcFixed.textContent = fixed.length ? fixed.map(function (i) { return "u" + i; }).join(", ") : "なし";
+      bcSize.textContent = rd.free.length + " × " + rd.free.length;
+      if (allFixed) {
+        bcStatus.textContent = "全固定（自由度なし・自明）";
+        bcStatus.style.color = "var(--text-muted)";
+      } else if (solvable) {
+        bcStatus.textContent = "◯ 正則 → 解ける";
+        bcStatus.style.color = "var(--ok)";
+      } else {
+        bcStatus.textContent = "✕ 特異（拘束不足・剛体モード）→ 解けない";
+        bcStatus.style.color = "var(--c-compression)";
+      }
+
+      if (!hasSV) { showFallback(bcSvg, bcFb); return; }
+      try {
+        drawBCMatrix(K, n, fixed, solvable, allFixed);
+      } catch (e) {
+        if (window.console) console.warn("[demo②] 描画失敗:", e);
+        hasSV = false; showFallback(bcSvg, bcFb);
+      }
+    }
+
+    function drawBCMatrix(K, n, fixed, solvable, allFixed) {
+      SV.clear(bcSvg);
+      var f = SV.Frame(bcSvg, {
+        xDomain: [0, 1], yDomain: [0, 1],
+        padding: { top: 4, right: 4, bottom: 4, left: 4 },
+        width: 640, height: 260, flipY: false
+      });
+      var g = f.g;
+
+      var cell = 46, x0 = 200, y0 = 44;
+      var isFixed = function (i) { return fixed.indexOf(i) >= 0; };
+
+      SV.text(g, 20, 30, "全体行列 [K]（3×3）→ 固定した行・列を消去", { anchor: "start", size: 13, weight: 700, color: "--text" });
+
+      // ラベル。
+      for (var i = 0; i < n; i++) {
+        var lc = isFixed(i) ? "--c-reaction" : "--text-muted";
+        SV.text(g, x0 + cell * (i + 0.5), y0 - 8, "u" + i, { anchor: "middle", size: 12, color: lc, weight: isFixed(i) ? 700 : 400 });
+        SV.text(g, x0 - 10, y0 + cell * (i + 0.5) + 4, "u" + i, { anchor: "end", size: 12, color: lc, weight: isFixed(i) ? 700 : 400 });
+      }
+
+      // セル。固定行・列はティール半透明で「消える」表現、残りは薄い藍。
+      for (var r = 0; r < n; r++) {
+        for (var c = 0; c < n; c++) {
+          var elim = isFixed(r) || isFixed(c);
+          var fillc = elim ? "var(--c-reaction)" : "var(--accent-soft)";
+          var op = elim ? 0.28 : 1;
+          SV.el("rect", { x: x0 + c * cell, y: y0 + r * cell, width: cell, height: cell,
+            fill: fillc, opacity: op, stroke: "var(--border)", "stroke-width": 1 }, g);
+          var v = K[r][c];
+          if (Math.abs(v) > 1e-9) {
+            SV.text(g, x0 + c * cell + cell / 2, y0 + r * cell + cell / 2 + 4, fmtInt(v),
+              { anchor: "middle", size: 12,
+                color: elim ? "--text-faint" : "--text",
+                weight: (r === c && !elim) ? 700 : 500 });
+          }
+          // 消去行・列に斜線。
+          if (elim) {
+            SV.el("line", { x1: x0 + c * cell, y1: y0 + r * cell,
+              x2: x0 + c * cell + cell, y2: y0 + r * cell + cell,
+              stroke: "var(--c-reaction)", "stroke-width": 1, opacity: 0.5 }, g);
+          }
+        }
+      }
+
+      // 右側に判定バッジ。
+      var bx = x0 + n * cell + 40, by = y0 + 10;
+      var badge, bcol;
+      if (allFixed) { badge = "自由度なし"; bcol = "var(--text-muted)"; }
+      else if (solvable) { badge = "◯ 解ける"; bcol = "var(--ok)"; }
+      else { badge = "✕ 特異：解けない"; bcol = "var(--c-compression)"; }
+      SV.el("rect", { x: bx, y: by, width: 170, height: 40, rx: 8,
+        fill: "var(--bg-elevated)", stroke: bcol, "stroke-width": 2 }, g);
+      SV.text(g, bx + 85, by + 25, badge, { anchor: "middle", size: 14, weight: 700, color: bcol });
+
+      if (!solvable && !allFixed) {
+        SV.text(g, bx + 85, by + 70,
+          "拘束が足りず全体が動ける（剛体移動）。",
+          { anchor: "middle", size: 11, color: "--c-compression" });
+        SV.text(g, bx + 85, by + 88,
+          "1点以上を固定して下さい。",
+          { anchor: "middle", size: 11, color: "--c-compression" });
+      } else if (solvable) {
+        SV.text(g, bx + 85, by + 72,
+          "縮約 [K̂] は正則。",
+          { anchor: "middle", size: 11, color: "--text-muted" });
+        SV.text(g, bx + 85, by + 90,
+          "{u}=[K̂]⁻¹{f} が解ける。",
+          { anchor: "middle", size: 11, color: "--text-muted" });
+      }
+    }
+
+    /* =====================================================================
+       6. ユーティリティ
+       ===================================================================== */
+    function showFallback(svgEl, fbEl) {
+      if (svgEl) svgEl.style.display = "none";
+      if (fbEl) fbEl.hidden = false;
+    }
+    // 整数寄りの表示（剛性は整数、和も整数）。
+    function fmtInt(v) {
+      if (!isFinite(v)) return "0";
+      var r = Math.round(v * 100) / 100;
+      return (Math.abs(r - Math.round(r)) < 1e-9) ? String(Math.round(r)) : r.toFixed(2);
+    }
+    // 変位は小数3桁。
+    function fmt3(v) { return isFinite(v) ? (Math.round(v * 1000) / 1000).toFixed(3) : "0"; }
+
+    function setNEl(n) {
+      nEl = n;
+      ne2.setAttribute("aria-pressed", n === 2 ? "true" : "false");
+      ne3.setAttribute("aria-pressed", n === 3 ? "true" : "false");
+      k3ctl.style.opacity = (n >= 3) ? "1" : "0.4";
+      k3s.disabled = (n < 3);
+      animT = 1;
+      drawAssembly();
+    }
+
+    function setFix(node) {
+      bcFixedSet[node] = !bcFixedSet[node];
+      var btns = { 0: fix0, 1: fix1, 2: fix2 };
+      btns[node].setAttribute("aria-pressed", bcFixedSet[node] ? "true" : "false");
+      drawBC();
+    }
+
+    /* =====================================================================
+       7. イベント配線
+       ===================================================================== */
+    function onAsmInput() { animT = 1; drawAssembly(); }
+    if (k1s) k1s.addEventListener("input", function () { onAsmInput(); drawBC(); });
+    if (k2s) k2s.addEventListener("input", function () { onAsmInput(); drawBC(); });
+    if (k3s) k3s.addEventListener("input", onAsmInput);
+    if (ffs) ffs.addEventListener("input", onAsmInput);
+    if (ne2) ne2.addEventListener("click", function () { setNEl(2); });
+    if (ne3) ne3.addEventListener("click", function () { setNEl(3); });
+    if (playBtn) playBtn.addEventListener("click", playAssembly);
+    if (fix0) fix0.addEventListener("click", function () { setFix(0); });
+    if (fix1) fix1.addEventListener("click", function () { setFix(1); });
+    if (fix2) fix2.addEventListener("click", function () { setFix(2); });
+
+    /* =====================================================================
+       8. 初期化
+       ===================================================================== */
+    function init() {
+      hasSV = svReady();
+      k3ctl.style.opacity = "1"; k3s.disabled = false;   // 既定3ばね（k₃有効）
+      if (!hasSV) { showFallback(matSvg, asmFb); showFallback(springSvg, null); showFallback(bcSvg, bcFb); }
+      drawAssembly();
+      drawBC();
+    }
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", init, { once: true });
+    } else { init(); }
+
+    /* =====================================================================
+       9. 演習の採点
+       ===================================================================== */
+    function wireQuiz(quizId, fbId, ok, ng) {
+      var quiz = document.getElementById(quizId);
+      if (!quiz) return;
+      var fb = document.getElementById(fbId);
+      quiz.querySelectorAll(".quiz-opt").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          quiz.querySelectorAll(".quiz-opt").forEach(function (b) { b.classList.remove("correct", "wrong"); });
+          var correct = btn.hasAttribute("data-correct");
+          btn.classList.add(correct ? "correct" : "wrong");
+          if (correct) quiz.querySelector(".quiz-opt[data-correct]").classList.add("correct");
+          if (fb) fb.textContent = correct ? ok : ng;
+        });
+      });
+    }
+    wireQuiz("quiz1", "quiz1-fb",
+      "正解。直列ばねは伸びが足し合わさるので u₂ = F/k₁ + F/k₂。合成コンプライアンス 1/k₁+1/k₂ = F あたりの変位。",
+      "違う。直列は「変位が加算」＝ u₂ = F/k₁ + F/k₂。1/(k₁+k₂) は並列（剛性が加算）のときの式。");
+    wireQuiz("quiz2", "quiz2-fb",
+      "正解。拘束前の [K] は各列の和が 0 で特異（det=0）。剛体移動モードがあり、境界条件を入れて縮約するまで解けない。",
+      "違う。[K] は対称で列和 0＝特異。剛体モードがあるので、拘束（境界条件）で縮約しないと一意に解けない。");
+  })();
+  </script>
+
+</body>
+</html>

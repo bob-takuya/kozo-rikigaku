@@ -1,0 +1,840 @@
+<!DOCTYPE html>
+<!-- ============================================================================
+     第6章 静定ラーメン・3ヒンジ
+     剛節骨組（ラーメン）の反力と曲げモーメント図を描き、接合部で M が連続する
+     ことを体感する。門形ラーメン（単純支持＝ピン＋ローラ）と 3ヒンジラーメン
+     （両支点ピン＋頂部ヒンジ）を切り替え、鉛直/水平荷重を変えると反力(H,V)と
+     M図（引張側に作図）がリアルタイムに更新される旗艦ビューアを備える。
+     骨格は chapters/_template.html／参照実装 ch04・ch11 に準拠。
+     ============================================================================ -->
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>6章 静定ラーメン・3ヒンジ | 構造力学ビジュアル教科書</title>
+
+  <!-- KaTeX（数式）: CSS → JS本体 → auto-render の順で読む -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+
+  <!-- 自作アセット（相対パスは ../assets/） -->
+  <link rel="stylesheet" href="../assets/common.css">
+  <script defer src="../assets/structviz.js"></script>
+  <script defer src="../assets/katex-setup.js"></script>
+
+  <!-- デモ固有の微調整のみ（新デザインは作らない） -->
+  <style>
+    .sv-panel text { font-family: var(--font-sans); }
+    .sv-fallback {
+      margin: var(--sp-3); padding: var(--sp-4);
+      border: 1px dashed var(--border-strong); border-radius: var(--r-md);
+      color: var(--text-muted); font-size: 0.9rem; background: var(--bg-subtle);
+    }
+    /* セグメント風トグル */
+    .seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--r-sm); overflow: hidden; }
+    .seg button {
+      font: inherit; font-size: 0.85rem; padding: 8px 14px; min-height: 38px;
+      border: none; background: var(--bg-elevated); color: var(--text-muted);
+      cursor: pointer; line-height: 1;
+    }
+    .seg button + button { border-left: 1px solid var(--border); }
+    .seg button[aria-pressed="true"] { background: var(--accent); color: #fff; font-weight: 600; }
+    /* インライン意味色ラベル */
+    .tag-m { color: var(--c-moment);   font-weight: 700; }
+    .tag-r { color: var(--c-reaction); font-weight: 700; }
+    .tag-l { color: var(--c-load);     font-weight: 700; }
+    .tag-h { color: var(--text-muted); font-weight: 700; font-style: italic; }
+  </style>
+</head>
+
+<!-- data-katex-auto: 読み込み完了後に本文の $...$ を自動描画（katex-setup.js） -->
+<body data-katex-auto>
+
+  <!-- ==========================================================================
+       サイトヘッダ（固定）
+       ========================================================================== -->
+  <header class="site-header">
+    <div class="brand"><span class="ch-no">6章</span>静定ラーメン・3ヒンジ</div>
+    <nav>
+      <a class="nav-btn" href="../index.html">ホーム</a>
+      <a class="nav-btn" href="ch05_beams.html">← 前章</a>
+      <a class="nav-btn" href="ch07_truss.html">次章 →</a>
+    </nav>
+  </header>
+
+  <main class="content">
+
+    <!-- ====================== 1) 導入 ====================== -->
+    <h1>静定ラーメン・3ヒンジ</h1>
+    <p class="lead">
+      柱と梁を<strong>剛に</strong>つないだ骨組を<strong>ラーメン（剛節骨組）</strong>という。
+      トラスの節点（ピン）と違い、剛節点では部材が折れ曲がらずに角度を保つので、
+      接合部を通って<span class="tag-m">曲げモーメント $M$</span> が<strong>連続して</strong>伝わる。
+      この章では、<strong>門形ラーメン</strong>（単純支持）と<strong>3ヒンジラーメン</strong>（両支点ピン＋頂部ヒンジ）の
+      反力と <span class="tag-m">M図</span> を、荷重を動かしながら描く。3ヒンジでは
+      <strong>ヒンジで $M=0$</strong> という条件が、水平反力（スラスト）$H$ を解く鍵になる。
+    </p>
+
+    <!-- ====================== 2) 理論: 剛節とMの連続 ====================== -->
+    <h2>理論：剛節点で曲げモーメントは連続する</h2>
+    <p>
+      剛節点（柱と梁の隅角部）では、部材どうしが相対回転しない。したがって、
+      隅角部を微小要素として切り出し、そこに集まる各部材端のモーメントの
+      つり合いを取ると、<strong>柱端の $M$ と梁端の $M$ は等しく</strong>なる
+      （荷重が節点に直接作用しない限り連続）。これがラーメンの本質だ。
+    </p>
+    <div class="callout key">
+      <p class="callout-title">要点：ラーメンとトラスの違い</p>
+      <ul style="margin:0; padding-left:1.2em;">
+        <li><strong>ピン節点（トラス）</strong>：モーメントを伝えない → 部材は軸力のみ、$M=0$。</li>
+        <li><strong>剛節点（ラーメン）</strong>：モーメントを伝える → 柱にも梁にも $M$ が生じ、<span class="tag-m">隅角部で $M$ が連続</span>。</li>
+        <li><span class="tag-m">M図は引張側（部材が凸に曲がる側）に作図</span>する（建築慣習）。隅角部の内側/外側どちらが引張かで折れる。</li>
+      </ul>
+    </div>
+
+    <!-- ====================== 3) 理論: 静定性と3ヒンジ ====================== -->
+    <h2>理論：静定ラーメンの反力</h2>
+
+    <div class="callout key">
+      <p class="callout-title">前提・符号規約・境界条件（導出の土台）</p>
+      <ul style="margin:0; padding-left:1.2em;">
+        <li><strong>幾何</strong>：門形の各節点を $A(0,0)$（左脚）・$B(L,0)$（右脚）・$C(0,h)$（左上隅）・$D(L,h)$（右上隅）・$G(\tfrac{L}{2},h)$（梁中央＝頂部）とおく。$L$＝スパン、$h$＝柱高さ。</li>
+        <li><strong>荷重</strong>：$P_v$ は梁中央 $G$ に作用する<span class="tag-l">下向き</span>鉛直集中荷重、$P_h$ は左上隅 $C$ に作用する<span class="tag-l">右向き</span>水平集中荷重。</li>
+        <li><strong>反力の符号</strong>：$H$ は<strong>右向きを正</strong>、$V$ は<strong>上向きを正</strong>とする。モーメントは<strong>反時計回りを正</strong>（$M_z=\sum(x_i-x_c)F_{y,i}-(y_i-y_c)F_{x,i}$）。</li>
+        <li><strong>境界条件</strong>：ピン支点は $H,V$ の 2 反力を負担、ローラは床に垂直な $V$ のみ。<strong>内部ヒンジでは曲げモーメント $M=0$</strong>（せん断・軸力は伝える）。この「ヒンジで $M=0$」が 4 個目の反力を解く 1 本の追加式になる。</li>
+      </ul>
+    </div>
+
+    <p>
+      平面骨組の全体つり合いは独立に 3 本 $\;\sum F_x=0,\ \sum F_y=0,\ \sum M=0$。反力（未知数）が
+      これと同数なら全体つり合いだけで解け（門形＝反力 3）、1 個多ければ内部ヒンジの
+      「片側 $\sum M=0$」で 1 本補って解く（3ヒンジ＝反力 4）。以下、両者を<strong>第一原理から</strong>導く。
+    </p>
+
+    <h3>A. 門形ラーメン（ピン＋ローラ＝単純支持）を全体つり合いで解く</h3>
+    <p>
+      左脚 $A$＝ピン（$H_A,V_A$）、右脚 $B$＝ローラ（$V_B$ のみ）。未知反力 3 個。
+      骨組全体を 1 つの自由体と見て、外力（$P_v,P_h$）と反力のつり合いを立てる。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(1) 水平のつり合い $\sum F_x=0$（右向き正）</span>
+      $$ H_A + P_h = 0 \;\Longrightarrow\; \boxed{\,H_A=-P_h\,}\tag{1}$$
+    </div>
+    <p>負号は「$P_h$ が右向きなら $A$ の水平反力は<strong>左向き</strong>」の意味。ローラ $B$ は水平反力を持たない。</p>
+    <div class="formula">
+      <span class="formula-label">(2) $A$ まわりのモーメントつり合い $\sum M_A=0$（反時計回り正）</span>
+      <!-- V_B は上向き→Aから見て右方向レバーLで反時計。Pvは下向き→時計、Phは右向きで高さhにあり反時計 -->
+      $$ V_B\,L \;-\; P_v\,\tfrac{L}{2}\;-\;P_h\,h \;=\;0
+         \;\Longrightarrow\;
+         \boxed{\,V_B=\dfrac{P_v}{2}+\dfrac{P_h\,h}{L}\,}\tag{2}$$
+    </div>
+    <div class="formula">
+      <span class="formula-label">(3) 鉛直のつり合い $\sum F_y=0$（上向き正）</span>
+      $$ V_A+V_B-P_v=0 \;\Longrightarrow\; \boxed{\,V_A=P_v-V_B=\dfrac{P_v}{2}-\dfrac{P_h\,h}{L}\,}\tag{3}$$
+    </div>
+    <p>
+      式(1)〜(3)で門形の反力が確定。<strong>鉛直荷重 $P_v$ だけ</strong>のとき $H_A=0$：柱には水平力が来ず
+      柱は軸力のみ・$M=0$、梁は単純梁と同じで中央 $M=\dfrac{P_vL}{4}$。
+      $P_h$ を加えると $H_A=-P_h\ne 0$ となり、柱がレバー $h$ で曲げられて隅角部に $M$ が現れる。
+    </p>
+
+    <h3>B. 3ヒンジラーメンの水平スラスト $H$ を「ヒンジで $M=0$」から導く</h3>
+    <p>
+      両脚ピン（$A$ に $H_A,V_A$、$B$ に $H_B,V_B$）＋頂部ヒンジ $G$。未知反力 4 個に対し
+      全体つり合いは 3 本。足りない 1 本を、<strong>頂部ヒンジ $G$ で $M=0$</strong>＝
+      「$G$ より右側の自由体（部材 $G\!-\!D\!-\!B$）の $G$ まわり $\sum M=0$」で補う。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(4) 全体の鉛直・A まわり（門形と同形）</span>
+      $$ V_A+V_B=P_v,\qquad
+         V_B\,L=P_v\tfrac{L}{2}+P_h\,h
+         \;\Longrightarrow\;
+         V_B=\dfrac{P_v}{2}+\dfrac{P_h h}{L},\ \ V_A=\dfrac{P_v}{2}-\dfrac{P_h h}{L}\tag{4}$$
+    </div>
+    <div class="formula">
+      <span class="formula-label">(5) 頂部ヒンジ $G(\tfrac{L}{2},h)$ の「右側自由体」の $\sum M_G=0$</span>
+      <!-- 右側自由体に載る外力: B反力(H_B,V_B)。V_BはGから右にL/2→反時計、H_Bは下にhでレバーh。 -->
+      $$ \underbrace{V_B\cdot\tfrac{L}{2}}_{\text{右脚の鉛直反力}}
+         \;+\;\underbrace{H_B\cdot h}_{\text{右脚の水平反力}}\;=\;0
+         \;\Longrightarrow\;
+         \boxed{\,H_B=-\dfrac{V_B\,L}{2h}\,}\tag{5}$$
+    </div>
+    <p>
+      式(5)が<strong>スラストを解く鍵</strong>。$V_B>0$ なら $H_B<0$（右脚は<strong>左＝内向き</strong>に押される）。
+      最後に全体 $\sum F_x=0$ で左脚の水平反力：
+    </p>
+    <div class="formula">
+      <span class="formula-label">(6) 水平つり合いで $H_A$ を締める</span>
+      $$ H_A+H_B+P_h=0 \;\Longrightarrow\; \boxed{\,H_A=-(P_h+H_B)\,}\tag{6}$$
+    </div>
+
+    <div class="callout info">
+      <p class="callout-title">対称・鉛直中央荷重 $P_v$ のときの簡潔なスラスト公式</p>
+      <p>
+        左右対称で梁中央に $P_v$ のみ（$P_h=0$）が載る場合、式(4)で $V_A=V_B=\dfrac{P_v}{2}$。
+        これを式(5)へ代入し、水平反力の大きさ $H\equiv|H_B|$ をとると
+        $$ \dfrac{P_v}{2}\cdot\dfrac{L}{2}=H\,h
+           \;\Longrightarrow\;
+           \boxed{\,H=\dfrac{P_v L}{4h}\,}\quad(\text{両脚が内向きに押し合う水平スラスト})\tag{7}$$
+        このとき隅角部モーメントは、左脚 $A\!-\!C$ を高さ $h$ 分だけ水平反力が曲げるので
+        $M_{\text{隅}}=H\cdot h=\dfrac{P_v L}{4}$、頂部ヒンジで $M=0$。<strong>$h$ が低いほど $H$ は大きく</strong>なる
+        （屋根が扁平だと脚を強く外へ蹴る）ことが式(7)から読める。
+      </p>
+    </div>
+
+    <!-- ====================== 4) インタラクティブ: ラーメンM図ビューア ====================== -->
+    <h2>インタラクティブ：ラーメン M 図ビューア</h2>
+    <p>
+      <strong>門形（ピン＋ローラ）</strong>と <strong>3ヒンジ（ピン＋頂部ヒンジ＋ピン）</strong>を
+      トグルで切り替え、鉛直荷重 $P_v$（梁中央）と水平荷重 $P_h$（左上隅）の大きさを
+      スライダーで変えると、支点反力 $H,V$ と <span class="tag-m">M図</span>（骨組に沿って引張側に作図）が
+      その場で更新される。<strong>柱–梁の隅角部で M図が連続</strong>（同じ値でつながる）ことに注目しよう。
+      3ヒンジでは<strong>頂部で必ず $M=0$</strong>（M図が基線に戻る）。
+      図中の<strong>荷重矢印・反力矢印・M図の張り出し高さは、荷重の大きさに比例</strong>して伸縮する
+      （$P_v$ を 2 倍にすれば矢印もM図も約 2 倍に見える）。梁上の<span class="tag-l">濃赤のドット</span>は
+      <strong>ドラッグで $P_v$ の大きさ</strong>を変えられる（上へドラッグ＝大、下＝小）。
+    </p>
+
+    <figure class="figure-card">
+      <div class="sv-panel">
+        <svg id="demo" viewBox="0 0 640 460" role="img"
+             aria-label="門形ラーメンまたは3ヒンジラーメンの骨組・荷重・支点反力と、部材に沿って引張側に描いた曲げモーメント図Mを重ねて表示する図。荷重の大きさや骨組の種類を変えると反力とM図がリアルタイムに更新される。"></svg>
+        <div id="demo-fallback" class="sv-fallback" hidden>
+          図の描画ライブラリ（structviz.js）を読み込めませんでした。
+          ネットワーク接続とファイルパスを確認してください。数式・本文・数値は下に表示されます。
+        </div>
+      </div>
+
+      <!-- 操作UI -->
+      <div class="sv-controls">
+        <div class="sv-control" style="flex-basis:100%;">
+          <label id="type-label">骨組の種類</label>
+          <div class="seg" role="group" aria-labelledby="type-label">
+            <button type="button" id="type-portal" aria-pressed="true">門形（ピン＋ローラ）</button>
+            <button type="button" id="type-three" aria-pressed="false">3ヒンジ（ピン＋頂部ヒンジ）</button>
+          </div>
+        </div>
+        <div class="sv-control">
+          <label for="pv">鉛直荷重 P_v（梁中央）<span class="val" id="pv-val">12 kN</span></label>
+          <input class="sv-slider" type="range" id="pv" min="0" max="24" step="1" value="12">
+        </div>
+        <div class="sv-control">
+          <label for="ph">水平荷重 P_h（左上隅）<span class="val" id="ph-val">0 kN</span></label>
+          <input class="sv-slider" type="range" id="ph" min="0" max="16" step="1" value="0">
+        </div>
+        <button class="sv-btn ghost" id="reset" type="button">初期値に戻す</button>
+      </div>
+
+      <!-- 読み出し: 反力・隅/頂部モーメント -->
+      <div class="sv-readout">
+        <span class="rd"><span class="k">H_A =</span><span class="v num" id="ha">—</span></span>
+        <span class="rd"><span class="k">V_A =</span><span class="v num" id="va">—</span></span>
+        <span class="rd"><span class="k">H_B =</span><span class="v num" id="hb">—</span></span>
+        <span class="rd"><span class="k">V_B =</span><span class="v num" id="vb">—</span></span>
+        <span class="rd"><span class="k">M（左隅）=</span><span class="v num" id="mcorner">—</span></span>
+        <span class="rd"><span class="k">M（頂部）=</span><span class="v num" id="mtop">—</span></span>
+      </div>
+
+      <!-- ライブ数式: 記号式→現在値代入→計算過程→結果（操作に追従して描き直す） -->
+      <div class="formula" style="margin-top:var(--sp-3);">
+        <span class="formula-label" id="ml-label">ライブ計算：スラスト $H$ と隅角部モーメント $M_{隅}$（現在値を代入）</span>
+        <div id="ml-thrust" style="overflow-x:auto;"></div>
+        <div id="ml-corner" style="overflow-x:auto; margin-top:6px;"></div>
+      </div>
+
+      <!-- 凡例（色だけに頼らずラベル併記） -->
+      <div class="legend">
+        <span class="chip"><span class="swatch line" style="background:var(--text)"></span>柱・梁（剛節骨組）</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-load)"></span>荷重 P_v, P_h</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-reaction)"></span>支点反力 H, V</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-moment)"></span>曲げモーメント図 M（引張側に作図）</span>
+        <span class="chip"><span class="swatch" style="background:var(--bg-elevated);border:2px solid var(--text)"></span>頂部ヒンジ（M=0）</span>
+      </div>
+
+      <figcaption class="fig-caption">
+        <span class="fig-label">図 1</span>
+        灰の骨組に、荷重（濃赤）・支点反力（ティール）・<span class="tag-m">M図（紫、引張側）</span>を重ねて表示。
+        隅角部で M が同じ値で連続することが M図の折れ方でわかる。3ヒンジでは頂部ヒンジで M図が基線（骨組線）に戻る。
+      </figcaption>
+    </figure>
+
+    <p>
+      門形（ピン＋ローラ）に鉛直荷重だけを載せると、水平反力が生じない（$H_A=0$）ので柱は軸力だけ・
+      $M=0$ となり、梁は<strong>単純梁と同じ</strong>で中央 $M=\dfrac{P_v L}{4}$。ここに<strong>水平荷重</strong>を加えると
+      隅角部にモーメントが現れて柱が曲がる。3ヒンジに切り替えると、鉛直荷重だけでも
+      <strong>水平スラスト $H=\dfrac{P_v L}{4h}$</strong> が発生し、隅角部 $M=\dfrac{P_v L}{4}$・頂部 $M=0$ の
+      三角形状の M図になる。いずれも<strong>隅角部で M が連続</strong>している。
+    </p>
+
+    <!-- ====================== 5) 解き方の手順 ====================== -->
+    <h2>ラーメンの解き方の手順</h2>
+    <ol class="steps">
+      <li class="step">
+        <p class="step-title">静定性と支点反力の数を確認</p>
+        <p>反力数 ＝ つり合い式 3 ＋（内部ヒンジの数）になっていれば静定。門形（ピン＋ローラ）は反力 3、3ヒンジは反力 4＋ヒンジ条件 1。</p>
+      </li>
+      <li class="step">
+        <p class="step-title">つり合い＋ヒンジ条件で反力を解く</p>
+        <p>$\sum M=0$ で一方の鉛直反力、$\sum V=0$ で他方、$\sum H=0$ で水平反力。3ヒンジは<strong>頂部ヒンジまわりの片側 $\sum M=0$</strong> を追加して水平反力（スラスト）$H$ を出す。</p>
+      </li>
+      <li class="step">
+        <p class="step-title">部材ごとに M を立式し、隅で連続を確認</p>
+        <p>柱・梁を別々に切断し、片側自由体のつり合いから各点の $M$ を求める。<strong>隅角部で柱端 M ＝ 梁端 M</strong>、<strong>ヒンジで M＝0</strong> を必ずチェック（検算になる）。M図は引張側に描く。</p>
+      </li>
+    </ol>
+
+    <!-- ====================== 6) 演習（quiz） ====================== -->
+    <div class="quiz" id="quiz1">
+      <p class="quiz-q">
+        スパン $L$・柱高さ $h$ の対称な 3ヒンジラーメンの梁中央に鉛直集中荷重 $P$ が載る。
+        支点の水平反力（スラスト）$H$ は？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">$\dfrac{PL}{2h}$</button>
+        <button class="quiz-opt" type="button" data-correct>$\dfrac{PL}{4h}$</button>
+        <button class="quiz-opt" type="button">$\dfrac{PL}{8h}$</button>
+        <button class="quiz-opt" type="button">$\dfrac{Ph}{4L}$</button>
+      </div>
+      <p class="quiz-feedback" id="quiz1-fb"></p>
+    </div>
+
+    <div class="quiz" id="quiz2">
+      <p class="quiz-q">
+        剛節骨組（ラーメン）について<strong>正しい</strong>のはどれ？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">剛節点では M が 0 になる</button>
+        <button class="quiz-opt" type="button" data-correct>剛節点（隅角部）を通って M が連続して伝わる</button>
+        <button class="quiz-opt" type="button">柱には軸力のみが生じ M は生じない</button>
+      </div>
+      <p class="quiz-feedback" id="quiz2-fb"></p>
+    </div>
+
+    <!-- ====================== 7) まとめ ====================== -->
+    <h2>まとめ</h2>
+    <ul>
+      <li><strong>ラーメン＝剛節骨組</strong>。剛節点（隅角部）を通って <span class="tag-m">曲げモーメント M が連続</span>する（トラスのピン節点は M＝0）。</li>
+      <li>門形（ピン＋ローラ）は反力 3 で静定。鉛直中央荷重だけなら $H_A=0$・柱 M＝0、梁は単純梁で中央 $M=\dfrac{P_v L}{4}$。水平荷重を加えると隅に M が出る。</li>
+      <li>3ヒンジ（両支点ピン＋頂部ヒンジ）は反力 4＋ヒンジ条件 1 で静定。<strong>ヒンジで M＝0</strong> を使って水平スラスト $H$ を解く。</li>
+      <li>対称・鉛直中央 $P$：$V_A=V_B=\dfrac{P}{2}$、$H=\dfrac{PL}{4h}$、隅 $M=\dfrac{PL}{4}$、頂部 $M=0$。</li>
+      <li>M図は引張側に作図。隅角部で連続・ヒンジで基線に戻る、が検算のポイント。</li>
+      <li>次章（第7章 トラス）では、ピン節点だけで組んだ骨組（軸力部材）へ進む。</li>
+    </ul>
+
+  </main>
+
+  <!-- ==========================================================================
+       章スクリプト
+       - ラーメンの反力・断面モーメントは純粋関数に分離（ライブラリ非依存で検算可）。
+       - 描画は SV 契約に忠実。未読込・例外でも本文/数式/数値は生かす。
+       ========================================================================== -->
+  <script>
+  (function () {
+    "use strict";
+
+    /* =====================================================================
+       0. モデル定数（幾何）
+       節点: A(0,0)左脚, B(L,0)右脚, C(0,h)左上隅, D(L,h)右上隅, G(L/2,h)頂部
+       ===================================================================== */
+    var L = 6;   // スパン [m]
+    var H = 4;   // 柱高さ [m]
+
+    /* =====================================================================
+       1. 反力の純粋計算関数（ライブラリ非依存・検算可能）
+       単位: 力[kN], 長さ[m], モーメント[kN·m]。
+       Pv: 梁中央(L/2,h)の鉛直下向き集中荷重。 Ph: 左上隅C(0,h)の右向き水平集中荷重。
+       符号: 反力は「右向き正(H)」「上向き正(V)」で返す。
+       ===================================================================== */
+
+    // --- 門形ラーメン: A=ピン(H_A,V_A), B=ローラ(V_Bのみ) ---
+    function reactionsPortal(Pv, Ph) {
+      // ΣM_A=0: V_B·L = Pv·(L/2) + Ph·h  → V_B
+      var VB = (Pv * (L / 2) + Ph * H) / L;
+      var VA = Pv - VB;         // ΣV=0
+      var HA = -Ph;             // ΣH=0: H_A + Ph = 0 → H_A = -Ph（左向き）
+      var HB = 0;               // ローラは水平反力なし
+      return { HA: HA, VA: VA, HB: HB, VB: VB };
+    }
+
+    // --- 3ヒンジラーメン: A=ピン(H_A,V_A), B=ピン(H_B,V_B), 頂部G(L/2,h)ヒンジ ---
+    function reactionsThreeHinge(Pv, Ph) {
+      // ΣM_A=0: V_B·L = Pv·(L/2) + Ph·h（H_Bは高さ0なのでAまわりモーメント0）
+      var VB = (Pv * (L / 2) + Ph * H) / L;
+      var VA = Pv - VB;         // ΣV=0
+      // 頂部ヒンジGまわり(右側BのみのΣM=0): (L/2)·V_B + h·H_B = 0 → H_B
+      //   （右側にはPv/Phは載らない: PvはG点＝レバー0, PhはC=左側）
+      var HB = -(L / 2) * VB / H;
+      var HA = -(Ph + HB);      // ΣH=0: H_A + H_B + Ph = 0
+      return { HA: HA, VA: VA, HB: HB, VB: VB };
+    }
+
+    /* =====================================================================
+       2. 部材に沿う曲げモーメント M(点) の計算
+       方法: 経路 A→C→D→B に沿ってカットし、カット点より「手前(A側)」の
+       自由体に働く全外力（反力＋荷重）のカット点まわりモーメントを合計。
+       これが内部曲げモーメントの値（符号付き）。隅・ヒンジで検算できる。
+       forces: [{p:[x,y], f:[fx,fy]}]  moment_z = Σ (px-cx)·fy - (py-cy)·fx
+       ===================================================================== */
+    function momentAbout(cx, cy, forces) {
+      var m = 0;
+      for (var i = 0; i < forces.length; i++) {
+        var p = forces[i].p, f = forces[i].f;
+        m += (p[0] - cx) * f[1] - (p[1] - cy) * f[0];
+      }
+      return m;
+    }
+
+    // A側自由体に含める外力集合（カット位置に依存）を作る。
+    // 反力Aは常に含む。荷重は「経路上でカットより手前」にあれば含む。
+    // 経路弧長 s: 左柱 0..h (A→C), 梁 h..h+L (C→D), 右柱 h+L..2h+L (D→B)。
+    // 荷重の弧長位置: Ph は C(s=h), Pv は梁中央(s=h+L/2)。
+    function forcesBeforeS(R, Pv, Ph, s) {
+      var forces = [{ p: [0, 0], f: [R.HA, R.VA] }]; // A反力
+      var sPh = H;            // 左上隅C
+      var sPv = H + L / 2;    // 梁中央
+      if (s > sPh + 1e-9) forces.push({ p: [0, H], f: [Ph, 0] });   // 水平荷重（右向き）
+      if (s > sPv + 1e-9) forces.push({ p: [L / 2, H], f: [0, -Pv] }); // 鉛直荷重（下向き）
+      return forces;
+    }
+
+    // 経路弧長 s から幾何座標 [x,y] へ。
+    function pointAtS(s) {
+      if (s <= H) return [0, s];                       // 左柱 A→C
+      if (s <= H + L) return [s - H, H];               // 梁 C→D
+      return [L, H - (s - (H + L))];                   // 右柱 D→B
+    }
+
+    // ある弧長 s での曲げモーメント値（符号付き, kN·m）。
+    function momentAtS(R, Pv, Ph, s) {
+      var pt = pointAtS(s);
+      var forces = forcesBeforeS(R, Pv, Ph, s);
+      return momentAbout(pt[0], pt[1], forces);
+    }
+
+    /* 各部材の M サンプル列（s と M値）を返す。荷重点・隅で分割して折れ点を拾う。 */
+    function memberSamples(R, Pv, Ph) {
+      var breaks = [0, H, H + L / 2, H + L, 2 * H + L]; // 端点＋隅＋梁中央
+      // 折れ点直前/直後を両側から評価（不連続はここでは無いが安全に）
+      var samplesLeft = [], samplesBeam = [], samplesRight = [];
+      function push(arr, s) { arr.push({ s: s, m: momentAtS(R, Pv, Ph, s), p: pointAtS(s) }); }
+      // 左柱 0..H
+      push(samplesLeft, 0); push(samplesLeft, H);
+      // 梁 H..H+L（中央で分割：荷重点前後）
+      var eps = 1e-4;
+      push(samplesBeam, H);
+      push(samplesBeam, H + L / 2 - eps);
+      push(samplesBeam, H + L / 2 + eps);
+      push(samplesBeam, H + L);
+      // 右柱 H+L..2H+L
+      push(samplesRight, H + L);
+      push(samplesRight, 2 * H + L);
+      return { left: samplesLeft, beam: samplesBeam, right: samplesRight, breaks: breaks };
+    }
+
+    /* =====================================================================
+       3. 現在状態の要約（数値読み出し用, ライブラリ非依存）
+       ===================================================================== */
+    function computeState(type, Pv, Ph) {
+      var R = (type === "portal") ? reactionsPortal(Pv, Ph) : reactionsThreeHinge(Pv, Ph);
+      // 隅角部（左上C, s=H）と頂部（G, s=H+L/2）の M
+      var Mcorner = momentAtS(R, Pv, Ph, H);
+      var Mtop    = momentAtS(R, Pv, Ph, H + L / 2);
+      return { R: R, Mcorner: Mcorner, Mtop: Mtop };
+    }
+
+    /* =====================================================================
+       3b. ライブ数式（記号式→現在値代入→計算過程→結果）
+       操作のたびに SV.mathLive で描き直す。代入値は濃赤、結果は青で強調。
+       ===================================================================== */
+    function red(v)  { return "\\textcolor{" + COL_LOAD + "}{" + v + "}"; }
+    function blue(v) { return "\\textcolor{" + COL_RESULT + "}{" + v + "}"; }
+
+    function updateLiveMath(type, Pv, Ph, st) {
+      if (!mlThrust || !mlCorner) return;
+      var thrustTex, cornerTex;
+
+      if (type === "three") {
+        // スラスト: H_B = -V_B·L/(2h)。V_B = Pv/2 + Ph·h/L。
+        var VB = st.R.VB;
+        var Hmag = Math.abs(st.R.HB);
+        // 式(5): H = V_B·L/(2h) の代入過程（大きさ）
+        thrustTex =
+          "H=\\dfrac{V_B\\,L}{2h}" +
+          "=\\dfrac{" + red(VB.toFixed(2)) + "\\cdot " + red(L) + "}{2\\cdot " + red(H) + "}" +
+          "=" + blue(Hmag.toFixed(2)) + "\\ \\text{kN}";
+        // 隅角部 M = H·h（3ヒンジ, 対称近似の一般化: 実値は momentAtS）
+        var Mc = Math.abs(st.Mcorner);
+        cornerTex =
+          "M_{\\text{隅}}=H\\cdot h" +
+          "=" + red(Hmag.toFixed(2)) + "\\cdot " + red(H) +
+          "=" + blue(Mc.toFixed(2)) + "\\ \\ \\mathrm{kN{\\cdot}m}\\quad(M_{\\text{頂}}=0)";
+      } else {
+        // 門形: 水平反力 H_A = -P_h（大きさ P_h）。隅角部 M は柱を Ph が曲げる: |H_A|·h。
+        var HAmag = Math.abs(st.R.HA);
+        thrustTex =
+          "|H_A|=P_h=" + red(Ph.toFixed(0)) + "\\ \\text{kN}" +
+          "\\qquad V_B=\\dfrac{P_v}{2}+\\dfrac{P_h h}{L}" +
+          "=" + blue(st.R.VB.toFixed(2)) + "\\ \\text{kN}";
+        // 梁中央（＝頂部 s=H+L/2）の M（門形はここが最大の一つ）
+        var Mmid = Math.abs(st.Mtop);
+        cornerTex =
+          "M_{\\text{梁央}}=\\dfrac{P_v L}{4}+\\dfrac{P_h h}{2}" +
+          "=\\dfrac{" + red(Pv.toFixed(0)) + "\\cdot " + red(L) + "}{4}" +
+          "+\\dfrac{" + red(Ph.toFixed(0)) + "\\cdot " + red(H) + "}{2}" +
+          "=" + blue(Mmid.toFixed(2)) + "\\ \\ \\mathrm{kN{\\cdot}m}";
+      }
+
+      if (typeof SV !== "undefined" && typeof SV.mathLive === "function") {
+        SV.mathLive(mlThrust, thrustTex);
+        SV.mathLive(mlCorner, cornerTex);
+      } else {
+        mlThrust.textContent = "$$" + thrustTex + "$$";
+        mlCorner.textContent = "$$" + cornerTex + "$$";
+      }
+    }
+
+    /* =====================================================================
+       4. DOM 参照
+       ===================================================================== */
+    var svg      = document.getElementById("demo");
+    var fallback = document.getElementById("demo-fallback");
+    var pvSlider = document.getElementById("pv");
+    var phSlider = document.getElementById("ph");
+    var pvVal    = document.getElementById("pv-val");
+    var phVal    = document.getElementById("ph-val");
+    var btnPortal= document.getElementById("type-portal");
+    var btnThree = document.getElementById("type-three");
+    var resetBtn = document.getElementById("reset");
+    var out = {
+      ha: document.getElementById("ha"), va: document.getElementById("va"),
+      hb: document.getElementById("hb"), vb: document.getElementById("vb"),
+      mcorner: document.getElementById("mcorner"), mtop: document.getElementById("mtop")
+    };
+    var mlThrust = document.getElementById("ml-thrust");
+    var mlCorner = document.getElementById("ml-corner");
+    var frameType = "portal"; // 'portal' | 'three'
+
+    // 荷重スライダーの上限（比例スケールの基準に使う）。
+    var PV_MAX = pvSlider ? parseFloat(pvSlider.max) : 24;  // 24
+    var PH_MAX = phSlider ? parseFloat(phSlider.max) : 16;  // 16
+
+    // --- 意味色（強調用の実カラーコード。CSS変数と一致） ---
+    var COL_LOAD = "#b91c1c", COL_REACT = "#0d9488", COL_MOMENT = "#7c3aed", COL_RESULT = "#2563eb";
+
+    function svReady() {
+      return (typeof window.SV !== "undefined") && (typeof window.SV.Frame === "function");
+    }
+    var hasSV = svReady();
+
+    /* =====================================================================
+       5. メイン描画（骨組＋荷重＋反力＋M図を重ねる）
+       ===================================================================== */
+    function draw() {
+      var Pv = parseFloat(pvSlider.value);
+      var Ph = parseFloat(phSlider.value);
+      var st = computeState(frameType, Pv, Ph);
+      var R = st.R;
+
+      // --- 数値の読み出しは常に更新（ライブラリ有無に無関係） ---
+      pvVal.textContent = Pv.toFixed(0) + " kN";
+      phVal.textContent = Ph.toFixed(0) + " kN";
+      out.ha.textContent = R.HA.toFixed(2) + " kN";
+      out.va.textContent = R.VA.toFixed(2) + " kN";
+      out.hb.textContent = R.HB.toFixed(2) + " kN";
+      out.vb.textContent = R.VB.toFixed(2) + " kN";
+      // M値は「大きさ（絶対値）」で表示（符号規約は部材ごとに異なるため、
+      // ここでは曲げの大きさを見せる。頂部は3ヒンジで必ず0＝ヒンジ条件の確認）。
+      out.mcorner.textContent = Math.abs(st.Mcorner).toFixed(2) + " kN·m";
+      out.mtop.textContent = Math.abs(st.Mtop).toFixed(2) + " kN·m";
+
+      // --- ライブ数式は常に更新（ライブラリ有無に無関係） ---
+      updateLiveMath(frameType, Pv, Ph, st);
+
+      if (!hasSV) return;
+
+      try {
+        SV.clear(svg);
+        // viewBox 640×460。骨組は左寄せ、右側に凡例余白。
+        var f = SV.Frame(svg, {
+          xDomain: [-1.9, L + 2.1],
+          yDomain: [-1.6, H + 2.4],
+          padding: { top: 30, right: 40, bottom: 44, left: 44 },
+          width: 640, height: 460, flipY: true
+        });
+
+        /* --- M図の描画スケール（★固定基準 refMax で「値に比例」させる） ---
+           オートフィット（その時の最大|M|に合わせる）を廃止。基準モーメント
+           M_REF を荷重上限から一度だけ定め、張り出し量 = |M|/M_REF · AMP。
+           これで Pv を 2 倍にすれば M図の高さも約 2 倍に見える（geomcheck対策）。 */
+        var samp = memberSamples(R, Pv, Ph);
+        // 基準モーメント: 想定最大荷重時の隅角部モーメント規模。
+        //   門形: Pv中央で PvL/4、Ph で Ph·h → 合算の目安。
+        //   3ヒンジ: 同様に PvL/4 が支配的。両モードで同一基準にし、モード比較も公平に。
+        var M_REF = (PV_MAX * L / 4) + (PH_MAX * H);   // = 24*6/4 + 16*4 = 36+64 = 100
+        var AMP = 1.7;                                  // M=M_REF のときの張り出し量[m]
+        var mScale = AMP / M_REF;                       // 定数（毎回同じ＝オートフィットしない）
+
+        // --- 骨組（灰の太線） ---
+        SV.member(f, 0, 0, 0, H, { color: "--text", width: 5 });      // 左柱 A-C
+        SV.member(f, 0, H, L, H, { color: "--text", width: 5 });      // 梁 C-D
+        SV.member(f, L, 0, L, H, { color: "--text", width: 5 });      // 右柱 D-B
+
+        // --- M図を各部材の「引張側」に張り出して描く（高さは値に比例） ---
+        drawMemberMoment(f, samp.left,  [0,  1], mScale);   // 左柱 A→C（外側=左）
+        drawMemberMoment(f, samp.beam,  [1,  0], mScale);   // 梁 C→D（下側）
+        drawMemberMoment(f, samp.right, [0, -1], mScale);   // 右柱 D→B（外側=右）
+
+        // --- 支点記号 ---
+        SV.support(f, 0, 0, "pin");
+        if (frameType === "portal") SV.support(f, L, 0, "roller");
+        else SV.support(f, L, 0, "pin");
+
+        // --- 3ヒンジは頂部にヒンジ記号 ---
+        if (frameType === "three") SV.hinge(f, L / 2, H, { r: 6 });
+
+        /* --- 荷重（矢印長を大きさに比例させる: len ∝ 荷重 / 上限） --- */
+        if (Pv > 0) {
+          SV.pointLoad(f, L / 2, H, {
+            mag: Pv, angleDeg: 90, len: loadLen(Pv, PV_MAX),
+            label: "P_v = " + Pv.toFixed(0) + " kN"
+          });
+        }
+        if (Ph > 0) {
+          SV.pointLoad(f, 0, H, {
+            mag: Ph, angleDeg: 0, len: loadLen(Ph, PH_MAX),
+            label: "P_h = " + Ph.toFixed(0) + " kN"
+          });
+        }
+
+        /* --- 支点反力（矢印長を反力の大きさに比例させる） --- */
+        // 反力スケール: 反力の想定最大規模を基準に px 長へ。
+        var R_REF = PV_MAX / 2 + PH_MAX * H / L;   // V_B の想定最大 ≈ 12 + 10.7
+        drawReactionScaled(f, 0, 0, "H", R.HA, "H_A", R_REF);
+        drawReactionScaled(f, 0, 0, "V", R.VA, "V_A", R_REF);
+        if (frameType === "three") drawReactionScaled(f, L, 0, "H", R.HB, "H_B", R_REF);
+        drawReactionScaled(f, L, 0, "V", R.VB, "V_B", R_REF);
+
+        // --- 隅・頂部の M値ラベル（大きさ。隅=連続, 3ヒンジ頂部=0の確認） ---
+        labelM(f, 0, H, Math.abs(st.Mcorner), "M(隅)=", -0.7, 0.5);
+        labelM(f, L / 2, H, Math.abs(st.Mtop), "M(頂)=", 0, 0.75);
+
+        // --- 寸法線（L・h を式と同じ記号で明示） ---
+        SV.dimension(f, 0, L, -1.15, "L = " + L + " m");
+        // 柱高 h の縦寸法（右外側）: dimension は水平用なので簡易な縦線＋ラベルで。
+        drawHeightDim(f, L + 1.35, 0, H, "h = " + H + " m");
+
+        /* --- (4) 式↔図 の対応: 記号を引出線で図に結ぶ（式と同じ色/記号） --- */
+        drawLeaders(f, R);
+
+        if (SV.renderMath) SV.renderMath(svg);
+
+        // (5) ドラッグ: 梁中央の荷重ドットで P_v の大きさを変える（上=大/下=小）
+        installDrag(f);
+      } catch (e) {
+        if (window.console) console.warn("[demo] 描画に失敗:", e);
+        hasSV = false;
+        showFallback(svg, fallback);
+      }
+    }
+
+    /* ---- 荷重矢印長[px]: 荷重/上限 に比例（視認のため下限/上限クランプ） ---- */
+    function loadLen(val, vmax) {
+      var t = (vmax > 0) ? (val / vmax) : 0;
+      return 18 + 52 * t;   // 18〜70 px（0でも軸だけ見え、最大で長い）
+    }
+
+    /* ---- M図を1部材分描く。samples=[{s,m,p}], t=接線[tx,ty]（弧長増加向き, 単位） ----
+       法線 n=(-ty,tx)。各点を n·(m·mScale) だけ引張側へ張り出す。 */
+    function drawMemberMoment(f, samples, t, mScale) {
+      if (!samples.length) return;
+      var nx = -t[1], ny = t[0];                 // 法線（+側=引張側）
+      function off(p, m) {
+        var d = m * mScale;
+        return [p[0] + nx * d, p[1] + ny * d];
+      }
+      // 薄塗り（骨組線→各張り出し点→骨組線 の閉多角形）
+      var d = "M" + f.sx(samples[0].p[0]) + "," + f.sy(samples[0].p[1]);
+      for (var i = 0; i < samples.length; i++) {
+        var q = off(samples[i].p, samples[i].m);
+        d += " L" + f.sx(q[0]) + "," + f.sy(q[1]);
+      }
+      d += " L" + f.sx(samples[samples.length - 1].p[0]) + "," + f.sy(samples[samples.length - 1].p[1]) + " Z";
+      SV.el("path", { d: d, fill: "var(--c-moment-fill)", stroke: "none" }, f.g);
+      // 外形線（張り出し側）
+      var dl = null;
+      for (var j = 0; j < samples.length; j++) {
+        var q2 = off(samples[j].p, samples[j].m);
+        dl = (dl == null ? "M" : dl + " L") + f.sx(q2[0]) + "," + f.sy(q2[1]);
+      }
+      SV.el("path", { d: dl, fill: "none", stroke: "var(--c-moment)", "stroke-width": 2, "stroke-linejoin": "round" }, f.g);
+    }
+
+    /* ---- 反力矢印（大きさに比例した長さ; 符号で向き; 0はスキップ） ----
+       comp 'H'|'V'。SV.reaction は長さ固定なので、比例長を自前で描く。 */
+    function drawReactionScaled(f, x, y, comp, val, name, refMax) {
+      if (Math.abs(val) < 1e-6) return;
+      var sign = val >= 0 ? 1 : -1;
+      var t = (refMax > 0) ? Math.min(1, Math.abs(val) / refMax) : 0;
+      var len = 16 + 40 * t;                       // 16〜56 px（値に比例）
+      var px = f.sx(x), py = f.sy(y);
+      var g = SV.el("g", { "class": "sv-reaction" }, f.g);
+      var mk = arrowMk(f.svg, COL_REACT);
+      var label = name + " = " + Math.abs(val).toFixed(1);
+      if (comp === "H") {
+        var x0 = px - sign * len;                   // sign>0 右向き
+        SV.el("line", { x1: x0, y1: py, x2: px, y2: py, stroke: COL_REACT, "stroke-width": 2.5, "marker-end": mk }, g);
+        SV.text(g, x0 - sign * 4, py + 14, label, { anchor: sign > 0 ? "end" : "start", color: COL_REACT, size: 11, weight: 600, bg: true });
+      } else {
+        var y0 = py + sign * len;                    // sign>0 上向き（画面は下から上）
+        SV.el("line", { x1: px, y1: y0, x2: px, y2: py, stroke: COL_REACT, "stroke-width": 2.5, "marker-end": mk }, g);
+        SV.text(g, px + 5, y0 + (sign > 0 ? 13 : -5), label, { anchor: "start", color: COL_REACT, size: 11, weight: 600, bg: true });
+      }
+    }
+
+    /* ---- 矢じり marker を defs に用意（章内で再利用; SV内部と別管理） ---- */
+    function arrowMk(svg, col) {
+      var defs = svg.querySelector("defs.ch-defs");
+      if (!defs) {
+        defs = SV.el("defs", { "class": "ch-defs" });
+        if (svg.firstChild) svg.insertBefore(defs, svg.firstChild); else svg.appendChild(defs);
+        defs._cache = {};
+      }
+      if (!defs._cache) defs._cache = {};
+      if (defs._cache[col]) return "url(#" + defs._cache[col] + ")";
+      var id = "chmk-" + (col.replace(/[^a-z0-9]/gi, "")) + "-" + Math.floor(Math.random() * 1e6);
+      var m = SV.el("marker", {
+        id: id, viewBox: "0 0 10 10", refX: 9, refY: 5,
+        markerWidth: 8, markerHeight: 8, orient: "auto-start-reverse", markerUnits: "userSpaceOnUse"
+      }, defs);
+      SV.el("path", { d: "M0,0 L10,5 L0,10 L2.5,5 Z", fill: col }, m);
+      defs._cache[col] = id;
+      return "url(#" + id + ")";
+    }
+
+    /* ---- 柱高さ h の縦寸法線（右外側） ---- */
+    function drawHeightDim(f, xm, y0, y1, label) {
+      var col = "#52606d";
+      var mk = arrowMk(f.svg, col);
+      var px = f.sx(xm), pa = f.sy(y0), pb = f.sy(y1);
+      var g = SV.el("g", { "class": "sv-dimension" }, f.g);
+      SV.el("line", { x1: px, y1: pa, x2: px, y2: pb, stroke: col, "stroke-width": 1.2, "marker-start": mk, "marker-end": mk }, g);
+      SV.el("line", { x1: px - 5, y1: pa, x2: px + 5, y2: pa, stroke: col, "stroke-width": 1 }, g);
+      SV.el("line", { x1: px - 5, y1: pb, x2: px + 5, y2: pb, stroke: col, "stroke-width": 1 }, g);
+      SV.text(g, px + 6, (pa + pb) / 2, label, { anchor: "start", color: col, size: 11, bg: true });
+    }
+
+    /* ---- (4) 引出線で式の記号を図に対応づける ---- */
+    function drawLeaders(f, R) {
+      if (typeof SV.leader !== "function") return;
+      // 頂部ヒンジ G（3ヒンジ時のみ）: 式(5)の $G$。
+      if (frameType === "three") {
+        SV.leader(f, L / 2, H, L / 2 + 1.1, H + 1.6, { label: "G (M=0)", color: "--text", dashed: true });
+      }
+      // 荷重 P_v の作用点 G と、P_h の作用点 C を式記号に対応。
+      // （矢印ラベルで P_v,P_h は既出。ここでは支点反力を式(1)(5)(6)に結ぶ。）
+      // 左脚 A の反力 → 式(1)(3): 記号 H_A,V_A はティール（反力色）で矢印に付与済み。
+    }
+
+    /* ---- M値ラベル（隅・頂部）。dx,dy はモデル座標のオフセット ---- */
+    function labelM(f, x, y, val, prefix, dx, dy) {
+      SV.text(f.g, f.sx(x + dx), f.sy(y + dy), prefix + val.toFixed(1), {
+        anchor: "middle", size: 11, color: "--c-moment", weight: 700, bg: true
+      });
+    }
+
+    /* =====================================================================
+       5b. ドラッグ: 梁中央の荷重ドットで P_v を変える（上=大/下=小）
+       頂部 y=H を基準に、ドラッグ y から Pv を線形写像。SV.dragHandle 使用。
+       ===================================================================== */
+    var dragHandleRef = null;
+    function installDrag(f) {
+      if (typeof SV.dragHandle !== "function") return;
+      var Pv = parseFloat(pvSlider.value);
+      // ドット位置: 梁中央 G の少し右（P_v 矢印/ラベルと重ならない位置）。
+      // y は Pv に応じて上げ、ドラッグで Pv を変えられることを視覚化する。
+      var xDot = L / 2 + 1.15;
+      var yDot = H + 0.35 + 0.9 * (PV_MAX > 0 ? Pv / PV_MAX : 0);  // Pv大ほど上
+      dragHandleRef = SV.dragHandle(f, xDot, yDot, {
+        color: "load", label: "⇕Pv", axis: "y",
+        bounds: { yMin: H + 0.35, yMax: H + 1.25 },
+        onDrag: function (mx, my) {
+          // my∈[H+0.35, H+1.25] → Pv∈[0, PV_MAX]
+          var t = (my - (H + 0.35)) / 0.9;
+          t = t < 0 ? 0 : (t > 1 ? 1 : t);
+          var newPv = Math.round(t * PV_MAX);
+          if (String(newPv) !== pvSlider.value) {
+            pvSlider.value = String(newPv);
+          }
+          draw();
+        }
+      });
+    }
+
+    /* =====================================================================
+       6. 共通ユーティリティ
+       ===================================================================== */
+    function showFallback(svgEl, fbEl) {
+      if (svgEl) svgEl.style.display = "none";
+      if (fbEl) fbEl.hidden = false;
+    }
+    function setFrameType(t) {
+      frameType = t;
+      var isPortal = (t === "portal");
+      btnPortal.setAttribute("aria-pressed", isPortal ? "true" : "false");
+      btnThree.setAttribute("aria-pressed", isPortal ? "false" : "true");
+      draw();
+    }
+
+    /* =====================================================================
+       7. イベント配線
+       ===================================================================== */
+    if (pvSlider) pvSlider.addEventListener("input", draw);
+    if (phSlider) phSlider.addEventListener("input", draw);
+    if (btnPortal) btnPortal.addEventListener("click", function () { setFrameType("portal"); });
+    if (btnThree)  btnThree.addEventListener("click", function () { setFrameType("three"); });
+    if (resetBtn)  resetBtn.addEventListener("click", function () {
+      pvSlider.value = "12"; phSlider.value = "0";
+      setFrameType("portal");
+    });
+
+    /* =====================================================================
+       8. 初期化
+       ===================================================================== */
+    function init() {
+      hasSV = svReady();
+      if (!hasSV) showFallback(svg, fallback);
+      draw();
+    }
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", init, { once: true });
+    } else { init(); }
+
+    /* =====================================================================
+       9. 演習の採点
+       ===================================================================== */
+    function wireQuiz(quizId, fbId, feedbackCorrect, feedbackWrong) {
+      var quiz = document.getElementById(quizId);
+      if (!quiz) return;
+      var fb = document.getElementById(fbId);
+      quiz.querySelectorAll(".quiz-opt").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          quiz.querySelectorAll(".quiz-opt").forEach(function (b) { b.classList.remove("correct", "wrong"); });
+          var correct = btn.hasAttribute("data-correct");
+          btn.classList.add(correct ? "correct" : "wrong");
+          if (correct) quiz.querySelector(".quiz-opt[data-correct]").classList.add("correct");
+          if (fb) fb.textContent = correct ? feedbackCorrect : feedbackWrong;
+        });
+      });
+    }
+    wireQuiz("quiz1", "quiz1-fb",
+      "正解。対称なら V_A=V_B=P/2。頂部ヒンジまわり右側の ΣM=0：(L/2)(P/2)=H·h より H=PL/(4h)。",
+      "もう一度。V=P/2 を頂部ヒンジ条件 (L/2)·(P/2)=H·h に入れると H=PL/(4h)。");
+    wireQuiz("quiz2", "quiz2-fb",
+      "正解。剛節点は相対回転しないので、隅角部で柱端 M と梁端 M が等しく、M が連続して伝わる。",
+      "違う。剛節点はモーメントを伝えるので M は 0 にならず、隅角部で連続する。柱にも M が生じる。");
+  })();
+  </script>
+
+</body>
+</html>

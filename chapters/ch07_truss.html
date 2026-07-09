@@ -1,0 +1,1217 @@
+<!DOCTYPE html>
+<!-- ============================================================================
+     第7章 トラス（節点法・切断法・ゼロ部材）
+     共通基盤（common.css / structviz.js / katex-setup.js）の上に構築。
+     符号規約: 部材軸力は「引張を正（+）」。引張=青 / 圧縮=赤。
+     骨格は chapters/_template.html・ch04・ch11 の参照実装に準拠。
+     ============================================================================ -->
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>7章 トラス | 構造力学ビジュアル教科書</title>
+
+  <!-- KaTeX（数式）: CSS → JS本体 → auto-render の順で読む -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+
+  <!-- 自作アセット（相対パスは ../assets/） -->
+  <link rel="stylesheet" href="../assets/common.css">
+  <script defer src="../assets/structviz.js"></script>
+  <script defer src="../assets/katex-setup.js"></script>
+
+  <!-- デモ固有の微調整のみ（新デザインは作らない） -->
+  <style>
+    .sv-panel svg text { font-family: var(--font-sans); }
+    /* ライブラリ未読込時のフォールバック表示 */
+    .sv-fallback {
+      margin: var(--sp-3); padding: var(--sp-4);
+      border: 1px dashed var(--border-strong); border-radius: var(--r-md);
+      color: var(--text-muted); font-size: 0.9rem; background: var(--bg-subtle);
+    }
+    /* セグメント風トグル */
+    .seg { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px;
+      border-radius: var(--r-sm); background: var(--bg-subtle); border: 1px solid var(--border); }
+    .seg button { appearance: none; border: none; cursor: pointer; padding: 6px 12px;
+      border-radius: 4px; min-height: 34px; font: inherit; font-size: 0.85rem;
+      color: var(--text-muted); background: transparent; line-height: 1; }
+    .seg button[aria-pressed="true"] { background: var(--bg-elevated); color: var(--accent);
+      font-weight: 700; box-shadow: var(--shadow-sm); }
+    .seg button:hover:not([aria-pressed="true"]) { color: var(--text); }
+    /* インライン意味色ラベル（色だけに頼らないための併記） */
+    .tag-t { color: var(--c-tension);     font-weight: 700; }
+    .tag-c { color: var(--c-compression); font-weight: 700; }
+    .tag-z { color: var(--text-muted);    font-weight: 700; }
+    /* 部材力の一覧テーブル */
+    table.forces { width: 100%; border-collapse: collapse; margin: var(--sp-3) 0 0;
+      font-size: 0.9rem; }
+    table.forces th, table.forces td { border: 1px solid var(--border);
+      padding: 6px 10px; text-align: center; }
+    table.forces thead th { background: var(--bg-subtle); font-size: 0.82rem; }
+    table.forces td.mem { font-weight: 700; }
+    /* 手順表 */
+    table.ref { width: 100%; border-collapse: collapse; margin: var(--sp-4) 0; font-size: 0.92rem; }
+    table.ref th, table.ref td { border: 1px solid var(--border); padding: var(--sp-2) var(--sp-3); text-align: left; }
+    table.ref thead th { background: var(--bg-subtle); font-size: 0.85rem; }
+  </style>
+</head>
+
+<!-- data-katex-auto: 読み込み完了後に本文の $...$ を自動描画（katex-setup.js） -->
+<body data-katex-auto>
+
+  <!-- ==========================================================================
+       サイトヘッダ（固定）
+       ========================================================================== -->
+  <header class="site-header">
+    <div class="brand"><span class="ch-no">7章</span>トラス</div>
+    <nav>
+      <a class="nav-btn" href="../index.html">ホーム</a>
+      <a class="nav-btn" href="ch06_frames.html">← 前章</a>
+      <a class="nav-btn" href="ch08_stress-strain.html">次章 →</a>
+    </nav>
+  </header>
+
+  <main class="content">
+
+    <!-- ====================== 1) 導入 ====================== -->
+    <h1>トラス</h1>
+    <p class="lead">
+      トラスは細長い直線部材を三角形に組んだ骨組で、橋・屋根・鉄塔に広く使われる。
+      理想化された各部材には<strong>軸力（引張か圧縮）だけ</strong>が生じ、曲げもせん断も持たない。
+      この章では<strong>節点法</strong>と<strong>切断法</strong>で各部材の軸力を求め、
+      荷重を動かすと全部材の <span class="tag-t">引張（青）</span>・<span class="tag-c">圧縮（赤）</span> が
+      その場で切り替わる様子を体感する。
+    </p>
+
+    <!-- ====================== 2) 理論: トラスの仮定 ====================== -->
+    <h2>理論：トラスの3つの仮定</h2>
+    <p>
+      実際の接合部は溶接やボルトで固いが、解析では次のように理想化する。これにより
+      各部材は<strong>2力部材</strong>となり、軸方向の力しか伝えなくなる。
+    </p>
+    <ul>
+      <li><strong>① ピン接合</strong>：全ての節点は摩擦のない<strong>回転自由なピン</strong>で結ばれる（曲げを伝えない）。</li>
+      <li><strong>② 荷重は節点のみ</strong>：外力・反力は<strong>節点にだけ</strong>作用する（部材の途中には載らない）。</li>
+      <li><strong>③ 部材は軸力のみ</strong>：各部材は両端の2点でのみ力を受ける2力部材なので、
+        力は<strong>部材の軸線に沿う軸力 $N$</strong>だけになる。</li>
+    </ul>
+
+    <div class="callout key">
+      <p class="callout-title">要点：軸力の符号（引張正）</p>
+      <ul style="margin:0; padding-left:1.2em;">
+        <li>部材を<strong>引き伸ばす向き</strong>を<span class="tag-t">引張（$N>0$、青）</span>とする。</li>
+        <li>部材を<strong>押し縮める向き</strong>を<span class="tag-c">圧縮（$N<0$、赤）</span>とする。</li>
+        <li>節点にとって、引張部材は<strong>節点を部材側へ引く</strong>力を及ぼす（節点から見て外向きの矢印）。</li>
+      </ul>
+    </div>
+
+    <!-- ====================== 3) 理論: 節点法 ====================== -->
+    <h2>理論：節点法（Method of Joints）</h2>
+    <p>
+      各節点は「力のみが集まる質点」とみなせるので、モーメントの式は不要で、
+      <strong>水平・鉛直の力のつり合い2式</strong>だけが成り立つ。節点 $i$ に集まる部材力 $N_{ij}$（引張正）と
+      外力 $P_i$ について：
+    </p>
+    <div class="formula">
+      <span class="formula-label">(1)</span>
+      $$ \sum H = \sum_{j} N_{ij}\,\cos\theta_{ij} + P_{ix} = 0,\qquad
+         \sum V = \sum_{j} N_{ij}\,\sin\theta_{ij} + P_{iy} = 0 $$
+    </div>
+    <p>
+      節点が $j$ 個あれば式は $2j$ 本。未知数は部材数 $m$ ＋ 反力数 $r$。
+      静定トラスの必要条件は $m + r = 2j$ である（第3章の判別式）。
+      解く順序のコツは、<strong>未知部材が2本以下の節点から始めて連鎖的に解く</strong>こと。
+      本章のライブビューアは、この $2j$ 元連立方程式を $\mathbf{A}\mathbf{x}=\mathbf{b}$ の形にまとめて一括で解く。
+    </p>
+
+    <!-- ====================== 3b) 導出: 第一原理からの節点法 ====================== -->
+    <h2>導出：第一原理から節点法を組み立てる</h2>
+    <p>
+      本章のワーレントラス（下弦 $A(0,0)\!-\!1(4,0)\!-\!2(8,0)\!-\!B(12,0)$、上弦 $4(2,h)\!-\!5(6,h)\!-\!6(10,h)$、
+      高さ $h=2\,\mathrm{m}$、スパン $L=12\,\mathrm{m}$）に、上弦の中央節点⑤へ鉛直下向き荷重 $P$ が載る場合で、
+      公式を「並べる」のでなく<strong>釣り合いから1本ずつ導く</strong>。<strong>符号規約：引張を正 $(N>0)$</strong>。
+      各斜材は水平 $\pm2\,\mathrm{m}$・鉛直 $h=2\,\mathrm{m}$ なので、軸線の傾き角 $\theta$ は
+    </p>
+    <div class="formula">
+      <span class="formula-label">(3)</span>
+      $$ \tan\theta=\frac{h}{2}=\frac{2}{2}=1,\quad \theta=45^\circ,\qquad
+         \cos\theta=\sin\theta=\frac{1}{\sqrt2}\approx0.7071 . $$
+    </div>
+
+    <h3>① 全体の釣り合い → 反力</h3>
+    <p>
+      支点 $A$（ピン）に $H_A,\ V_A$、支点 $B$（ローラ）に $V_B$。荷重 $P$ は $A$ から水平距離 $x_P$ の位置。
+      水平外力は無いので $\sum H=0\Rightarrow H_A=0$。$A$ まわりのモーメント（反時計正）と鉛直和：
+    </p>
+    <div class="formula">
+      <span class="formula-label">(4)</span>
+      $$ \sum M_A=0:\; V_B\,L-P\,x_P=0 \;\Rightarrow\; V_B=\frac{P\,x_P}{L},\qquad
+         \sum V=0:\; V_A=P-V_B=P\Bigl(1-\frac{x_P}{L}\Bigr). $$
+    </div>
+    <p>
+      中央載荷 $x_P=6\,\mathrm{m}$ なら $V_A=V_B=P/2$（対称）。$P=12$ で $V_A=V_B=6\,\mathrm{kN}$。<span id="deriv-react"></span>
+    </p>
+
+    <h3>② 節点 $A$ の釣り合い → 最初の2部材</h3>
+    <p>
+      $A$ には下弦 $A\!-\!1$（水平右向き、単位ベクトル $(1,0)$）と斜材 $A\!-\!4$
+      （$4(2,2)$ 方向、単位ベクトル $(\cos\theta,\sin\theta)=(0.7071,0.7071)$）の2部材だけが集まる。
+      引張正なので、部材が節点 $A$ に及ぼす力は「相手節点へ向かう向き $\times N$」。反力 $V_A$（上向き）を加えて：
+    </p>
+    <div class="formula">
+      <span class="formula-label">(5)</span>
+      $$ \sum V=0:\; V_A+N_{A4}\sin\theta=0 \;\Rightarrow\;
+         N_{A4}=-\frac{V_A}{\sin\theta}=-\sqrt2\,V_A<0\ (\text{圧縮}). $$
+    </div>
+    <div class="formula">
+      <span class="formula-label">(6)</span>
+      $$ \sum H=0:\; N_{A1}+N_{A4}\cos\theta=0 \;\Rightarrow\;
+         N_{A1}=-N_{A4}\cos\theta=V_A>0\ (\text{引張}). $$
+    </div>
+    <p>
+      中央載荷・$P=12$（$V_A=6$）なら $N_{A4}=-\sqrt2\cdot6\approx-8.49\,\mathrm{kN}$（圧縮）、
+      $N_{A1}=+6\,\mathrm{kN}$（引張）。<strong>斜材の鉛直成分が反力を受け持ち、下弦がそれを水平に押し返す</strong>という力の流れが式に現れている。
+    </p>
+
+    <h3>③ 隣の節点へ連鎖 → 全部材</h3>
+    <p>
+      節点④（上弦①）には $A\!-\!4,\ 4\!-\!1,\ 4\!-\!5$ が集まる。$N_{A4}$ は②で既知なので、$\sum H=\sum V=0$ の2式で
+      $N_{41}$（斜材）と $N_{45}$（上弦）が出る。これを $1\to5\to2\to6\to3$ と繰り返せば全 $m$ 部材が求まる。
+      一般には $2j$ 本の式を $\mathbf{A}\mathbf{x}=\mathbf{b}$（$\mathbf{x}=[N_1..N_m,H_A,V_A,V_B]^\top$）にまとめ、
+      ビューア①はこれを一括で解いている（式(1)の集合体）。</p>
+
+    <div class="callout key">
+      <p class="callout-title">導出のまとめ（読者が独学で追える連鎖）</p>
+      <ol style="margin:0; padding-left:1.3em;">
+        <li>式(4)：全体 $\sum M_A,\sum V$ で反力 $V_A,V_B$。</li>
+        <li>式(5)(6)：未知2本の節点 $A$ で $\sum V,\sum H$ → $N_{A4},N_{A1}$。</li>
+        <li>既知を隣節点へ代入して連鎖 → 全部材。斜材は $45^\circ$ なので $\cos\theta=\sin\theta$ で計算が軽い。</li>
+      </ol>
+    </div>
+
+    <!-- ====================== 4) インタラクティブ①: トラス軸力ライブビューア ====================== -->
+    <h2>インタラクティブ①：トラス軸力ライブビューア</h2>
+    <p>
+      4パネルの<strong>ワーレントラス</strong>（下弦長 $12\,\mathrm{m}$、高さ $2\,\mathrm{m}$、左端 $A$ ピン・右端 $B$ ローラ）。
+      荷重 $P$ の<strong>大きさ</strong>と<strong>載る上弦節点</strong>を変えると、
+      $2j$ 元連立を解き直して<strong>全部材の軸力を再計算</strong>する。
+      <span class="tag-t">引張=青</span>・<span class="tag-c">圧縮=赤</span>で着色し、<strong>線の太さ・荷重矢印長・反力矢印長は値に比例</strong>。
+      荷重の<strong>白丸ハンドルは上弦に沿ってドラッグ</strong>でき（最寄りの上弦節点へスナップ）、
+      下の<strong>部材セレクタ</strong>で1本選ぶと、その部材の釣り合い式に現在値を代入したライブ数式が追従する。
+    </p>
+
+    <figure class="figure-card">
+      <div class="sv-panel">
+        <svg id="truss" viewBox="0 0 720 340" role="img"
+             aria-label="4パネルのワーレントラス。上弦の1節点に集中荷重が載り、各部材が引張（青）・圧縮（赤）で着色され軸力値がラベル表示される。荷重の大きさと位置を変えると全部材が再計算される。"></svg>
+        <div id="truss-fallback" class="sv-fallback" hidden>
+          図の描画ライブラリ（structviz.js）を読み込めませんでした。数式・本文・軸力の数値は下の表に表示されます。
+        </div>
+      </div>
+
+      <div class="sv-controls">
+        <div class="sv-control">
+          <label for="mag">荷重の大きさ P <span class="val" id="mag-val">12 kN</span></label>
+          <input class="sv-slider" type="range" id="mag" min="2" max="30" step="1" value="12">
+        </div>
+        <div class="sv-control" style="flex-basis:100%;">
+          <label id="node-label">荷重を載せる上弦節点（矢印をドラッグでも移動可）</label>
+          <div class="seg" role="group" aria-labelledby="node-label">
+            <button type="button" data-node="4" aria-pressed="false">節点 ①（左）</button>
+            <button type="button" data-node="5" aria-pressed="true">節点 ②（中央）</button>
+            <button type="button" data-node="6" aria-pressed="false">節点 ③（右）</button>
+          </div>
+        </div>
+        <div class="sv-control" style="flex-basis:100%;">
+          <label id="mem-label">ライブ数式で確認する部材</label>
+          <div class="seg" role="group" aria-labelledby="mem-label" id="mem-seg">
+            <button type="button" class="msel" data-mem="0" aria-pressed="true">下弦 A-1</button>
+            <button type="button" class="msel" data-mem="5" aria-pressed="false">斜材 A-4</button>
+            <button type="button" class="msel" data-mem="3" aria-pressed="false">上弦 4-5</button>
+            <button type="button" class="msel" data-mem="7" aria-pressed="false">斜材 1-5</button>
+          </div>
+        </div>
+        <button class="sv-btn ghost" id="truss-reset" type="button">中央 P=12 に戻す</button>
+      </div>
+
+      <!-- ライブ数式（選んだ部材の釣り合い式に現在値を代入） -->
+      <div class="formula" style="overflow-x:auto;">
+        <span class="formula-label">代入</span>
+        <div id="live-truss" aria-live="polite">—</div>
+      </div>
+
+      <div class="sv-readout">
+        <span class="rd"><span class="k">R_A（鉛直）=</span><span class="v num" id="ra">—</span></span>
+        <span class="rd"><span class="k">R_B（鉛直）=</span><span class="v num" id="rb">—</span></span>
+        <span class="rd"><span class="k">最大引張 =</span><span class="v num" id="tmax">—</span></span>
+        <span class="rd"><span class="k">最大圧縮 =</span><span class="v num" id="cmax">—</span></span>
+      </div>
+
+      <div class="legend">
+        <span class="chip"><span class="swatch line" style="background:var(--c-tension)"></span>引張 N&gt;0</span>
+        <span class="chip"><span class="swatch line" style="background:var(--c-compression)"></span>圧縮 N&lt;0</span>
+        <span class="chip"><span class="swatch line" style="background:var(--text-muted)"></span>ゼロ部材 N≈0</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-load)"></span>荷重 P</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-reaction)"></span>反力 R_A, R_B</span>
+      </div>
+
+      <!-- 全部材の軸力表（ライブラリ非依存で常に更新） -->
+      <table class="forces" id="force-table" aria-label="各部材の軸力一覧">
+        <thead><tr><th>部材</th><th>軸力 N [kN]</th><th>種別</th></tr></thead>
+        <tbody id="force-body"></tbody>
+      </table>
+
+      <figcaption class="fig-caption">
+        <span class="fig-label">図 1</span>
+        荷重を移動・増減すると反力→全部材力が一括で解き直される。線の太さは $|N|$ に比例。
+        <span class="tag-t">下弦は引張</span>・<span class="tag-c">上弦は圧縮</span>が基本で、荷重位置で斜材の符号が入れ替わる。
+      </figcaption>
+    </figure>
+
+    <!-- ====================== 5) 理論＋インタラクティブ②: 節点法ステップ ====================== -->
+    <h2>理論：切断法（Method of Sections）</h2>
+    <p>
+      特定の1〜数本の部材力だけを<strong>他を解かずに直接</strong>求めたいときは切断法が速い。
+      トラスを<strong>未知部材が3本以下</strong>になるように仮想の断面で切り、
+      片側の自由体に<strong>剛体のつり合い3式（$\sum H,\ \sum V,\ \sum M$）</strong>を立てる。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(2)</span>
+      <!-- リッター法: 他2部材の交点まわりのモーメントで1本を直接 -->
+      $$ \sum M_{O} = 0 \;\Rightarrow\; N_k = \frac{-\sum (\text{外力の }O\text{ まわりモーメント})}{d_k} $$
+    </div>
+    <p>
+      <strong>リッター法</strong>：切断した3部材のうち2本の作用線の交点 $O$ まわりでモーメントをとると、
+      その2本は $O$ を通るのでモーメントに現れず、<strong>残る1本 $N_k$ を1式で直接</strong>求められる（$d_k$ は $N_k$ の $O$ からの腕）。
+      斜材だけを求めたいときは、水平な上下弦が平行なので $\sum V=0$ で斜材の鉛直成分から一発で出る。
+    </p>
+
+    <h2>インタラクティブ②：節点法ステップ &amp; 切断デモ</h2>
+    <p>
+      <strong>節点法ステップ</strong>：節点を選ぶと、その節点に集まる部材と外力の
+      <strong>力のつり合い矢印</strong>（引張は外向き）を表示し、$\sum H=\sum V=0$ の値を読み出す。
+      <strong>切断デモ</strong>：切断線を左右に動かすと、切られる部材（未知3本）がハイライトされ、
+      左側自由体のつり合いから斜材の軸力を計算する。
+    </p>
+
+    <figure class="figure-card">
+      <div class="sv-panel">
+        <svg id="joint" viewBox="0 0 720 340" role="img"
+             aria-label="トラスの一節点を選び、その節点に集まる部材力と外力のつり合い矢印を表示する図。切断モードでは切断線と切られる3部材を表示する。"></svg>
+        <div id="joint-fallback" class="sv-fallback" hidden>
+          図の描画ライブラリを読み込めませんでした。つり合いの式と数値は下に表示されます。
+        </div>
+      </div>
+
+      <div class="sv-controls">
+        <div class="sv-control" style="flex-basis:100%;">
+          <label id="mode-label">モード</label>
+          <div class="seg" role="group" aria-labelledby="mode-label">
+            <button type="button" id="mode-joint" aria-pressed="true">節点法ステップ</button>
+            <button type="button" id="mode-cut" aria-pressed="false">切断デモ</button>
+          </div>
+        </div>
+        <!-- 節点法モード: 節点選択 -->
+        <div class="sv-control" id="joint-pick" style="flex-basis:100%;">
+          <label id="pick-label">つり合いをとる節点</label>
+          <div class="seg" role="group" aria-labelledby="pick-label">
+            <button type="button" class="jbtn" data-j="0" aria-pressed="true">A（左下・ピン）</button>
+            <button type="button" class="jbtn" data-j="4" aria-pressed="false">上弦①</button>
+            <button type="button" class="jbtn" data-j="1" aria-pressed="false">下弦（左内）</button>
+            <button type="button" class="jbtn" data-j="5" aria-pressed="false">上弦②（荷重）</button>
+          </div>
+        </div>
+        <!-- 切断モード: 切断位置 -->
+        <div class="sv-control" id="cut-pick" style="flex-basis:100%; display:none;">
+          <label for="cut-x">切断位置 x <span class="val" id="cut-val">3.0 m</span></label>
+          <input class="sv-slider" type="range" id="cut-x" min="1.5" max="10.5" step="0.5" value="3">
+        </div>
+      </div>
+
+      <div class="sv-readout">
+        <span class="rd"><span class="k" id="eq-k">節点 A：</span><span class="v" id="eq1">—</span></span>
+      </div>
+      <div class="sv-readout">
+        <span class="rd"><span class="v" id="eq2">—</span></span>
+      </div>
+
+      <div class="legend">
+        <span class="chip"><span class="swatch" style="background:var(--c-tension)"></span>引張部材（節点を外へ引く）</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-compression)"></span>圧縮部材（節点を内へ押す）</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-load)"></span>外力 P</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-reaction)"></span>反力</span>
+      </div>
+
+      <figcaption class="fig-caption">
+        <span class="fig-label">図 2</span>
+        節点法モードでは選んだ節点の力の矢印（引張＝外向き・圧縮＝内向き）を表示。
+        切断モードでは切断線が横切る3部材を強調し、左側自由体で $\sum V=0$ から斜材力を求める。
+      </figcaption>
+    </figure>
+
+    <!-- ====================== 6) 理論: ゼロ部材 ====================== -->
+    <h2>理論：ゼロ部材の見つけ方</h2>
+    <p>
+      荷重が載っていない節点では、計算せずとも軸力が $0$ になる部材（<span class="tag-z">ゼロ部材</span>）を
+      幾何だけで見抜ける。仮支持のように見えて実は力を伝えない部材で、応力図を描く前の検算に便利。
+    </p>
+    <div class="callout info">
+      <p class="callout-title">2つのパターン</p>
+      <ul style="margin:0; padding-left:1.2em;">
+        <li><strong>T形節点</strong>：外力の無い節点に<strong>2本の非同一直線上の部材</strong>だけが集まるなら、<strong>両方ともゼロ部材</strong>。</li>
+        <li><strong>L＋1形節点</strong>：外力の無い節点に<strong>3本</strong>集まり、うち2本が一直線なら、<strong>残りの1本がゼロ部材</strong>。</li>
+      </ul>
+    </div>
+    <p>
+      本章のビューアでは、荷重を端の節点に載せていない側の斜材で $N\approx 0$ が現れることがある。
+      表とハイライトで「太さがほぼ消える灰色の部材」を探してみよう。
+    </p>
+
+    <!-- ====================== 7) 解き方の手順 ====================== -->
+    <h2>トラスを解く手順</h2>
+    <ol class="steps">
+      <li class="step">
+        <p class="step-title">判別と反力</p>
+        <p>$m+r=2j$（静定）を確認し、全体のつり合い $\sum H=\sum V=\sum M=0$ で反力を求める。</p>
+      </li>
+      <li class="step">
+        <p class="step-title">ゼロ部材を先に消す</p>
+        <p>T形・L＋1形の節点を探してゼロ部材を特定し、未知数を減らす。</p>
+      </li>
+      <li class="step">
+        <p class="step-title">節点法で連鎖的に解く</p>
+        <p>未知が2本以下の節点（支点など）から始め、$\sum H=\sum V=0$ を順に適用して隣へ伝播させる。</p>
+      </li>
+      <li class="step">
+        <p class="step-title">切断法で狙い撃ち／検算</p>
+        <p>特定部材だけ欲しい・中央付近だけ確認したいときは、3本以下で切ってリッター法（$\sum M_O$）で直接求める。</p>
+      </li>
+    </ol>
+
+    <!-- ====================== 8) 演習（quiz） ====================== -->
+    <div class="quiz" id="quiz1">
+      <p class="quiz-q">
+        頂点に鉛直下向き $P$ を受ける正三角形トラス（底辺 $AB$ が水平・両端支持）。
+        底辺部材 $AB$ の軸力は？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button" data-correct>引張（正）</button>
+        <button class="quiz-opt" type="button">圧縮（負）</button>
+        <button class="quiz-opt" type="button">ゼロ部材</button>
+      </div>
+      <p class="quiz-feedback" id="quiz1-fb"></p>
+    </div>
+
+    <div class="quiz" id="quiz2">
+      <p class="quiz-q">
+        切断法で<strong>1本の斜材力だけ</strong>を、他2部材を解かずに求めたい。最も有効な式は？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">切断面の $\sum H=0$</button>
+        <button class="quiz-opt" type="button" data-correct>上下弦が平行なら $\sum V=0$（斜材の鉛直成分だけが残る）</button>
+        <button class="quiz-opt" type="button">全体の $\sum M=0$</button>
+      </div>
+      <p class="quiz-feedback" id="quiz2-fb"></p>
+    </div>
+
+    <div class="quiz" id="quiz3">
+      <p class="quiz-q">
+        外力の無い節点に、一直線をなす2本と、それとは別方向の1本の計3本が集まっている。
+        ゼロ部材はどれ？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">一直線の2本</button>
+        <button class="quiz-opt" type="button" data-correct>別方向の1本</button>
+        <button class="quiz-opt" type="button">3本ともゼロ</button>
+      </div>
+      <p class="quiz-feedback" id="quiz3-fb"></p>
+    </div>
+
+    <!-- ====================== 9) まとめ ====================== -->
+    <h2>まとめ</h2>
+    <ul>
+      <li>トラスは①ピン接合②荷重は節点③軸力のみ、の3仮定で理想化する。各部材は<strong>2力部材</strong>。</li>
+      <li>符号は<strong>引張正</strong>。<span class="tag-t">引張＝青</span>・<span class="tag-c">圧縮＝赤</span>で描く。</li>
+      <li><strong>節点法</strong>：各節点で $\sum H=\sum V=0$（$2j$ 本）。未知2本以下の節点から連鎖的に解く。全体を組めば $\mathbf{Ax}=\mathbf{b}$ の一括求解。</li>
+      <li><strong>切断法</strong>：未知3本以下で切り、リッター法（他2部材交点まわりの $\sum M$）や $\sum V$ で1本を直接。</li>
+      <li><strong>ゼロ部材</strong>：外力無しのT形（2本とも0）・L＋1形（一直線でない1本が0）で先に消す。</li>
+      <li>次章（第8章 応力度）では、求めた軸力 $N$ を断面積で割った<strong>応力度 $\sigma=N/A$</strong>へ進む。</li>
+    </ul>
+
+  </main>
+
+  <!-- ==========================================================================
+       章スクリプト
+       - トラスの求解は純粋関数 solveTruss() に分離（ライブラリ非依存・検算可能）。
+       - 描画は SV 契約に忠実。未読込・例外でも本文/数式/数値表は生かす。
+       ========================================================================== -->
+  <script>
+  (function () {
+    "use strict";
+
+    /* =====================================================================
+       0. トラスの幾何モデル（4パネル・ワーレン）
+       節点座標 [m]（x右・y上）。下弦 0..3、上弦 4..6。
+       下弦: x=0,4,8,12  上弦: x=2,6,10（高さ h=2）
+       ===================================================================== */
+    var H = 2;                                   // トラス高さ [m]
+    var NODES = [
+      { x: 0,  y: 0 }, // 0  A（ピン）
+      { x: 4,  y: 0 }, // 1
+      { x: 8,  y: 0 }, // 2
+      { x: 12, y: 0 }, // 3  B（ローラ）
+      { x: 2,  y: H }, // 4  上弦①
+      { x: 6,  y: H }, // 5  上弦②（中央）
+      { x: 10, y: H }  // 6  上弦③
+    ];
+    // 部材 [節点i, 節点j]。表示名も添える。
+    var MEMBERS = [
+      { a: 0, b: 1, name: "下弦 0-1" },
+      { a: 1, b: 2, name: "下弦 1-2" },
+      { a: 2, b: 3, name: "下弦 2-3" },
+      { a: 4, b: 5, name: "上弦 4-5" },
+      { a: 5, b: 6, name: "上弦 5-6" },
+      { a: 0, b: 4, name: "斜材 0-4" },
+      { a: 4, b: 1, name: "斜材 4-1" },
+      { a: 1, b: 5, name: "斜材 1-5" },
+      { a: 5, b: 2, name: "斜材 5-2" },
+      { a: 2, b: 6, name: "斜材 2-6" },
+      { a: 6, b: 3, name: "斜材 6-3" }
+    ];
+    // 支点: 0=ピン(H,V)、3=ローラ(V)。
+    var SUPPORTS = { 0: "pin", 3: "roller" };
+    var SPAN = 12;
+
+    /* =====================================================================
+       1. 純粋計算: 平衡方程式を組んで SV.solve で一括求解
+       未知ベクトル x = [ N(部材0..m-1), 反力... ]
+       反力の並び: pin@0 → [H0, V0]、roller@3 → [V3]
+       返り値: { N:[..], reactions:{H0,V0,V3}, ok }
+       ===================================================================== */
+    function buildSystem(loadNode, P) {
+      var j = NODES.length, m = MEMBERS.length;
+      // 反力の定義（順序固定）
+      var reacs = [
+        { node: 0, dir: "H" },
+        { node: 0, dir: "V" },
+        { node: 3, dir: "V" }
+      ];
+      var r = reacs.length;
+      var nUnk = m + r;          // = 11 + 3 = 14
+      var nEq = 2 * j;           // = 14
+      var A = [], b = [];
+      var i, k;
+      for (i = 0; i < nEq; i++) { A.push(new Array(nUnk).fill(0)); b.push(0); }
+
+      // 各部材: 単位引張は、節点aを (ux,uy) 方向へ、節点bを逆へ引く。
+      for (k = 0; k < m; k++) {
+        var mem = MEMBERS[k];
+        var na = NODES[mem.a], nb = NODES[mem.b];
+        var dx = nb.x - na.x, dy = nb.y - na.y;
+        var Lm = Math.hypot(dx, dy);
+        var ux = dx / Lm, uy = dy / Lm;
+        A[2 * mem.a][k]     += ux;   // node a, H
+        A[2 * mem.a + 1][k] += uy;   // node a, V
+        A[2 * mem.b][k]     -= ux;   // node b, H
+        A[2 * mem.b + 1][k] -= uy;   // node b, V
+      }
+      // 反力（単位方向の外力）
+      for (k = 0; k < r; k++) {
+        var rc = reacs[k];
+        var row = (rc.dir === "H") ? (2 * rc.node) : (2 * rc.node + 1);
+        A[row][m + k] += 1;
+      }
+      // 外力（荷重）: 節点 loadNode に鉛直下向き P。ΣF=0 なので右辺へ移項（符号反転）。
+      b[2 * loadNode + 1] -= (-P);   // Fy = -P → b -= Fy = +P
+
+      return { A: A, b: b, m: m, r: r, reacs: reacs };
+    }
+
+    // フォールバック用の自前ガウス消去（SV 未読込でも数値表を出すため）。
+    function gaussSolve(A, b) {
+      var n = A.length, i, j2, k;
+      var M = [];
+      for (i = 0; i < n; i++) { M.push(A[i].slice()); M[i].push(b[i]); }
+      for (var c = 0; c < n; c++) {
+        var p = c, mx = Math.abs(M[c][c]);
+        for (var r2 = c + 1; r2 < n; r2++) { var av = Math.abs(M[r2][c]); if (av > mx) { mx = av; p = r2; } }
+        if (mx < 1e-12) return null;
+        if (p !== c) { var t = M[p]; M[p] = M[c]; M[c] = t; }
+        for (var r3 = c + 1; r3 < n; r3++) {
+          var f = M[r3][c] / M[c][c];
+          if (f === 0) continue;
+          for (k = c; k <= n; k++) M[r3][k] -= f * M[c][k];
+        }
+      }
+      var x = new Array(n);
+      for (var q = n - 1; q >= 0; q--) {
+        var s = M[q][n];
+        for (j2 = q + 1; j2 < n; j2++) s -= M[q][j2] * x[j2];
+        x[q] = s / M[q][q];
+      }
+      return x;
+    }
+
+    /**
+     * トラスを解く（引張正）。SV.solve があれば優先、無ければ自前ガウス。
+     * 返り値 { N:[m], H0, V0, V3, maxT, maxC }（解けない場合 null）。
+     */
+    function solveTruss(loadNode, P) {
+      var sys = buildSystem(loadNode, P);
+      var x = null;
+      if (typeof window.SV !== "undefined" && typeof window.SV.solve === "function") {
+        x = window.SV.solve(sys.A, sys.b);
+      }
+      if (!x) x = gaussSolve(sys.A, sys.b);   // フォールバック
+      if (!x) return null;
+      var N = x.slice(0, sys.m);
+      var H0 = x[sys.m], V0 = x[sys.m + 1], V3 = x[sys.m + 2];
+      var maxT = 0, maxC = 0;
+      for (var i = 0; i < N.length; i++) {
+        if (N[i] > maxT) maxT = N[i];
+        if (N[i] < maxC) maxC = N[i];
+      }
+      return { N: N, H0: H0, V0: V0, V3: V3, maxT: maxT, maxC: maxC };
+    }
+
+    /* =====================================================================
+       2. DOM 参照（ビューア①）
+       ===================================================================== */
+    var svg      = document.getElementById("truss");
+    var fallback = document.getElementById("truss-fallback");
+    var magSlider = document.getElementById("mag");
+    var magVal    = document.getElementById("mag-val");
+    var nodeBtns  = document.querySelectorAll(".seg [data-node]");
+    var memBtns   = document.querySelectorAll(".msel");
+    var liveEl    = document.getElementById("live-truss");
+    var resetBtn  = document.getElementById("truss-reset");
+    var forceBody = document.getElementById("force-body");
+    var out = {
+      ra: document.getElementById("ra"),
+      rb: document.getElementById("rb"),
+      tmax: document.getElementById("tmax"),
+      cmax: document.getElementById("cmax")
+    };
+    var loadNode = 5;   // 既定は中央上弦
+    var selMem   = 0;   // ライブ数式で確認する部材（既定 下弦 A-1）
+    var trussFrameRef = null;   // 最新フレーム（ハンドル位置更新用）
+    var trussHandle   = null;   // 永続ドラッグハンドル（作り直さない）
+    // 荷重矢印・反力矢印の px 長を値に比例させるための基準（P=12 で ~46px）。
+    var LOAD_REF = 12, LOAD_LEN_MAX = 78, LOAD_LEN_MIN = 22;
+    function loadLenPx(P) { return clamp(22 + 56 * (Math.abs(P) / LOAD_REF) * 0.5 + Math.abs(P) * 1.4, LOAD_LEN_MIN, LOAD_LEN_MAX); }
+    // 反力矢印長は「絶対的な大きさ」に比例させる（P が増えれば矢印も伸びる）。
+    // 基準 REAC_REF（P=30 で最大反力≈15kN）で正規化し、上下限クランプ。
+    var REAC_REF = 15;
+    function reacLenPx(V) {
+      return clamp(10 + 42 * (Math.abs(V) / REAC_REF), 8, 54);
+    }
+    function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
+
+    function svReady() {
+      return (typeof window.SV !== "undefined") && (typeof window.SV.Frame === "function");
+    }
+    var hasSV = svReady();
+
+    // 軸力に応じた色（引張=青/圧縮=赤/ゼロ=灰）。
+    function forceColor(n) {
+      if (Math.abs(n) < 0.05) return "var(--text-muted)";
+      return (n > 0) ? "var(--c-tension)" : "var(--c-compression)";
+    }
+    function forceKind(n) {
+      if (Math.abs(n) < 0.05) return "ゼロ";
+      return (n > 0) ? "引張" : "圧縮";
+    }
+
+    /* トラス座標系のフレームを作る共通関数（ビューア①②で共有） */
+    function trussFrame(el, w, h) {
+      return SV.Frame(el, {
+        xDomain: [-1.4, SPAN + 1.4],
+        yDomain: [-1.6, H + 1.9],
+        padding: { top: 30, right: 34, bottom: 46, left: 34 },
+        width: w, height: h, flipY: true
+      });
+    }
+
+    /* =====================================================================
+       3. ビューア① 描画（状態から丸ごと再描画）
+       ===================================================================== */
+    function drawTruss() {
+      var P = parseFloat(magSlider.value);
+      var sol = solveTruss(loadNode, P);
+
+      // --- 数値・表は常に更新（ライブラリ有無に無関係） ---
+      magVal.textContent = P.toFixed(0) + " kN";
+      if (sol) {
+        out.ra.textContent = sol.V0.toFixed(2) + " kN";
+        out.rb.textContent = sol.V3.toFixed(2) + " kN";
+        out.tmax.textContent = sol.maxT.toFixed(2) + " kN";
+        out.cmax.textContent = sol.maxC.toFixed(2) + " kN";
+        // 表を再構築
+        forceBody.innerHTML = "";
+        for (var i = 0; i < MEMBERS.length; i++) {
+          var n = sol.N[i];
+          var tr = document.createElement("tr");
+          var td1 = document.createElement("td"); td1.className = "mem"; td1.textContent = MEMBERS[i].name;
+          var td2 = document.createElement("td");
+          td2.className = "num";
+          td2.textContent = (n >= 0 ? "+" : "") + n.toFixed(2);
+          td2.style.color = forceColor(n);
+          td2.style.fontWeight = "700";
+          var td3 = document.createElement("td");
+          td3.textContent = forceKind(n);
+          td3.style.color = forceColor(n);
+          tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3);
+          forceBody.appendChild(tr);
+        }
+      }
+
+      // --- ライブ数式は常に更新（ライブラリ有無に無関係） ---
+      if (sol && liveEl) updateLiveMath(sol, P);
+
+      if (!hasSV || !sol) { if (!hasSV) showFallback(svg, fallback); return; }
+
+      try {
+        // 図本体は毎回まっさら（値から丸ごと再描画）。ただしドラッグハンドルは
+        // 永続化して途中で作り直さない（作り直すとドラッグ中のポインタ捕捉が切れる）。
+        SV.clear(svg);
+        var f = trussFrame(svg, 720, 340);
+        trussFrameRef = f;      // ハンドルの位置更新に使うため最新フレームを保持
+
+        // 太さスケール: |N| 最大→6px, 最小→2px（値に比例）。
+        var absMax = 0;
+        for (var k = 0; k < sol.N.length; k++) absMax = Math.max(absMax, Math.abs(sol.N[k]));
+        if (absMax < 1e-6) absMax = 1;
+        function widthFor(n) { return 2 + 4 * (Math.abs(n) / absMax); }
+
+        // 部材（着色・太さ∝|N|）。選択部材は太い外枠でハイライト。
+        for (var m2 = 0; m2 < MEMBERS.length; m2++) {
+          var mem = MEMBERS[m2];
+          var na = NODES[mem.a], nb = NODES[mem.b];
+          var nv = sol.N[m2];
+          if (m2 === selMem) {
+            SV.member(f, na.x, na.y, nb.x, nb.y, { color: "--accent", width: widthFor(nv) + 6 });
+          }
+          SV.member(f, na.x, na.y, nb.x, nb.y, { color: forceColor(nv), width: widthFor(nv) });
+        }
+        // 部材力ラベル（中点にオフセット配置、下地付きで可読性確保）
+        for (var m3 = 0; m3 < MEMBERS.length; m3++) {
+          var me = MEMBERS[m3];
+          var pa = NODES[me.a], pb = NODES[me.b];
+          var mx = (pa.x + pb.x) / 2, my = (pa.y + pb.y) / 2;
+          var nval = sol.N[m3];
+          // 斜材・弦で少しずらす
+          var offy = (Math.abs(pa.y - pb.y) < 1e-6) ? (pa.y > H / 2 ? -12 : 14) : 0;
+          SV.text(f.g, f.sx(mx), f.sy(my) + offy, (nval >= 0 ? "+" : "") + nval.toFixed(1), {
+            anchor: "middle", size: 10.5, color: forceColor(nval), weight: 700, bg: true
+          });
+        }
+        // 節点（白丸）＋番号
+        for (var q = 0; q < NODES.length; q++) {
+          SV.el("circle", { cx: f.sx(NODES[q].x), cy: f.sy(NODES[q].y), r: 4.5,
+            fill: "var(--bg-elevated)", stroke: "var(--text)", "stroke-width": 1.5 }, f.g);
+        }
+        // 支点
+        SV.support(f, NODES[0].x, NODES[0].y, "pin");
+        SV.support(f, NODES[3].x, NODES[3].y, "roller");
+        // 反力（矢印長 ∝ |V| の絶対値。P が増えれば両矢印とも伸び、非対称載荷では R_A≠R_B の長さ差も見える）。
+        drawVReaction(f, NODES[0].x, NODES[0].y, sol.V0, "R_A");
+        drawVReaction(f, NODES[3].x, NODES[3].y, sol.V3, "R_B");
+        if (Math.abs(sol.H0) > 0.05) {
+          SV.reaction(f, NODES[0].x, NODES[0].y, { comp: "H", dir: sol.H0 >= 0 ? 1 : -1, label: "H_A", mag: sol.H0 });
+        }
+        // 荷重（矢印長 ∝ P）。ln はドラッグ対象の上弦節点。
+        var ln = NODES[loadNode];
+        SV.pointLoad(f, ln.x, ln.y, { mag: P, angleDeg: 90, len: loadLenPx(P), label: "P = " + P.toFixed(0) + " kN" });
+        // 寸法線（記号 L を図に対応づけ）
+        SV.dimension(f, 0, SPAN, -1.25, "L = " + SPAN + " m");
+        // 荷重位置の寸法線 x_P（A→荷重）
+        if (ln.x > 0.01) SV.dimension(f, 0, ln.x, H + 1.15, "x_P = " + ln.x.toFixed(0) + " m");
+
+        // --- (4) 記号↔図 の対応（leader/色一致）---
+        // 選択部材 N_ij を引出線で式の記号に対応づけ。色は軸力色。
+        var sm = MEMBERS[selMem], smA = NODES[sm.a], smB = NODES[sm.b];
+        var smx = (smA.x + smB.x) / 2, smy = (smA.y + smB.y) / 2;
+        SV.leader(f, smx, smy, smx + 0.2, H + 1.7,
+          { label: "N_(" + memShort(selMem) + ")", color: forceColor(sol.N[selMem]) });
+        // 反力・荷重の記号も引出線で明示（式(4)(5)の V_A,V_B,P と同色）。
+        SV.leader(f, NODES[0].x - 0.15, NODES[0].y - reacYmodel(sol.V0) * 0.5, -1.05, -0.9,
+          { label: "R_A=V_A", color: "reaction" });
+        SV.leader(f, NODES[3].x + 0.15, NODES[3].y - reacYmodel(sol.V3) * 0.5, SPAN + 1.05, -0.9,
+          { label: "R_B=V_B", color: "reaction" });
+
+        // --- (5) 荷重のドラッグハンドル（永続・上弦に沿って移動→最寄り節点へスナップ）---
+        ensureTrussHandle(ln);
+
+        if (SV.renderMath) SV.renderMath(svg);
+      } catch (e) {
+        if (window.console) console.warn("[viewer①] 描画失敗:", e);
+        hasSV = false;
+        showFallback(svg, fallback);
+      }
+    }
+
+    // 反力の矢印を「長さ∝|V|」で手描き（SV.reaction は長さ固定のため）。dir: V>0 上向き。
+    function reacYmodel(V) {
+      // モデル座標での矢印長（下端の高さ）。絶対基準で。
+      return 0.3 + 1.4 * (Math.abs(V) / REAC_REF);
+    }
+    function drawVReaction(f, x, y, V, label) {
+      var col = "var(--c-reaction)";
+      var lenPx = reacLenPx(V);
+      var px = f.sx(x), py = f.sy(y);
+      var sign = (V >= 0) ? 1 : -1;               // 上向き正
+      // 上向き反力: 始点を下に置き、矢じりを支点(py)へ。画面上向き=y小。
+      var y0 = py + sign * lenPx;
+      var mk = trussArrow(f.svg, col);
+      SV.el("line", { x1: px, y1: y0, x2: px, y2: py, stroke: col, "stroke-width": 2.6, "marker-end": mk }, f.g);
+      SV.text(f.g, px + 6, y0 + (sign > 0 ? 13 : -5),
+        label + " = " + Math.abs(V).toFixed(1), { anchor: "start", color: "--c-reaction", size: 11.5, weight: 700, bg: true });
+    }
+    // 反力矢印用の矢じり marker（色ごとキャッシュ）。arrowMk を流用。
+    function trussArrow(svgEl, col) { return arrowMk(svgEl, col); }
+
+    /* 永続ドラッグハンドルを保証する。初回だけ SV.dragHandle で生成し、
+       以降は同じ DOM ノードを再利用（SV.clear で外れても再アタッチ）。
+       これにより onDrag 中に図を再描画してもポインタ捕捉が切れない。 */
+    function ensureTrussHandle(ln) {
+      if (!trussHandle) {
+        trussHandle = SV.dragHandle(trussFrameRef, ln.x, ln.y, {
+          color: "load", label: "掴んで移動", r: 8, hitR: 26,
+          axis: "x", bounds: { xMin: NODES[4].x, xMax: NODES[6].x },
+          frame: trussFrameRef,
+          onDrag: function (mx) {
+            var nn = nearestTopNode(mx);
+            if (nn !== loadNode) { loadNode = nn; syncNodeButtons(); drawTruss(); }
+          }
+        });
+      } else {
+        // SV.clear(svg) で外れているので、同じハンドル <g> を現フレームに再アタッチ。
+        var hg = trussHandle.g;
+        if (hg && trussFrameRef && trussFrameRef.g && hg.parentNode !== trussFrameRef.g) {
+          trussFrameRef.g.appendChild(hg);
+        }
+        // 位置を現在の荷重節点へ更新（sx/sy は同一パラメータのフレームで安定）。
+        trussHandle.setPos(ln.x, ln.y);
+      }
+    }
+
+    // 上弦3節点(4,5,6)のうち mx に最も近い節点 index を返す。
+    function nearestTopNode(mx) {
+      var cand = [4, 5, 6], best = 5, bd = 1e9;
+      for (var i = 0; i < cand.length; i++) {
+        var d = Math.abs(NODES[cand[i]].x - mx);
+        if (d < bd) { bd = d; best = cand[i]; }
+      }
+      return best;
+    }
+    function syncNodeButtons() {
+      nodeBtns.forEach(function (b) {
+        b.setAttribute("aria-pressed", parseInt(b.getAttribute("data-node"), 10) === loadNode ? "true" : "false");
+      });
+    }
+    // 部材の短縮名（式の下付き用）。
+    function memShort(idx) {
+      var m = MEMBERS[idx];
+      var nm = ["A", "1", "2", "B", "4", "5", "6"];
+      return nm[m.a] + nm[m.b];
+    }
+
+    /* =====================================================================
+       3b. ライブ数式（選んだ部材の釣り合い式に現在値を代入）
+       節点 A に接続する2部材（A-1, A-4）はその節点の ΣV/ΣH から直接。
+       それ以外の部材は「軸力=解値」を示しつつ、代表として節点Aの導出式も併記。
+       ===================================================================== */
+    function updateLiveMath(sol, P) {
+      var R = "\\textcolor{#b91c1c}{";  // 代入値=濃赤
+      var B = "\\textcolor{#2563eb}{";  // 結果=青
+      var VA = sol.V0, VB = sol.V3;
+      var s2 = Math.SQRT2;
+      var name = MEMBERS[selMem].name;
+      var Nsel = sol.N[selMem];
+      var tex;
+      if (selMem === 5) {
+        // 斜材 A-4: 節点A の ΣV=0 → N_A4 = -V_A/sinθ
+        tex = "N_{A4}=-\\dfrac{V_A}{\\sin\\theta}"
+          + "=-\\dfrac{" + R + VA.toFixed(2) + "}}{" + R + "0.7071}}"
+          + "=" + B + Nsel.toFixed(2) + "}\\,\\text{kN}\\ (" + (Nsel < 0 ? "\\text{圧縮}" : "\\text{引張}") + ")";
+      } else if (selMem === 0) {
+        // 下弦 A-1: 節点A の ΣH=0 → N_A1 = -N_A4 cosθ = V_A
+        tex = "N_{A1}=-N_{A4}\\cos\\theta=V_A"
+          + "=" + R + VA.toFixed(2) + "}"
+          + "=" + B + Nsel.toFixed(2) + "}\\,\\text{kN}\\ (" + (Nsel < 0 ? "\\text{圧縮}" : "\\text{引張}") + ")";
+      } else if (selMem === 3) {
+        // 上弦 4-5: 節点4 の ΣH=0（A-4 の水平成分と 4-5 が釣り合う）
+        tex = "N_{45}\\;(\\text{上弦})=" + B + Nsel.toFixed(2) + "}\\,\\text{kN}\\ (" + (Nsel < 0 ? "\\text{圧縮}" : "\\text{引張}") + ")"
+          + ",\\quad V_A=" + R + VA.toFixed(2) + "},\\ V_B=" + R + VB.toFixed(2) + "}";
+      } else {
+        // 斜材 1-5 など: 解値を提示＋反力の代入
+        tex = "N_{" + memShort(selMem) + "}=" + B + Nsel.toFixed(2) + "}\\,\\text{kN}\\ (" + (Nsel < 0 ? "\\text{圧縮}" : "\\text{引張}") + ")"
+          + ",\\quad V_B=\\dfrac{P\\,x_P}{L}=\\dfrac{" + R + P.toFixed(0) + "}\\cdot" + R + NODES[loadNode].x.toFixed(0) + "}}{" + R + "12}}=" + B + VB.toFixed(2) + "}";
+      }
+      if (SV.mathLive) SV.mathLive(liveEl, tex);
+      else liveEl.textContent = "N(" + name + ") = " + Nsel.toFixed(2) + " kN";
+    }
+
+    /* =====================================================================
+       4. ビューア②（節点法ステップ ＆ 切断デモ）
+       荷重は中央固定（loadNode=5, P=12）で解いた解を使う。
+       ===================================================================== */
+    var jsvg      = document.getElementById("joint");
+    var jfallback = document.getElementById("joint-fallback");
+    var modeJoint = document.getElementById("mode-joint");
+    var modeCut   = document.getElementById("mode-cut");
+    var jointPick = document.getElementById("joint-pick");
+    var cutPick   = document.getElementById("cut-pick");
+    var jbtns     = document.querySelectorAll(".jbtn");
+    var cutSlider = document.getElementById("cut-x");
+    var cutValEl  = document.getElementById("cut-val");
+    var eqK  = document.getElementById("eq-k");
+    var eq1  = document.getElementById("eq1");
+    var eq2  = document.getElementById("eq2");
+
+    var J_P = 12, J_NODE = 5;                 // ビューア②の固定荷重
+    var mode = "joint";                       // 'joint' | 'cut'
+    var pickJ = 0;                            // 選択中の節点
+
+    // ラベル用の節点名
+    var NODE_NAME = ["A", "①内", "②内", "B", "上①", "上②", "上③"];
+
+    // 節点 pj に接続する部材リスト（相手節点・その節点から見た単位方向・軸力）を返す。
+    function jointForces(sol, pj) {
+      var list = [];
+      for (var i = 0; i < MEMBERS.length; i++) {
+        var mem = MEMBERS[i];
+        var other = -1;
+        if (mem.a === pj) other = mem.b;
+        else if (mem.b === pj) other = mem.a;
+        if (other < 0) continue;
+        var here = NODES[pj], th = NODES[other];
+        var dx = th.x - here.x, dy = th.y - here.y;
+        var Lm = Math.hypot(dx, dy);
+        list.push({ idx: i, other: other, ux: dx / Lm, uy: dy / Lm, N: sol.N[i], name: MEMBERS[i].name });
+      }
+      return list;
+    }
+
+    function drawJoint() {
+      var sol = solveTruss(J_NODE, J_P);
+      if (!sol) return;
+
+      if (mode === "joint") {
+        drawJointStep(sol);
+      } else {
+        drawCut(sol);
+      }
+    }
+
+    // ---- 節点法ステップ ----
+    function drawJointStep(sol) {
+      var fs = jointForces(sol, pickJ);
+      // つり合いの読み出し（引張正の成分和）
+      var sumH = 0, sumV = 0;
+      for (var i = 0; i < fs.length; i++) { sumH += fs[i].N * fs[i].ux; sumV += fs[i].N * fs[i].uy; }
+      // 外力（荷重・反力）を加える
+      var extH = 0, extV = 0;
+      if (pickJ === J_NODE) extV += -J_P;                 // 荷重
+      if (pickJ === 0) { extH += sol.H0; extV += sol.V0; } // 反力A
+      if (pickJ === 3) { extV += sol.V3; }                 // 反力B
+
+      eqK.textContent = "節点 " + NODE_NAME[pickJ] + "：";
+      eq1.textContent = "ΣH = " + fmtSum(fs, "ux", extH) + " = " + (sumH + extH).toFixed(2) + " ≈ 0";
+      eq2.textContent = "ΣV = " + fmtSum(fs, "uy", extV) + " = " + (sumV + extV).toFixed(2) + " ≈ 0";
+
+      if (!hasSV) { showFallback(jsvg, jfallback); return; }
+      try {
+        SV.clear(jsvg);
+        var f = trussFrame(jsvg, 720, 340);
+        // 背景の全トラス（淡色）
+        for (var m2 = 0; m2 < MEMBERS.length; m2++) {
+          var mem = MEMBERS[m2], na = NODES[mem.a], nb = NODES[mem.b];
+          SV.member(f, na.x, na.y, nb.x, nb.y, { color: "--border-strong", width: 2 });
+        }
+        // 選択節点に接続する部材を強調
+        for (var i2 = 0; i2 < fs.length; i2++) {
+          var fp = fs[i2], nn = NODES[fp.other], hn = NODES[pickJ];
+          SV.member(f, hn.x, hn.y, nn.x, nn.y, { color: forceColor(fp.N), width: 4 });
+        }
+        // 支点・節点
+        SV.support(f, NODES[0].x, NODES[0].y, "pin");
+        SV.support(f, NODES[3].x, NODES[3].y, "roller");
+        for (var q = 0; q < NODES.length; q++) {
+          SV.el("circle", { cx: f.sx(NODES[q].x), cy: f.sy(NODES[q].y), r: 4,
+            fill: "var(--bg-elevated)", stroke: "var(--text)", "stroke-width": 1.3 }, f.g);
+        }
+        // 選択節点を大きく
+        var hh = NODES[pickJ];
+        SV.el("circle", { cx: f.sx(hh.x), cy: f.sy(hh.y), r: 8,
+          fill: "none", stroke: "var(--accent)", "stroke-width": 2.5 }, f.g);
+
+        // 力の矢印（引張=節点から外向き、圧縮=内向き）
+        var ARROW = 46; // px
+        for (var i3 = 0; i3 < fs.length; i3++) {
+          var fp2 = fs[i3];
+          // 引張(N>0): 節点から相手方向(外向き)。圧縮(N<0): 逆(内向き)。
+          var sgn = (fp2.N >= 0) ? 1 : -1;
+          var dxpx = fp2.ux * sgn, dypx = -fp2.uy * sgn; // 画面座標(y下向き)へ
+          var x0 = f.sx(hh.x), y0 = f.sy(hh.y);
+          var x1 = x0 + dxpx * ARROW, y1 = y0 + dypx * ARROW;
+          var col = forceColor(fp2.N);
+          SV.el("line", { x1: x0, y1: y0, x2: x1, y2: y1, stroke: col, "stroke-width": 2.5,
+            "marker-end": arrowMk(jsvg, col) }, f.g);
+          SV.text(f.g, x1 + dxpx * 8, y1 + dypx * 8, Math.abs(fp2.N).toFixed(1), {
+            anchor: "middle", size: 10, color: col, weight: 700, bg: true });
+        }
+        // 外力矢印（荷重・反力）
+        if (pickJ === J_NODE) {
+          SV.pointLoad(f, hh.x, hh.y, { mag: J_P, angleDeg: 90, label: "P=" + J_P });
+        }
+        if (pickJ === 0) {
+          SV.reaction(f, hh.x, hh.y, { comp: "V", dir: 1, label: "R_A", mag: sol.V0 });
+        }
+        if (pickJ === 3) {
+          SV.reaction(f, hh.x, hh.y, { comp: "V", dir: 1, label: "R_B", mag: sol.V3 });
+        }
+        SV.text(f.g, f.sx(hh.x), f.sy(H + 1.6), "節点 " + NODE_NAME[pickJ] + " のつり合い", {
+          anchor: "middle", size: 12, color: "--accent", weight: 700 });
+
+        if (SV.renderMath) SV.renderMath(jsvg);
+      } catch (e) {
+        if (window.console) console.warn("[viewer②joint] 描画失敗:", e);
+        hasSV = false; showFallback(jsvg, jfallback);
+      }
+    }
+
+    // つり合い式の項を文字列化（"N(下弦0-1)·0.99" 形式は冗長なので符号付き成分の和で）
+    function fmtSum(fs, key, ext) {
+      var parts = [];
+      for (var i = 0; i < fs.length; i++) {
+        var c = fs[i].N * fs[i][key];
+        if (Math.abs(c) < 0.005) continue;
+        parts.push((c >= 0 ? "+" : "−") + Math.abs(c).toFixed(2));
+      }
+      if (Math.abs(ext) >= 0.005) parts.push((ext >= 0 ? "+" : "−") + Math.abs(ext).toFixed(2) + "(外力)");
+      if (!parts.length) parts.push("0");
+      return parts.join(" ");
+    }
+
+    // ---- 切断デモ ----
+    function drawCut(sol) {
+      var xcut = parseFloat(cutSlider.value);
+      cutValEl.textContent = xcut.toFixed(1) + " m";
+
+      // 切断線 x=xcut が横切る部材（両端が線の反対側にある部材）
+      var crossed = [];
+      for (var i = 0; i < MEMBERS.length; i++) {
+        var mem = MEMBERS[i];
+        var xa = NODES[mem.a].x, xb = NODES[mem.b].x;
+        if ((xa - xcut) * (xb - xcut) < 0) crossed.push({ idx: i, N: sol.N[i], name: MEMBERS[i].name });
+      }
+      // 左側自由体の鉛直つり合い: ΣV = R_A(+H0関与なし) + 斜材の鉛直成分 = 0
+      // 斜材（切断された非水平部材）の鉛直成分和を表示に使う。
+      var vSum = sol.V0;                     // 左側外力（反力）
+      // 左側にある荷重（loadNode が切断線より左なら）
+      if (NODES[J_NODE].x < xcut) vSum += -J_P;
+
+      eqK.textContent = "切断 x=" + xcut.toFixed(1) + " m：";
+      eq1.textContent = "切られる3部材 → " + crossed.map(function (c) {
+        return c.name + " N=" + (c.N >= 0 ? "+" : "") + c.N.toFixed(2);
+      }).join(" ,  ");
+      // 斜材の鉛直つり合い（ΣV=0 で斜材力を検算）
+      var diag = crossed.filter(function (c) {
+        var mem = MEMBERS[c.idx]; return Math.abs(NODES[mem.a].y - NODES[mem.b].y) > 1e-6;
+      });
+      if (diag.length) {
+        var d0 = diag[0], mem0 = MEMBERS[d0.idx];
+        // 左側自由体に作用する斜材内力（引張正）の鉛直成分の係数を、
+        // 「左側にある端点から右側の端点へ向かう単位ベクトル」の y 成分で求める
+        // （切り口では内力が右側部分の向きに作用する）。符号まで解と一致させる。
+        var leftIsA = (NODES[mem0.a].x < xcut);
+        var pL = leftIsA ? NODES[mem0.a] : NODES[mem0.b];
+        var pR = leftIsA ? NODES[mem0.b] : NODES[mem0.a];
+        var Lm = Math.hypot(pR.x - pL.x, pR.y - pL.y);
+        var uyOut = (pR.y - pL.y) / Lm;               // 左側からの外向き単位ベクトルの y 成分
+        // ΣV: vSum + N·uyOut = 0  →  N = -vSum / uyOut
+        var Ncheck = -vSum / uyOut;
+        eq2.textContent = "左側 ΣV=0 : R_A(=" + sol.V0.toFixed(1) + ")"
+          + (NODES[J_NODE].x < xcut ? " − P(=" + J_P + ")" : "")
+          + " + N(" + d0.name + ")×(" + uyOut.toFixed(2) + ") = 0  →  N = "
+          + Ncheck.toFixed(2) + " kN（=解 " + d0.N.toFixed(2) + "）";
+      } else {
+        eq2.textContent = "この位置では斜材が切断面に無い。切断位置をずらそう。";
+      }
+
+      if (!hasSV) { showFallback(jsvg, jfallback); return; }
+      try {
+        SV.clear(jsvg);
+        var f = trussFrame(jsvg, 720, 340);
+        // 部材（左側は実線・軸力色、右側は淡色破線）
+        for (var m2 = 0; m2 < MEMBERS.length; m2++) {
+          var mem2 = MEMBERS[m2], na = NODES[mem2.a], nb = NODES[mem2.b];
+          var isCrossed = crossed.some(function (c) { return c.idx === m2; });
+          var mid = (na.x + nb.x) / 2;
+          if (isCrossed) {
+            SV.member(f, na.x, na.y, nb.x, nb.y, { color: forceColor(sol.N[m2]), width: 5 });
+          } else if (mid < xcut) {
+            SV.member(f, na.x, na.y, nb.x, nb.y, { color: "--text", width: 3 });
+          } else {
+            SV.member(f, na.x, na.y, nb.x, nb.y, { color: "--text-faint", width: 2, dashed: true });
+          }
+        }
+        // 切断された部材の軸力ラベル
+        for (var ci = 0; ci < crossed.length; ci++) {
+          var cm = MEMBERS[crossed[ci].idx];
+          var cx = (NODES[cm.a].x + NODES[cm.b].x) / 2, cy = (NODES[cm.a].y + NODES[cm.b].y) / 2;
+          var nv = crossed[ci].N;
+          SV.text(f.g, f.sx(cx), f.sy(cy), (nv >= 0 ? "+" : "") + nv.toFixed(1), {
+            anchor: "middle", size: 11, color: forceColor(nv), weight: 700, bg: true });
+        }
+        // 節点・支点
+        SV.support(f, NODES[0].x, NODES[0].y, "pin");
+        SV.support(f, NODES[3].x, NODES[3].y, "roller");
+        for (var q = 0; q < NODES.length; q++) {
+          SV.el("circle", { cx: f.sx(NODES[q].x), cy: f.sy(NODES[q].y), r: 4,
+            fill: "var(--bg-elevated)", stroke: "var(--text)", "stroke-width": 1.3 }, f.g);
+        }
+        // 反力・荷重
+        SV.reaction(f, NODES[0].x, NODES[0].y, { comp: "V", dir: 1, label: "R_A", mag: sol.V0 });
+        SV.reaction(f, NODES[3].x, NODES[3].y, { comp: "V", dir: 1, label: "R_B", mag: sol.V3 });
+        SV.pointLoad(f, NODES[J_NODE].x, NODES[J_NODE].y, { mag: J_P, angleDeg: 90, label: "P=" + J_P });
+        // 切断線（赤破線・縦）
+        SV.el("line", { x1: f.sx(xcut), y1: f.sy(H + 1.4), x2: f.sx(xcut), y2: f.sy(-1.3),
+          stroke: "var(--c-load)", "stroke-width": 2, "stroke-dasharray": "7 5" }, f.g);
+        SV.text(f.g, f.sx(xcut), f.sy(H + 1.6), "切断面", {
+          anchor: "middle", size: 12, color: "--c-load", weight: 700, bg: true });
+
+        if (SV.renderMath) SV.renderMath(jsvg);
+      } catch (e) {
+        if (window.console) console.warn("[viewer②cut] 描画失敗:", e);
+        hasSV = false; showFallback(jsvg, jfallback);
+      }
+    }
+
+    // 矢じり marker（節点法の力矢印用）を色ごとにキャッシュ生成。
+    function arrowMk(svgEl, col) {
+      var defs = svgEl.querySelector("defs.demo-defs");
+      if (!defs) {
+        defs = document.createElementNS("http://www.w3.org/2000/svg", "defs");
+        defs.setAttribute("class", "demo-defs");
+        svgEl.insertBefore(defs, svgEl.firstChild);
+        defs._cache = {};
+      }
+      if (!defs._cache) defs._cache = {};
+      if (defs._cache[col]) return "url(#" + defs._cache[col] + ")";
+      var id = "dmk-" + (Object.keys(defs._cache).length) + "-" + Math.floor(Math.random() * 1e5);
+      var mk = document.createElementNS("http://www.w3.org/2000/svg", "marker");
+      mk.setAttribute("id", id); mk.setAttribute("viewBox", "0 0 10 10");
+      mk.setAttribute("refX", "9"); mk.setAttribute("refY", "5");
+      mk.setAttribute("markerWidth", "7"); mk.setAttribute("markerHeight", "7");
+      mk.setAttribute("orient", "auto-start-reverse"); mk.setAttribute("markerUnits", "userSpaceOnUse");
+      var pth = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      pth.setAttribute("d", "M0,0 L10,5 L0,10 L2.5,5 Z"); pth.setAttribute("fill", col);
+      mk.appendChild(pth); defs.appendChild(mk);
+      defs._cache[col] = id;
+      return "url(#" + id + ")";
+    }
+
+    /* =====================================================================
+       5. 共通ユーティリティ
+       ===================================================================== */
+    function showFallback(svgEl, fbEl) {
+      if (svgEl) svgEl.style.display = "none";
+      if (fbEl) fbEl.hidden = false;
+    }
+
+    /* =====================================================================
+       6. イベント配線
+       ===================================================================== */
+    // ビューア①
+    if (magSlider) magSlider.addEventListener("input", drawTruss);
+    nodeBtns.forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        loadNode = parseInt(btn.getAttribute("data-node"), 10);
+        nodeBtns.forEach(function (b) { b.setAttribute("aria-pressed", b === btn ? "true" : "false"); });
+        drawTruss();
+      });
+    });
+    memBtns.forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        selMem = parseInt(btn.getAttribute("data-mem"), 10);
+        memBtns.forEach(function (b) { b.setAttribute("aria-pressed", b === btn ? "true" : "false"); });
+        drawTruss();
+      });
+    });
+    if (resetBtn) resetBtn.addEventListener("click", function () {
+      magSlider.value = "12";
+      loadNode = 5;
+      nodeBtns.forEach(function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-node") === "5" ? "true" : "false"); });
+      drawTruss();
+    });
+
+    // ビューア②：モード切替
+    function setMode(m) {
+      mode = m;
+      var isJoint = (m === "joint");
+      modeJoint.setAttribute("aria-pressed", isJoint ? "true" : "false");
+      modeCut.setAttribute("aria-pressed", isJoint ? "false" : "true");
+      jointPick.style.display = isJoint ? "" : "none";
+      cutPick.style.display = isJoint ? "none" : "";
+      drawJoint();
+    }
+    if (modeJoint) modeJoint.addEventListener("click", function () { setMode("joint"); });
+    if (modeCut)   modeCut.addEventListener("click", function () { setMode("cut"); });
+    jbtns.forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        pickJ = parseInt(btn.getAttribute("data-j"), 10);
+        jbtns.forEach(function (b) { b.setAttribute("aria-pressed", b === btn ? "true" : "false"); });
+        drawJoint();
+      });
+    });
+    if (cutSlider) cutSlider.addEventListener("input", drawJoint);
+
+    /* =====================================================================
+       7. 初期化
+       ===================================================================== */
+    function init() {
+      hasSV = svReady();
+      if (!hasSV) { showFallback(svg, fallback); showFallback(jsvg, jfallback); }
+      drawTruss();
+      drawJoint();
+    }
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", init, { once: true });
+    } else {
+      init();
+    }
+
+    /* =====================================================================
+       8. 演習の採点
+       ===================================================================== */
+    function wireQuiz(quizId, fbId, ok, ng) {
+      var quiz = document.getElementById(quizId);
+      if (!quiz) return;
+      var fb = document.getElementById(fbId);
+      quiz.querySelectorAll(".quiz-opt").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          quiz.querySelectorAll(".quiz-opt").forEach(function (b) { b.classList.remove("correct", "wrong"); });
+          var correct = btn.hasAttribute("data-correct");
+          btn.classList.add(correct ? "correct" : "wrong");
+          if (correct) { quiz.querySelector(".quiz-opt[data-correct]").classList.add("correct"); }
+          if (fb) fb.textContent = correct ? ok : ng;
+        });
+      });
+    }
+    wireQuiz("quiz1", "quiz1-fb",
+      "正解。頂点の下向き荷重は両支点を押し広げるので、底辺 AB は外へ引かれ引張になる。斜材は圧縮。",
+      "もう一度。頂点を下へ押すと支点が外へ開こうとし、それを底辺が引き止める＝底辺は引張。");
+    wireQuiz("quiz2", "quiz2-fb",
+      "正解。上下弦が水平（平行）なら弦材は鉛直成分を持たないので、ΣV=0 に斜材の鉛直成分だけが残り一発で解ける。",
+      "違う。上下弦が平行なトラスでは ΣV=0 に斜材の鉛直成分だけが残る。ΣH や全体 ΣM では弦材が混ざる。");
+    wireQuiz("quiz3", "quiz3-fb",
+      "正解。一直線の2本は互いに軸線が通り合いつり合うので、別方向の1本は相手がおらずゼロになる（L＋1形）。",
+      "違う。一直線の2本は互いにつり合える。相方のいない別方向の1本がゼロ部材（L＋1形）。");
+  })();
+  </script>
+
+</body>
+</html>

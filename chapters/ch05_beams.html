@@ -1,0 +1,1257 @@
+<!DOCTYPE html>
+<!-- ============================================================================
+     第5章 各種はり — 単純・片持・張出・ゲルバー
+     4種のはりの反力・M図を「はり切替ビューア」でライブ比較し、張出の変曲点、
+     ゲルバーの内部ヒンジ分解（載る側→受けばりへの反力伝達）をアニメで体感する。
+     骨格は chapters/_template.html / ch04 / ch11 に準拠。
+     ============================================================================ -->
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>5章 各種はり | 構造力学ビジュアル教科書</title>
+
+  <!-- KaTeX（数式）: CSS → JS本体 → auto-render の順 -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+
+  <!-- 自作アセット（相対パスは ../assets/） -->
+  <link rel="stylesheet" href="../assets/common.css">
+  <script defer src="../assets/structviz.js"></script>
+  <script defer src="../assets/katex-setup.js"></script>
+
+  <!-- デモ固有の微調整のみ -->
+  <style>
+    .sv-panel text { font-family: var(--font-sans); }
+    .sv-fallback {
+      margin: var(--sp-3); padding: var(--sp-4);
+      border: 1px dashed var(--border-strong); border-radius: var(--r-md);
+      color: var(--text-muted); font-size: 0.9rem; background: var(--bg-subtle);
+    }
+    /* セグメント風トグル */
+    .seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--border); border-radius: var(--r-sm); overflow: hidden; }
+    .seg button {
+      font: inherit; font-size: 0.85rem; padding: 8px 14px; min-height: 38px;
+      border: none; background: var(--bg-elevated); color: var(--text-muted);
+      cursor: pointer; line-height: 1;
+    }
+    .seg button + button { border-left: 1px solid var(--border); }
+    .seg button[aria-pressed="true"] { background: var(--accent); color: #fff; font-weight: 600; }
+    /* インライン意味色ラベル */
+    .tag-m { color: var(--c-moment); font-weight: 700; }
+    .tag-r { color: var(--c-reaction); font-weight: 700; }
+    .tag-load { color: var(--c-load); font-weight: 700; }
+    .neg-m { color: var(--c-compression); font-weight: 700; }
+  </style>
+</head>
+
+<body data-katex-auto>
+
+  <!-- ヘッダ -->
+  <header class="site-header">
+    <div class="brand"><span class="ch-no">5章</span>各種はり</div>
+    <nav>
+      <a class="nav-btn" href="../index.html">ホーム</a>
+      <a class="nav-btn" href="ch04_section-forces.html">← 前章</a>
+      <a class="nav-btn" href="ch06_frames.html">次章 →</a>
+    </nav>
+  </header>
+
+  <main class="content">
+
+    <!-- ====================== 1) 導入 ====================== -->
+    <h1>各種はり — 単純・片持・張出・ゲルバー</h1>
+    <p class="lead">
+      同じ「はり」でも、支え方が変わると反力の求め方も曲げモーメント図（<span class="tag-m">M図</span>）の形もがらりと変わる。
+      この章では代表的な4種——<strong>単純ばり</strong>・<strong>片持ばり</strong>・<strong>張出（オーバーハング）ばり</strong>・<strong>ゲルバーばり</strong>——を
+      切り替えながら比較し、張出部が生む<strong class="neg-m">負のモーメントと変曲点</strong>、そしてゲルバーの
+      <strong>内部ヒンジ（$M=0$）で切り分けて静定に解く</strong>考え方を身につける。
+    </p>
+
+    <!-- ====================== 2) 理論: 4種の特徴 ====================== -->
+    <h2>4種のはりの特徴</h2>
+    <p>
+      すべて静定ばり（反力の未知数と静力学のつり合い式の数が一致し、力のつり合いだけで解ける）である。
+      支持と内部条件の違いを整理する。
+    </p>
+    <ul>
+      <li><strong>単純ばり</strong>：片端ピン＋片端ローラ。未知反力3、つり合い3で静定。
+        下向き荷重なら全長で下側引張＝<span class="tag-m">M図は基線の下</span>に膨らむ。</li>
+      <li><strong>片持ばり</strong>：一端固定・他端自由。固定端に $H,V,M$ の3反力。
+        自由端に向かって $M$ は $0$、固定端で最大（<strong class="neg-m">上側引張の負 M</strong>）。</li>
+      <li><strong>張出（オーバーハング）ばり</strong>：支点が内側にあり、端部が支点より外に張り出す。
+        張出部の荷重は支点まわりに<strong class="neg-m">負のモーメント</strong>を作り、径間内に<strong>変曲点</strong>（$M=0$）が現れる。</li>
+      <li><strong>ゲルバーばり</strong>：連続ばりに<strong>内部ヒンジ</strong>を入れて静定化したもの。
+        ヒンジでは<strong>曲げモーメントが伝わらない（$M=0$）</strong>。この性質を使ってはりを切り分ける。</li>
+    </ul>
+
+    <div class="callout key">
+      <p class="callout-title">要点：符号と作図の約束（本章共通）</p>
+      <ul style="margin:0; padding-left:1.2em;">
+        <li>$M>0$（<strong>下側引張</strong>）を正とし、建築慣習で <span class="tag-m">M図は引張側に描く</span>（正 M は基線の下へ）。</li>
+        <li>片持や張出の固定端・支点上では <strong class="neg-m">上側引張の負 M</strong> が生じ、M図は基線の上に出る。</li>
+        <li>$M=0$ となる点が<strong>変曲点</strong>（曲率が上下逆転する点）。ゲルバーの内部ヒンジは初めから $M=0$。</li>
+      </ul>
+    </div>
+
+    <!-- ====================== 3) 単純ばりの導出（第一原理） ====================== -->
+    <h2>導出①：単純ばりの反力と $M(x)$ を釣り合いから作る</h2>
+    <p>
+      まず基本となる単純ばり（$A$：ピン $x=0$、$B$：ローラ $x=L$、集中荷重 $P$ が $x=a$）を、
+      <strong>剛体の釣り合い</strong>と<strong>切断法</strong>だけから第一原理で導く。以降の全種はこの手続きの応用である。
+      <strong>符号規約</strong>：反力 $V$ は上向きを正、曲げモーメント $M$ は<strong>下側引張を正</strong>（建築慣習、$M$図は引張側＝下に描く）。
+    </p>
+    <p><strong>Step 1｜全体の釣り合い（反力）</strong>。未知反力は $R_A,R_B$（鉛直2つ）。$B$ まわりのモーメント釣り合い $\sum M_B=0$（反時計回り正）：</p>
+    <div class="formula">
+      <span class="formula-label">(1)</span>
+      $$ \sum M_B = 0:\quad R_A\,L - P\,(L-a) = 0
+         \;\;\Longrightarrow\;\; R_A = \frac{P\,(L-a)}{L}. $$
+    </div>
+    <p>鉛直の釣り合い $\sum V=0$ から残りの反力：</p>
+    <div class="formula">
+      <span class="formula-label">(2)</span>
+      $$ \sum V = 0:\quad R_A + R_B - P = 0
+         \;\;\Longrightarrow\;\; R_B = P - R_A = \frac{P\,a}{L}. $$
+    </div>
+    <p>
+      <strong>Step 2｜切断法で $M(x)$</strong>。位置 $x$ で切り、左側自由体の釣り合いを取る。
+      切断面まわりのモーメントを取れば（左側に載る力＝$R_A$ と、$x>a$ なら $P$）：
+    </p>
+    <div class="formula">
+      <span class="formula-label">(3)</span>
+      $$ M(x)=\begin{cases}
+          R_A\,x, & 0\le x\le a \\[2pt]
+          R_A\,x - P\,(x-a), & a< x\le L
+         \end{cases} $$
+    </div>
+    <p>
+      $M(x)$ は荷重点 $x=a$ で折れ、そこで最大になる。$(3)$ に $x=a$ を代入すると
+      $M_{\max}=R_A\,a=\dfrac{P\,a\,(L-a)}{L}$。中央載荷 $a=L/2$ では有名な $M_{\max}=\dfrac{PL}{4}$ に一致する（検算に使える）。
+    </p>
+
+    <!-- ====================== 3b) 張出梁の理論（第一原理） ====================== -->
+    <h2>導出②：張出ばり — 張出荷重が負 $M$ と変曲点を作る</h2>
+    <p>
+      左端 $A$（ピン, $x=0$）と内側の $B$（ローラ, $x=L_s$）で支え、$B$ から先の $x\in[L_s,L]$ が張り出す。
+      張出先端 $x=L$ に集中荷重 $P$（張出長 $d=L-L_s$）を置く。導出①と同じく $B$ まわりで反力を作る。
+      張出荷重は $B$ を「てこの支点」として径間 $A$–$B$ を<strong>持ち上げる</strong>ため、$B$ 上の $M$ は<strong class="neg-m">負（上側引張）</strong>になる。
+    </p>
+    <p><strong>Step 1｜反力</strong>。$\sum M_B=0$（$P$ は $B$ から距離 $d$ だけ右、$R_A$ は $B$ から距離 $L_s$ だけ左）：</p>
+    <div class="formula">
+      <span class="formula-label">(4)</span>
+      $$ \sum M_B=0:\quad R_A\,L_s + P\,d = 0
+         \;\;\Longrightarrow\;\; R_A = -\frac{P\,d}{L_s}\;(\text{下向き}),\qquad
+         R_B = P - R_A = P\!\left(1+\frac{d}{L_s}\right). $$
+    </div>
+    <p><strong>Step 2｜$B$ 上の曲げ</strong>。左側自由体（$A$–$B$）で $x=L_s$ を切ると $M_B=R_A\,L_s$。$(4)$ を代入：</p>
+    <div class="formula">
+      <span class="formula-label">(5)</span>
+      $$ M_B = R_A\,L_s = -\frac{P\,d}{L_s}\cdot L_s = -\,P\,d \;<0\quad(\text{上側引張}). $$
+    </div>
+    <p><strong>Step 3｜変曲点（$M=0$）</strong>。径間内 $0\le x\le L_s$ では左側自由体に $R_A$ のみが載るので $M(x)=R_A\,x$。
+      これは $R_A<0$ のとき全域で負となり、原点 $x=0$（支点）でのみ $0$。一方、径間内に $M$ が正から負へ<strong>符号反転</strong>する
+      真の変曲点が現れるのは、径間側にも荷重（例：等分布 $w$）があって $M(x)$ が二次式になる場合である。等分布 $w$ を全長に載せた張出ばりでは
+    </p>
+    <div class="formula">
+      <span class="formula-label">(6)</span>
+      $$ M(x)=R_A\,x-\tfrac{1}{2}w\,x^2=0 \;\;\Longrightarrow\;\; x=\frac{2R_A}{w}\quad(\text{径間内の変曲点}). $$
+    </div>
+    <p>
+      張出が長い／張出荷重が大きいと $R_A$ が負（＝下向き、$A$ が浮き上がろうとする）になる。
+      本章のビューアでは張出に切り替えると等分布 $w$ を既定にし、$(6)$ の変曲点が図の基線を跨ぐ点として現れる。
+    </p>
+
+    <!-- ====================== 4) インタラクティブ①: はり切替ビューア ====================== -->
+    <h2>インタラクティブ①：はり切替ビューア</h2>
+    <p>
+      全長 $L=8\,\mathrm{m}$ のはりで、<strong>単純／片持／張出／ゲルバー</strong>を切り替える。
+      荷重種類（<span class="tag-load">集中 $P=10\,\mathrm{kN}$</span> ／ <span class="tag-load">等分布 $w=4\,\mathrm{kN/m}$</span>）と、
+      集中荷重の<strong>位置 $a$</strong> を<strong>スライダー、または図中の荷重矢印を直接ドラッグ</strong>して変えると、
+      骨組・反力矢印・<span class="tag-m">M図（引張側に作図・高さは値に比例）</span>が
+      その場で更新される。荷重矢印・反力矢印・M図の高さはいずれも<strong>値の大きさに比例して伸縮</strong>する。
+      張出とゲルバーでは<strong>変曲点（$M=0$）</strong>に注目しよう。図の記号（<span class="tag-r">$R_A$</span>・<span class="tag-load">$P$</span>・<span class="tag-m">$M_{\max}$</span>）は下の式と同じ色・記号で結ばれている。
+    </p>
+
+    <figure class="figure-card">
+      <div class="sv-panel">
+        <svg id="demo" viewBox="0 0 640 400" role="img"
+             aria-label="選択したはり（単純・片持・張出・ゲルバー）の骨組・荷重・反力と、その下に曲げモーメント図Mを縦に並べた図。はり種類・荷重種類・荷重位置を変えると図がリアルタイムに更新される。"></svg>
+        <div id="demo-fallback" class="sv-fallback" hidden>
+          図の描画ライブラリ（structviz.js）を読み込めませんでした。数式・本文・数値は下に表示されます。
+        </div>
+      </div>
+
+      <div class="sv-controls">
+        <div class="sv-control" style="flex-basis:100%;">
+          <label id="beam-label">はりの種類</label>
+          <div class="seg" role="group" aria-labelledby="beam-label">
+            <button type="button" id="bt-simple" aria-pressed="true">単純</button>
+            <button type="button" id="bt-cantilever" aria-pressed="false">片持</button>
+            <button type="button" id="bt-overhang" aria-pressed="false">張出</button>
+            <button type="button" id="bt-gerber" aria-pressed="false">ゲルバー</button>
+          </div>
+        </div>
+        <div class="sv-control" style="flex-basis:100%;">
+          <label id="load-label">荷重の種類</label>
+          <div class="seg" role="group" aria-labelledby="load-label">
+            <button type="button" id="lt-p" aria-pressed="true">集中荷重 P</button>
+            <button type="button" id="lt-w" aria-pressed="false">等分布荷重 w</button>
+          </div>
+        </div>
+        <div class="sv-control" id="pos-control">
+          <label for="pos">荷重位置 a <span class="val" id="pos-val">4.0 m</span></label>
+          <input class="sv-slider" type="range" id="pos" min="0.4" max="7.6" step="0.1" value="4">
+        </div>
+        <button class="sv-btn ghost" id="reset" type="button">既定に戻す</button>
+      </div>
+
+      <div class="sv-readout" id="readout"></div>
+
+      <!-- ライブ数式: 記号式→現在値を代入→計算過程→結果。スライダー/ドラッグに追従 -->
+      <div class="callout info" style="margin-top:var(--sp-3);">
+        <p class="callout-title">ライブ数式（現在の状態を代入）</p>
+        <div id="live-react" style="overflow-x:auto;"></div>
+        <div id="live-mmax" style="overflow-x:auto; margin-top:6px;"></div>
+      </div>
+
+      <div class="legend">
+        <span class="chip"><span class="swatch" style="background:var(--c-load)"></span>荷重 P / w</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-reaction)"></span>反力・固定端反力 M</span>
+        <span class="chip"><span class="swatch line" style="background:var(--text)"></span>はり</span>
+        <span class="chip"><span class="swatch" style="background:var(--bg-elevated);border:2px solid var(--text)"></span>内部ヒンジ（M=0）</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-moment)"></span>曲げM図（正=下側引張、引張側に作図）</span>
+      </div>
+
+      <figcaption class="fig-caption">
+        <span class="fig-label">図 1</span>
+        上：骨組＋荷重＋反力。下：<span class="tag-m">M図</span>（正 M は下、<strong class="neg-m">負 M は上</strong>）。
+        張出／ゲルバーでは基線をまたぐ<strong>変曲点</strong>が現れる。片持は固定端で <span class="neg-m">M=−Pa</span>。
+      </figcaption>
+    </figure>
+
+    <!-- ====================== 5) ゲルバー梁の理論 ====================== -->
+    <h2>ゲルバーばり：内部ヒンジで切り分けて解く</h2>
+    <p>
+      ゲルバーばりは、内部ヒンジで <strong>$M=0$</strong> という条件が1つ増えるぶん、
+      支点を1つ多く持てて静定になる。解くコツは<strong>ヒンジで2本のはりに分解</strong>することだ。
+    </p>
+    <div class="callout info">
+      <p class="callout-title">分解の手順（載る側 → 受けばり）</p>
+      <ol style="margin:0; padding-left:1.2em;">
+        <li><strong>ヒンジで切る</strong>。ヒンジは $M=0$ なので、そこに曲げは伝わらない。</li>
+        <li>ヒンジで<strong>支えられている側＝「載る側（吊りばり）」</strong>を先に解く。
+          これはヒンジ点と自分の支点だけで支持された単純ばり／張出ばりとみなせる。</li>
+        <li>載る側の<strong>ヒンジ反力</strong>を求め、その<strong>反作用</strong>を<strong>「受けばり」への集中荷重</strong>として渡す。</li>
+        <li>受けばりを、渡された荷重＋自分の荷重で解く。各部分の反力・M図をつなげば全体の解になる。</li>
+      </ol>
+    </div>
+    <p>
+      本章のモデルは、$A$（ピン, $x=0$）・$B$（ローラ, $x=3$）で受けばりを支え、
+      $x=5$ に<strong>内部ヒンジ $H$</strong>、$C$（ローラ, $x=8$）で「載る側」を支える構成。
+      ヒンジ $H$ と支点 $C$ で支えられた区間 $[H,C]$ が<strong>載る側</strong>で、
+      ここに載る荷重の一部が $H$ を通じて受けばり（$A$–$B$–$H$、$B$ から張り出す張出ばり）へ伝わる。
+    </p>
+
+    <h3 style="margin-top:var(--sp-4);">導出③：ヒンジ $M=0$ を条件式にして分解する</h3>
+    <p>
+      載る側 $[H,C]$ に集中荷重 $P$ を位置 $x=b$（$H$ から距離 $b-x_H$）に置く。載る側スパンを $L_c=x_C-x_H$ とする。
+      <strong>Step 1｜載る側を単純ばりとして解く</strong>。ヒンジ $H$ は「ピン支点と等価（$M=0$）」なので、$[H,C]$ は $H,C$ で支えた単純ばり。
+      $C$ まわりの $\sum M_C=0$ から $H$ の反力 $R_H$：
+    </p>
+    <div class="formula">
+      <span class="formula-label">(7)</span>
+      $$ R_H = P\,\frac{x_C-b}{L_c},\qquad R_C = P\,\frac{b-x_H}{L_c}\qquad(L_c=x_C-x_H). $$
+    </div>
+    <p>
+      <strong>Step 2｜反作用を受けばりへ渡す</strong>。載る側が $H$ で受ける上向き $R_H$ の<strong>反作用</strong>は、受けばり側の $H$ に働く
+      <strong class="tag-load">下向き集中荷重 $R_H$</strong> である（作用・反作用）。受けばり $A$–$B$–$H$ は $B$ から張り出す張出ばりで、先端 $H$（$x=x_H$）に $R_H$ が載る。
+      これは導出②とまったく同じ形。$\sum M_B=0$ で $R_A$、$\sum V=0$ で $R_B$：
+    </p>
+    <div class="formula">
+      <span class="formula-label">(8)</span>
+      $$ \sum M_B=0:\; R_A\,x_B - R_H\,(x_H-x_B)=0
+         \;\Rightarrow\; R_A=-\,R_H\frac{x_H-x_B}{x_B},\qquad R_B=R_H-R_A. $$
+    </div>
+    <p>
+      <strong>Step 3｜合成 $M$ 図はヒンジで必ず $0$</strong>。受けばり区間では左端 $A$ 側から $M(x)=R_A x\,(+R_B(x-x_B))$、
+      載る側区間では $H$ 側から $M(x)=R_H(x-x_H)-P\langle x-b\rangle$。両式は $x=x_H$ で $M=0$ を共有し、$(7)$〜$(8)$ の $R_H$ が両者を橋渡しする。
+      これがゲルバーが<strong>静定</strong>である理由：ヒンジ1個で条件式 $M(x_H)=0$ が1本増え、支点1個ぶんの余分な未知反力を打ち消す。
+    </p>
+
+    <!-- ====================== 6) インタラクティブ②: ゲルバー分解アニメ ====================== -->
+    <h2>インタラクティブ②：ゲルバー分解アニメ</h2>
+    <p>
+      「載る側」区間 $[H,C]$ の<strong>集中荷重の位置 $b$</strong> を<strong>スライダー、または図中の荷重矢印を直接ドラッグ</strong>して動かし、
+      <strong>「分解 ▶」</strong>を押すとヒンジ $H$ で<strong>パカッと2本に分かれ</strong>、
+      載る側のヒンジ反力 $R_H$ が矢印となって<strong>受けばりの張出先端 $H$ に集中荷重として渡る</strong>様子をアニメで見る。
+      反力矢印の長さと <span class="tag-m">M図</span> の高さは値に比例し、合成 M図はヒンジ $H$ で必ず $0$ を通る。
+      式 $(7)$ の $R_H$ に現在値を代入したライブ数式も追従表示する。
+    </p>
+
+    <figure class="figure-card">
+      <div class="sv-panel">
+        <svg id="gerber" viewBox="0 0 640 440" role="img"
+             aria-label="ゲルバーばりを内部ヒンジで載る側と受けばりに分解するアニメーション。載る側のヒンジ反力が受けばりへ集中荷重として伝わる様子と、合成した曲げモーメント図を表示する。"></svg>
+        <div id="gerber-fallback" class="sv-fallback" hidden>
+          図の描画ライブラリを読み込めませんでした。反力・M図の数値は下に表示されます。
+        </div>
+      </div>
+      <div class="sv-controls">
+        <div class="sv-control">
+          <label for="gpos">載る側の荷重位置 b <span class="val" id="gpos-val">6.5 m</span></label>
+          <input class="sv-slider" type="range" id="gpos" min="5.2" max="7.8" step="0.1" value="6.5">
+        </div>
+        <button class="sv-btn" id="split" type="button">分解 ▶</button>
+        <button class="sv-btn ghost" id="join" type="button">合体</button>
+      </div>
+      <div class="sv-readout" id="g-readout"></div>
+
+      <!-- ライブ数式: ヒンジ反力 R_H に現在値を代入 -->
+      <div class="callout info" style="margin-top:var(--sp-3);">
+        <p class="callout-title">ライブ数式（ヒンジ反力 $R_H$・受けばり $R_A$）</p>
+        <div id="g-live-rh" style="overflow-x:auto;"></div>
+        <div id="g-live-ra" style="overflow-x:auto; margin-top:6px;"></div>
+      </div>
+
+      <div class="legend">
+        <span class="chip"><span class="swatch" style="background:var(--c-load)"></span>荷重 P / 伝達される R_H</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-reaction)"></span>反力 R_A,R_B,R_C</span>
+        <span class="chip"><span class="swatch" style="background:var(--bg-elevated);border:2px solid var(--text)"></span>内部ヒンジ H（M=0）</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-moment)"></span>曲げM図</span>
+      </div>
+      <figcaption class="fig-caption">
+        <span class="fig-label">図 2</span>
+        載る側 $[H,C]$ を単純ばりとして解き、ヒンジ反力 $R_H$ を受けばり $A$–$B$–$H$ の張出先端 $H$ に渡す。
+        合成 M図はヒンジ $H$ で必ず $0$ を通る。
+      </figcaption>
+    </figure>
+
+    <!-- ====================== 7) 解き方の手順 ====================== -->
+    <h2>各種はりの解き方の手順</h2>
+    <ol class="steps">
+      <li class="step">
+        <p class="step-title">支持条件と内部条件を読む</p>
+        <p>ピン／ローラ／固定の反力成分を数え、内部ヒンジがあれば $M=0$ の条件を1つ足す。静定性を確認する。</p>
+      </li>
+      <li class="step">
+        <p class="step-title">（ゲルバーは）ヒンジで分解する</p>
+        <p>内部ヒンジで切り、<strong>載る側（吊りばり）</strong>を先に単純ばりとして解く。ヒンジ反力の<strong>反作用</strong>を<strong>受けばりの集中荷重</strong>として渡す。</p>
+      </li>
+      <li class="step">
+        <p class="step-title">反力を求める</p>
+        <p>$\sum M=0$、$\sum V=0$（$\sum H=0$）で反力を決める。片持は固定端に $M$ 反力（$=-Pa$ 等）が出る。</p>
+      </li>
+      <li class="step">
+        <p class="step-title">M図を描き、変曲点・M=0 を確認</p>
+        <p>各区間で $M(x)$ を立式。<span class="tag-m">正 M は引張側（下）</span>、<strong class="neg-m">負 M は上</strong>。張出／ゲルバーは<strong>変曲点</strong>で符号が変わり、ヒンジでは $M=0$ になることを検算に使う。</p>
+      </li>
+    </ol>
+
+    <!-- ====================== 8) 演習 ====================== -->
+    <div class="quiz" id="quiz1">
+      <p class="quiz-q">
+        長さ $L=3\,\mathrm{m}$ の片持ばりの<strong>自由端</strong>に集中荷重 $P=5\,\mathrm{kN}$ が載るとき、<strong>固定端の曲げモーメント</strong>は？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">$-7.5\ \mathrm{kN\cdot m}$</button>
+        <button class="quiz-opt" type="button" data-correct>$-15\ \mathrm{kN\cdot m}$</button>
+        <button class="quiz-opt" type="button">$+15\ \mathrm{kN\cdot m}$</button>
+        <button class="quiz-opt" type="button">$-45\ \mathrm{kN\cdot m}$</button>
+      </div>
+      <p class="quiz-feedback" id="quiz1-fb"></p>
+    </div>
+
+    <div class="quiz" id="quiz2">
+      <p class="quiz-q">
+        ゲルバーばりの<strong>内部ヒンジ</strong>について正しいのはどれ？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">ヒンジではせん断力 Q が必ず 0 になる</button>
+        <button class="quiz-opt" type="button" data-correct>ヒンジでは曲げモーメント M が 0 になり、そこで2本に分解できる</button>
+        <button class="quiz-opt" type="button">ヒンジがあると不静定になり、つり合いだけでは解けない</button>
+      </div>
+      <p class="quiz-feedback" id="quiz2-fb"></p>
+    </div>
+
+    <!-- ====================== 9) まとめ ====================== -->
+    <h2>まとめ</h2>
+    <ul>
+      <li><strong>単純ばり</strong>：中央集中 $M_\text{max}=\dfrac{PL}{4}$、全長等分布 $M_\text{max}=\dfrac{wL^2}{8}$。全長で下側引張。</li>
+      <li><strong>片持ばり</strong>：先端集中 $P$（固定端から $L$）→ 固定端 $M=-PL$、全長等分布 $M=-\dfrac{wL^2}{2}$。固定端で最大の負 M。</li>
+      <li><strong>張出ばり</strong>：張出荷重は支点上に<strong class="neg-m">負のモーメント</strong>を作り、径間内に<strong>変曲点（$M=0$）</strong>が現れる。$R_A$ が負（浮上り）になることもある。</li>
+      <li><strong>ゲルバーばり</strong>：内部ヒンジ＝$M=0$。<strong>載る側（吊りばり）を先に解き、ヒンジ反力を受けばりへ荷重として渡す</strong>と静定に分解できる。</li>
+      <li>次章（第6章 ラーメン）では、この反力・断面力の考え方を柱と梁が剛接された骨組へ広げる。</li>
+    </ul>
+
+  </main>
+
+  <!-- ==========================================================================
+       章スクリプト（計算は純粋関数に分離／描画は try/catch）
+       ========================================================================== -->
+  <script>
+  (function () {
+    "use strict";
+
+    /* =====================================================================
+       0. モデル定数
+       ===================================================================== */
+    var L = 8;       // 全長 [m]
+    var P = 10;      // 集中荷重 [kN]
+    var W = 4;       // 等分布荷重強度 [kN/m]
+    var LS = 5;      // 張出ばりの内側支点 B の位置（張出は x=5..8）
+    // ゲルバー: A(0,pin) B(3,roller) H(5,hinge) C(8,roller)
+    var GB = 3, GH = 5, GC = 8;
+
+    // ライブ数式で数値を色強調するための意味色（common.css の実値と一致）。
+    var CLR = {
+      load: "#b91c1c",      // 荷重（濃赤）
+      reaction: "#0d9488",  // 反力（ティール）
+      moment: "#7c3aed",    // M（紫）
+      result: "#2563eb"     // 結果（青＝引張色）
+    };
+    function isNum(v){ return typeof v === "number" && isFinite(v); }
+
+    // 数値を \textcolor で強調した LaTeX 片にする（ライブ数式用）。
+    function tc(v, clr, digits){
+      var d = (digits == null) ? 2 : digits;
+      var s = (typeof v === "number") ? v.toFixed(d) : String(v);
+      return "\\textcolor{" + clr + "}{" + s + "}";
+    }
+
+    /* =====================================================================
+       1. 純粋計算関数（ライブラリ非依存・検算可能）
+       すべて M は「下側引張＝正」。反力 V は上向き正。
+       各 solver は { reactions:[{x,V,label}], momentAt(x), mPts:[{x,val}],
+                      Mmax, MmaxNeg, inflection:[x...], fixedM(optional),
+                      supports:[{x,type}], hinges:[x...], span:[x0,x1] } を返す。
+       ===================================================================== */
+
+    // ---- 単純ばり: A(pin,0) B(roller,L) ----
+    function solveSimple(type, a) {
+      var RA, RB, mAt;
+      if (type === "point") {
+        RA = P * (L - a) / L; RB = P * a / L;
+        mAt = function (x) { return (x <= a) ? RA * x : RA * x - P * (x - a); };
+      } else {
+        RA = W * L / 2; RB = W * L / 2;
+        mAt = function (x) { return RA * x - W * x * x / 2; };
+      }
+      var mPts = sampleMoment(mAt, 0, L, (type === "point") ? [a] : null);
+      var summ = summarize(mPts);
+      return {
+        reactions: [{ x: 0, V: RA, label: "R_A" }, { x: L, V: RB, label: "R_B" }],
+        supports: [{ x: 0, type: "pin" }, { x: L, type: "roller" }],
+        hinges: [], span: [0, L],
+        mAt: mAt, mPts: mPts, Mmax: summ.max, MmaxNeg: summ.min, inflection: summ.zeros,
+        extra: null
+      };
+    }
+
+    // ---- 片持ばり: 固定端 A(fixed,0), 自由端 x=L ----
+    function solveCantilever(type, a) {
+      var V, fixedM, mAt;
+      if (type === "point") {
+        V = P;                    // 鉛直反力（上向き）
+        fixedM = -P * a;          // 固定端モーメント（下側引張正の規約で負＝上側引張）
+        // 任意断面 x: 右側（x..L）の荷重で計算。x<=a のとき M(x)=-P(a-x), x>a で 0。
+        mAt = function (x) { return (x <= a) ? -P * (a - x) : 0; };
+      } else {
+        V = W * L;
+        fixedM = -W * L * L / 2;
+        // 右側の等分布で M(x) = -w(L-x)^2/2
+        mAt = function (x) { return -W * (L - x) * (L - x) / 2; };
+      }
+      var mPts = sampleMoment(mAt, 0, L, (type === "point") ? [a] : null);
+      var summ = summarize(mPts);
+      return {
+        reactions: [{ x: 0, V: V, label: "R_A" }],
+        supports: [{ x: 0, type: "fixed" }],
+        hinges: [], span: [0, L],
+        fixedM: fixedM,
+        mAt: mAt, mPts: mPts, Mmax: summ.max, MmaxNeg: summ.min, inflection: summ.zeros,
+        extra: null
+      };
+    }
+
+    // ---- 張出ばり: A(pin,0) B(roller,LS), 張出 x=LS..L ----
+    function solveOverhang(type, a) {
+      var RA, RB, mAt;
+      if (type === "point") {
+        // B まわりのモーメントつり合い: RA*LS - P*(LS - a) = 0  → RA = P(LS-a)/LS
+        RA = P * (LS - a) / LS;
+        RB = P - RA;
+        // M(x): 左側自由体。x<=a: RA*x ; a<x<=LS: RA*x - P(x-a) ; x>LS: + RB(x-LS)
+        mAt = function (x) {
+          var m = RA * x;
+          if (x > a) m -= P * (x - a);
+          if (x > LS) m += RB * (x - LS);
+          return m;
+        };
+      } else {
+        // 全長等分布 w。 B まわり: RA*LS - w*L*(L/2 - LS) ... use sum.
+        // ΣM_B=0: RA*LS = w*L*(LS - L/2)  → RA = w*L*(LS - L/2)/LS
+        RA = W * L * (LS - L / 2) / LS;
+        RB = W * L - RA;
+        mAt = function (x) {
+          var m = RA * x - W * x * x / 2;
+          if (x > LS) m += RB * (x - LS);
+          return m;
+        };
+      }
+      var brk = (type === "point") ? [a, LS] : [LS];
+      var mPts = sampleMoment(mAt, 0, L, brk);
+      var summ = summarize(mPts);
+      return {
+        reactions: [{ x: 0, V: RA, label: "R_A" }, { x: LS, V: RB, label: "R_B" }],
+        supports: [{ x: 0, type: "pin" }, { x: LS, type: "roller" }],
+        hinges: [], span: [0, L],
+        mAt: mAt, mPts: mPts, Mmax: summ.max, MmaxNeg: summ.min, inflection: summ.zeros,
+        extra: null
+      };
+    }
+
+    // ---- ゲルバー: A(pin,0) B(roller,GB) H(hinge,GH) C(roller,GC=L) ----
+    // 分解: 載る側 [H,C]（単純ばり）→ ヒンジ反力 RH を 受けばり A-B-H(張出先端) へ渡す。
+    // ここでは荷重は「載る側」に集中荷重 P（位置 a in [GH,GC]）を置く（type=point）
+    // 等分布のときは全長 [0,L] に w を載せる（両区間にまたがる）。
+    function solveGerber(type, a) {
+      var RH, RC, RA, RB;
+      var mAt;
+      if (type === "point") {
+        // 載る側 [GH,GC] 単純ばり, スパン Lc=GC-GH, 荷重 P at a
+        var Lc = GC - GH;
+        var aLoc = a - GH;                 // H からの距離
+        RH = P * (Lc - aLoc) / Lc;         // H での反力（載る側→上向き）
+        RC = P * aLoc / Lc;
+        // 受けばり A-B-H: 張出先端 H(x=GH) に下向き RH。 A(0) B(GB)。
+        // ΣM_B=0: RA*GB - RH*(GH-GB) = 0 → RA = RH*(GH-GB)/GB  ...符号: RH 下向き荷重
+        RA = -RH * (GH - GB) / GB;         // 上向き正。張出荷重で A は下向きになりうる
+        RB = RH - RA;                      // ΣV: RA+RB = RH
+        mAt = function (x) {
+          if (x <= GH) {
+            // 受けばり: A(0), B(GB), 先端荷重 RH(下向き) at GH
+            var m = RA * x;
+            if (x > GB) m += RB * (x - GB);
+            return m; // 荷重 RH は x=GH 端なので内部では効かない
+          } else {
+            // 載る側 [GH,GC]: 反力 RH(上向き) at GH, 荷重 P at a, RC at GC
+            var m2 = RH * (x - GH);
+            if (x > a) m2 -= P * (x - a);
+            return m2;
+          }
+        };
+      } else {
+        // 等分布 w 全長。載る側 [GH,GC]: 反力 RH=RC=w*Lc/2
+        var Lc2 = GC - GH;
+        RH = W * Lc2 / 2; RC = W * Lc2 / 2;
+        // 受けばり A-B-H, 自身に w over [0,GH], 先端 H に RH 下向き
+        // ΣM_B=0: RA*GB - w*GH*(GB-GH/2) ... let's compute via distributed on [0,GH]
+        // Distributed resultant W*GH at GH/2. Plus RH at GH (down).
+        // ΣM_B=0 (about B): RA*GB - W*GH*(GB - GH/2) - RH*(GH-GB) = 0
+        RA = (W * GH * (GB - GH / 2) + RH * (GH - GB)) / GB;
+        RB = W * GH + RH - RA;
+        mAt = function (x) {
+          if (x <= GH) {
+            var m = RA * x - W * x * x / 2;
+            if (x > GB) m += RB * (x - GB);
+            return m;
+          } else {
+            var m2 = RH * (x - GH) - W * (x - GH) * (x - GH) / 2;
+            return m2;
+          }
+        };
+      }
+      var brk = (type === "point") ? [GB, GH, a] : [GB, GH];
+      var mPts = sampleMoment(mAt, 0, L, brk);
+      var summ = summarize(mPts);
+      return {
+        reactions: [{ x: 0, V: RA, label: "R_A" }, { x: GB, V: RB, label: "R_B" }, { x: GC, V: RC, label: "R_C" }],
+        supports: [{ x: 0, type: "pin" }, { x: GB, type: "roller" }, { x: GC, type: "roller" }],
+        hinges: [GH], span: [0, L],
+        mAt: mAt, mPts: mPts, Mmax: summ.max, MmaxNeg: summ.min, inflection: summ.zeros,
+        extra: { RH: RH, RC: RC }
+      };
+    }
+
+    // M(x) を区間ごとに細かくサンプル。breakpoints で折れ点を厳密に含める。
+    function sampleMoment(mAt, x0, x1, breaks) {
+      var N = 160;
+      var xs = [];
+      for (var i = 0; i <= N; i++) xs.push(x0 + (x1 - x0) * i / N);
+      if (breaks) {
+        for (var b = 0; b < breaks.length; b++) {
+          var xb = breaks[b];
+          if (xb > x0 && xb < x1) {
+            xs.push(xb - 1e-4); xs.push(xb); xs.push(xb + 1e-4);
+          }
+        }
+      }
+      xs.sort(function (p, q) { return p - q; });
+      var pts = [];
+      for (var k = 0; k < xs.length; k++) {
+        var v = mAt(xs[k]);
+        if (isNum(v)) pts.push({ x: xs[k], val: v });
+      }
+      return pts;
+    }
+
+    // mPts から最大正・最大負・変曲点（M が正⇄負に「符号反転」する点）を抽出。
+    // 変曲点は「曲率が上下逆転する点」= M が +→− または −→+ に真に符号を変える点のみ。
+    // 荷重より外側で M が 0 に達してそのまま 0 が続く（片持自由端側・張出先端側）は
+    // 符号反転ではないので変曲点に数えない。数値サンプルが厳密に 0 に当たっても取りこぼさない。
+    var EPS = 1e-6;
+    function summarize(pts) {
+      var max = 0, min = 0, zeros = [];
+      for (var i = 0; i < pts.length; i++) {
+        if (pts[i].val > max) max = pts[i].val;
+        if (pts[i].val < min) min = pts[i].val;
+      }
+      // 直近の「厳密に非ゼロ」な符号と、その点(x,val)を保持しながら走査。
+      var prevSign = 0, prevX = null, prevVal = 0;
+      for (var j = 0; j < pts.length; j++) {
+        var v = pts[j].val;
+        var s = (v > EPS) ? 1 : (v < -EPS ? -1 : 0);
+        if (s === 0) continue;           // ゼロ近傍は判定に使わない（プラトーを跨いでも符号は保持）。
+        if (prevSign !== 0 && s !== prevSign) {
+          // 前回の非ゼロ点と今回の非ゼロ点の間で符号が反転 → 真の変曲点。
+          var t = -prevVal / (v - prevVal);
+          var zx = prevX + (pts[j].x - prevX) * t;
+          if (zx > 0.05 && zx < L - 0.05) {
+            var zr = Math.round(zx * 100) / 100;
+            if (zeros.indexOf(zr) < 0) zeros.push(zr);
+          }
+        }
+        prevSign = s; prevX = pts[j].x; prevVal = v;
+      }
+      return { max: max, min: min, zeros: zeros };
+    }
+
+    function solve(beam, type, a) {
+      if (beam === "cantilever") return solveCantilever(type, a);
+      if (beam === "overhang")   return solveOverhang(type, a);
+      if (beam === "gerber")     return solveGerber(type, a);
+      return solveSimple(type, a);
+    }
+
+    // ---- 固定基準スケール refMax（★オートフィット撲滅）----
+    // 各はり種別・荷重種別で「起こり得る最大 |M|」を a に依存しない定数として持つ。
+    // これを SV.diagram の refMax に渡すと、現在の |M| がこの基準に対する
+    // 割合で高さ描画され、a を動かすと M図の高さが値に比例して伸縮する
+    // （毎回オートフィットしないので「数字だけ動いて図が動かない」を防ぐ）。
+    function refMaxM(beam, type) {
+      if (type === "point") {
+        if (beam === "simple")     return P * L / 4;               // 中央載荷で最大 PL/4
+        if (beam === "cantilever") return P * L;                   // 先端で最大 |M|=PL
+        if (beam === "overhang")   return P * (L - LS);            // 張出端載荷 |M_B|=P·d
+        if (beam === "gerber")     return P * (GC - GH) / 4 + P * (GH - GB); // 目安
+        return P * L / 4;
+      } else {
+        if (beam === "simple")     return W * L * L / 8;           // wL^2/8
+        if (beam === "cantilever") return W * L * L / 2;           // wL^2/2
+        if (beam === "overhang")   return W * L * L / 8 + 1e-6;    // 概ね同程度
+        if (beam === "gerber")     return W * (GC - GH) * (GC - GH) / 8 + W * GH * GH / 2;
+        return W * L * L / 8;
+      }
+    }
+    // ゲルバービューア②（point のみ）の固定基準。b の全域で起こり得る最大 |M|。
+    function refMaxGerber() {
+      // 受けばり側 |R_A|·x_B と載る側 P·Lc/4 のうち大きい方を余裕をもって。
+      var Lc = GC - GH;
+      var RHmax = P; // b→H で R_H→P
+      var raMax = RHmax * (GH - GB) / GB * GB; // = RHmax*(GH-GB)
+      return Math.max(P * Lc / 4, RHmax * (GH - GB)) * 1.05 + 1e-6;
+    }
+
+    /* =====================================================================
+       2. DOM 参照（ビューア①）
+       ===================================================================== */
+    var svg = document.getElementById("demo");
+    var fallback = document.getElementById("demo-fallback");
+    var slider = document.getElementById("pos");
+    var posVal = document.getElementById("pos-val");
+    var posCtl = document.getElementById("pos-control");
+    var readout = document.getElementById("readout");
+    var resetBtn = document.getElementById("reset");
+    var beamBtns = {
+      simple: document.getElementById("bt-simple"),
+      cantilever: document.getElementById("bt-cantilever"),
+      overhang: document.getElementById("bt-overhang"),
+      gerber: document.getElementById("bt-gerber")
+    };
+    var loadBtns = { point: document.getElementById("lt-p"), udl: document.getElementById("lt-w") };
+    var liveReact = document.getElementById("live-react");
+    var liveMmax = document.getElementById("live-mmax");
+
+    var beamType = "simple";
+    var loadType = "point";
+
+    function svReady() { return (typeof window.SV !== "undefined") && (typeof window.SV.Frame === "function"); }
+    var hasSV = svReady();
+
+    // ゲルバーの集中荷重は載る側 [GH,GC] に限定。他は [0.4,7.6]。
+    function sliderRangeFor(beam) {
+      if (beam === "gerber") return { min: GH + 0.2, max: GC - 0.2, def: 6.5 };
+      if (beam === "overhang") return { min: 0.4, max: L - 0.4, def: 6.5 };
+      return { min: 0.4, max: L - 0.4, def: 4 };
+    }
+
+    /* =====================================================================
+       2b. 章固有ヘルパ：値に比例する矢印（★大きさを見せる）
+       ---------------------------------------------------------------------
+       SV.reaction / SV.pointLoad は矢印長が px 固定なので、値の大小が
+       矢印長に出ない。ここでは |値|/refForce に比例した長さで自前描画し、
+       視認のため [minLen,maxLen] にクランプする（変化は必ず見える）。
+       ===================================================================== */
+    var REF_FORCE = 20;   // 反力・伝達荷重の基準（この値で maxLen 付近）
+    function propLen(mag, ref, minLen, maxLen) {
+      var t = Math.abs(mag) / (ref || REF_FORCE);
+      var len = minLen + (maxLen - minLen) * Math.min(t, 1);
+      // 基準超でも少し伸ばす（頭打ちしすぎない）が上限でクランプ。
+      if (t > 1) len = Math.min(maxLen + (t - 1) * 10, maxLen + 30);
+      return len;
+    }
+    // 鉛直の比例反力矢印（y 指定版）。dir:+1 上向き / -1 下向き。作用点 (x,y)。
+    function propReactionY(f, x, y, V, label, colVar) {
+      var col = colVar || "var(--c-reaction)";
+      var dir = (V >= 0) ? 1 : -1;
+      var len = propLen(V, REF_FORCE, 16, 52);
+      var px = f.sx(x), py = f.sy(y);
+      var y0 = py + dir * len;   // 画面: 上向き=y小。dir>0 は始点を下に。
+      var g = SV.el("g", { "class": "ch5-react" });
+      var mk = svArrow(f.svg, col);
+      SV.el("line", { x1: px, y1: y0, x2: px, y2: py, stroke: col, "stroke-width": 2.5, "marker-end": mk }, g);
+      if (label != null) {
+        SV.text(g, px + 6, y0 + (dir > 0 ? 13 : -5), label, { anchor: "start", color: col, size: 12, weight: 700, bg: true });
+      }
+      f.g.appendChild(g);
+      return g;
+    }
+    function propReaction(f, x, V, label, colVar) { return propReactionY(f, x, 0, V, label, colVar); }
+    // 比例する下向き集中荷重矢印（y 指定版）。矢じりは作用点(x,y)。
+    function propDownLoadY(f, x, y, mag, label, colVar) {
+      var col = colVar || "var(--c-load)";
+      var len = propLen(mag, REF_FORCE, 18, 54);
+      var px = f.sx(x), py = f.sy(y);
+      var g = SV.el("g", { "class": "ch5-load" });
+      var mk = svArrow(f.svg, col);
+      SV.el("line", { x1: px, y1: py - len, x2: px, y2: py, stroke: col, "stroke-width": 3, "marker-end": mk }, g);
+      if (label != null) SV.text(g, px + 7, py - len + 6, label, { anchor: "start", color: col, size: 11, weight: 700, bg: true });
+      f.g.appendChild(g);
+      return g;
+    }
+    function propDownLoad(f, x, mag, label, colVar) { return propDownLoadY(f, x, 0, mag, label, colVar); }
+    // マーカー確保（SV内部の arrowMarker は非公開なので簡易版を用意）。
+    var _mkCache = {};
+    function svArrow(svg, col) {
+      var key = col;
+      var defs = svg.querySelector("defs.ch5-defs");
+      if (!defs) { defs = SV.el("defs", { "class": "ch5-defs" }); svg.insertBefore(defs, svg.firstChild); }
+      if (defs._c && defs._c[key]) return "url(#" + defs._c[key] + ")";
+      if (!defs._c) defs._c = {};
+      var id = "ch5arr-" + (Object.keys(defs._c).length) + "-" + Math.random().toString(36).slice(2, 6);
+      var m = SV.el("marker", { id: id, viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 8, markerHeight: 8, orient: "auto-start-reverse", markerUnits: "userSpaceOnUse" }, defs);
+      SV.el("path", { d: "M0,0 L10,5 L0,10 L2.5,5 Z", fill: col }, m);
+      defs._c[key] = id;
+      return "url(#" + id + ")";
+    }
+
+    /* =====================================================================
+       3. ビューア① 描画
+       ===================================================================== */
+    // ドラッグハンドル参照。ドラッグ中は再生成しない（進行中ドラッグを切らない）。
+    var dragH1 = null;
+    var isDragging1 = false;
+
+    function draw() {
+      var a = parseFloat(slider.value);
+      var st = solve(beamType, loadType, a);
+
+      // --- 読み出し（常時更新） ---
+      posVal.textContent = a.toFixed(1) + " m";
+      renderReadout(readout, st);
+      // --- ライブ数式（ライブラリ有無に関係なく KaTeX で更新）---
+      renderLive1(st, a);
+
+      if (!hasSV) return;
+      try {
+        SV.clear(svg);
+        var xDom = [-0.7, L + 0.7];
+        var VW = 640, VH = 400;
+        function band(yDomain, y0, y1) {
+          return SV.Frame(svg, {
+            xDomain: xDom, yDomain: yDomain,
+            padding: { top: y0, right: 30, bottom: VH - y1, left: 30 },
+            width: VW, height: VH, flipY: true
+          });
+        }
+
+        // (i) 骨組帯 px 40..150
+        var fBeam = band([-1.8, 2.4], 40, 150);
+        drawSkeleton(fBeam, st, a);
+
+        // (ii) M図帯 px 210..380（引張側作図: flip=true で正Mを下へ）
+        //   ★オートフィット撲滅: yDomain は固定、SV.diagram に「はり種別ごと固定の
+        //     refMax」を渡す。現在の |M| がこの基準に対する割合で高さ描画されるので、
+        //     a を動かすと図の高さが値に比例して伸縮する（数字だけでなく形が動く）。
+        var ref = Math.max(refMaxM(beamType, loadType), 1);
+        var fM = band([-1, 1], 210, 380);   // 固定 yDomain（±refMax を上下端に写像）
+        SV.diagram(fM, st.mPts, { type: "M", flip: true, refMax: ref });
+        SV.text(fM.g, fM.padding.left, 196, "曲げモーメント図 M [kN·m]（引張側に作図・高さは値に比例）",
+          { anchor: "start", size: 12, weight: 700, color: "--c-moment" });
+        // 基線
+        SV.el("line", { x1: fM.sx(0), y1: fM.sy(0), x2: fM.sx(L), y2: fM.sy(0),
+          stroke: "var(--text-muted)", "stroke-width": 1 }, fM.g);
+        // 変曲点マーカー
+        for (var z = 0; z < st.inflection.length; z++) {
+          var zx = st.inflection[z];
+          SV.el("circle", { cx: fM.sx(zx), cy: fM.sy(0), r: 4, fill: "var(--c-moment)", stroke: "#fff", "stroke-width": 1.5 }, fM.g);
+          SV.text(fM.g, fM.sx(zx), fM.sy(0) - 8, "変曲点 M=0", { anchor: "middle", size: 10, color: "--c-moment", bg: true });
+        }
+        // 最大正M・最大負Mのラベル（値がある方）＋式との対応 leader
+        annotateExtremes(fM, st, ref);
+
+        if (SV.renderMath) SV.renderMath(svg);
+      } catch (e) {
+        if (window.console) console.warn("[demo①] 描画失敗:", e);
+        hasSV = false; showFallback(svg, fallback);
+      }
+    }
+
+    // 骨組（部材・支点・ヒンジ・荷重・反力）
+    function drawSkeleton(f, st, a) {
+      // 部材
+      SV.member(f, 0, 0, L, 0);
+      // 支点
+      for (var i = 0; i < st.supports.length; i++) {
+        SV.support(f, st.supports[i].x, 0, st.supports[i].type);
+      }
+      // ヒンジ
+      for (var h = 0; h < st.hinges.length; h++) SV.hinge(f, st.hinges[h], 0);
+      // 荷重（比例矢印: P は固定値だが a 位置に、UDL は帯で）
+      if (loadType === "point") {
+        propDownLoad(f, a, P, "P=" + P, "var(--c-load)");
+      } else {
+        SV.udl(f, 0, L, 0, { w: W, label: "w=" + W });
+      }
+      // 反力（鉛直・値に比例して伸縮）＋ 式と同じ記号ラベル
+      for (var r = 0; r < st.reactions.length; r++) {
+        var R = st.reactions[r];
+        propReaction(f, R.x, R.V, R.label + "=" + R.V.toFixed(1), "var(--c-reaction)");
+      }
+      // 片持: 固定端モーメント反力（円弧・reaction色）
+      if (isNum(st.fixedM) && Math.abs(st.fixedM) > 1e-6) {
+        SV.reaction(f, 0, 0, { comp: "M", dir: (st.fixedM >= 0 ? 1 : -1), label: "M_A=" + st.fixedM.toFixed(1) });
+      }
+      // 全長の寸法線（式の記号 L と対応）
+      SV.dimension(f, 0, L, -1.35, "L = " + L + " m");
+
+      // 式↔図の対応（leader）: 荷重点に a、A 反力に R_A の引出線を付ける。
+      if (loadType === "point") {
+        SV.leader(f, a, 0.15, a + 0.5, 1.9, { label: "a（式の荷重位置）", color: "--c-load" });
+        SV.dimension(f, 0, a, -0.8, "a = " + a.toFixed(1) + " m");
+      }
+      // A 反力の記号対応（式(1)(2) の R_A / R_B）
+      if (st.reactions.length) {
+        SV.leader(f, 0, -0.4, -0.55, -1.6, { label: "R_A（式(1)）", color: "--c-reaction", labelAnchor: "end" });
+      }
+
+      // ★ドラッグハンドル: 集中荷重を掴んで位置 a を変える（掴みやすい当たり判定つき）
+      // ドラッグ中は destroy/再生成しない（再生成すると進行中のドラッグが切れる）。
+      // ドラッグ中は既存ハンドルを frame に再アタッチして setPos で追従させるだけにする。
+      if (loadType === "point" && !slider.disabled) {
+        var rg = sliderRangeFor(beamType);
+        if (isDragging1 && dragH1) {
+          // 進行中: フレーム再構築後もハンドルを生かす。frame 参照を差し替える。
+          if (dragH1.g && f.g) f.g.appendChild(dragH1.g);
+          dragH1.setFrame(f);
+          dragH1.setPos(a, 0.9);
+        } else {
+          if (dragH1 && dragH1.destroy) { dragH1.destroy(); dragH1 = null; }
+          dragH1 = makeLoadHandle(f, a, rg.min, rg.max, function (v) {
+            slider.value = String(Math.round(v * 10) / 10);
+            draw();
+          }, function (on) { isDragging1 = on; });
+        }
+      } else if (dragH1 && dragH1.destroy) {
+        dragH1.destroy(); dragH1 = null;
+      }
+    }
+
+    // 荷重ドラッグハンドル生成（frame 差し替え可・ドラッグ中フラグ通知つき）。
+    // SV.dragHandle をそのまま使うと onDrag→draw() の再構築で frame が古くなるため、
+    // frame をクロージャ変数にして setFrame で差し替えられる薄いラッパにする。
+    function makeLoadHandle(frame0, x0, xMin, xMax, onMove, onDragState) {
+      var curFrame = frame0;
+      var h = SV.dragHandle(curFrame, x0, 0.9, {
+        color: "load", label: "掴んで移動", axis: "x",
+        bounds: { xMin: xMin, xMax: xMax },
+        frame: { sx: function (x){ return curFrame.sx(x); }, sy: function (y){ return curFrame.sy(y); },
+                 ux: function (p){ return curFrame.ux(p); }, uy: function (p){ return curFrame.uy(p); },
+                 svg: curFrame.svg },
+        onDrag: function (mx) {
+          onDragState && onDragState(true);
+          var v = Math.max(xMin, Math.min(xMax, mx));
+          onMove(v);
+        },
+        onEnd: function () { onDragState && onDragState(false); }
+      });
+      h.setFrame = function (f) { curFrame = f; };
+      return h;
+    }
+
+    // 読み出しを組み立て
+    function renderReadout(box, st) {
+      var html = "";
+      for (var i = 0; i < st.reactions.length; i++) {
+        var R = st.reactions[i];
+        html += rd(R.label + " =", R.V.toFixed(2) + " kN");
+      }
+      if (isNum(st.fixedM)) html += rd("固定端 M_A =", st.fixedM.toFixed(2) + " kN·m");
+      html += rd("M_max(正) =", st.Mmax.toFixed(2) + " kN·m");
+      html += rd("M_min(負) =", st.MmaxNeg.toFixed(2) + " kN·m");
+      html += rd("変曲点 x =", st.inflection.length ? st.inflection.map(function(z){return z.toFixed(2);}).join(", ") + " m" : "なし");
+      if (st.extra && isNum(st.extra.RH)) html += rd("ヒンジ反力 R_H =", st.extra.RH.toFixed(2) + " kN");
+      box.innerHTML = html;
+    }
+    function rd(k, v) {
+      return '<span class="rd"><span class="k">' + k + '</span><span class="v num">' + v + '</span></span>';
+    }
+
+    // refMax スケール下での val→画面y（SV.diagram の写像を再現。flip 済み）。
+    // diagram は M(flip:true) を -val して base=0 中心に refMax で写像する。
+    function mScreenY(f, val, ref) {
+      var topPx = f.padding ? f.padding.top : 0;
+      var topModel = f.uy(topPx);              // 上端のモデルy
+      var amp = Math.abs(topModel);            // base=0 からの振幅
+      var flipped = -val;                      // M図は flip
+      return f.sy((flipped / ref) * amp);
+    }
+    function annotateExtremes(f, st, ref) {
+      // 正Mの最大点
+      var maxPt = null, minPt = null;
+      for (var i = 0; i < st.mPts.length; i++) {
+        var p = st.mPts[i];
+        if (!maxPt || p.val > maxPt.val) maxPt = p;
+        if (!minPt || p.val < minPt.val) minPt = p;
+      }
+      if (maxPt && maxPt.val > 1e-3) {
+        var yMx = mScreenY(f, maxPt.val, ref);
+        SV.text(f.g, f.sx(maxPt.x), yMx + 14, "M_max=+" + maxPt.val.toFixed(1),
+          { anchor: "middle", size: 11, color: "--c-moment", weight: 700, bg: true });
+        // 式↔図の対応 leader（M_max を式と結ぶ）
+        SV.leader(f, maxPt.x, maxPt.val > 0 ? (-maxPt.val / ref) * Math.abs(f.uy(f.padding.top)) : 0,
+          maxPt.x, -1.05, { label: "M_max（式(3)）", color: "--c-moment" });
+      }
+      if (minPt && minPt.val < -1e-3) {
+        var yMn = mScreenY(f, minPt.val, ref);
+        SV.text(f.g, f.sx(minPt.x), yMn - 6, "M_min=" + minPt.val.toFixed(1),
+          { anchor: "middle", size: 11, color: "--c-compression", weight: 700, bg: true });
+      }
+    }
+
+    /* =====================================================================
+       3c. ライブ数式（ビューア①）: 記号式→現在値代入→計算→結果
+       ===================================================================== */
+    function renderLive1(st, a) {
+      if (!(window.SV && SV.mathLive)) return;
+      // (A) 反力 R_A のライブ式（はり種別で式が変わる）
+      var rA = st.reactions.length ? st.reactions[0].V : 0;
+      var texA;
+      if (beamType === "simple") {
+        if (loadType === "point") {
+          texA = "R_A=\\dfrac{P(L-a)}{L}=\\dfrac{" + tc(P, CLR.load, 0) + "\\,(" + tc(L, CLR.load, 0) + "-" + tc(a, CLR.load, 1) + ")}{" + tc(L, CLR.load, 0) + "}=" + tc(rA, CLR.result, 2) + "\\ \\text{kN}";
+        } else {
+          texA = "R_A=\\dfrac{wL}{2}=\\dfrac{" + tc(W, CLR.load, 0) + "\\cdot" + tc(L, CLR.load, 0) + "}{2}=" + tc(rA, CLR.result, 2) + "\\ \\text{kN}";
+        }
+      } else if (beamType === "cantilever") {
+        texA = "R_A=" + (loadType === "point" ? "P=" + tc(P, CLR.load, 0) : "wL=" + tc(W, CLR.load, 0) + "\\cdot" + tc(L, CLR.load, 0)) + "=" + tc(rA, CLR.result, 2) + "\\ \\text{kN}";
+      } else if (beamType === "overhang") {
+        texA = "R_A=\\dfrac{w L (L_s-\\frac{L}{2})}{L_s}=" + tc(rA, CLR.result, 2) + "\\ \\text{kN}\\quad(\\text{式(4)の一般化})";
+        if (loadType === "point") texA = "R_A=\\dfrac{P(L_s-a)}{L_s}=" + tc(rA, CLR.result, 2) + "\\ \\text{kN}";
+      } else {
+        texA = "R_A=-R_H\\dfrac{x_H-x_B}{x_B}=" + tc(rA, CLR.result, 2) + "\\ \\text{kN}\\quad(\\text{式(8)})";
+      }
+      SV.mathLive(liveReact, texA);
+
+      // (B) M_max のライブ式
+      var texM;
+      if (beamType === "simple" && loadType === "point") {
+        texM = "M_{max}=\\dfrac{P\\,a(L-a)}{L}=\\dfrac{" + tc(P, CLR.load, 0) + "\\cdot" + tc(a, CLR.load, 1) + "\\,(" + tc(L, CLR.load, 0) + "-" + tc(a, CLR.load, 1) + ")}{" + tc(L, CLR.load, 0) + "}=" + tc(st.Mmax, CLR.result, 2) + "\\ \\text{kN·m}";
+      } else if (beamType === "cantilever" && loadType === "point") {
+        texM = "M_A=-P\\,a=-\\," + tc(P, CLR.load, 0) + "\\cdot" + tc(a, CLR.load, 1) + "=" + tc(st.MmaxNeg, CLR.result, 2) + "\\ \\text{kN·m}";
+      } else {
+        texM = "M_{max}=" + tc(st.Mmax, CLR.result, 2) + "\\ \\text{kN·m},\\quad M_{min}=" + tc(st.MmaxNeg, CLR.compression || CLR.result, 2) + "\\ \\text{kN·m}";
+      }
+      SV.mathLive(liveMmax, texM);
+    }
+
+    /* =====================================================================
+       4. トグル・イベント（ビューア①）
+       ===================================================================== */
+    function setBeam(b) {
+      beamType = b;
+      for (var k in beamBtns) if (beamBtns[k]) beamBtns[k].setAttribute("aria-pressed", k === b ? "true" : "false");
+      // スライダー範囲を更新。はり種別を変えたら、その種別が最も特徴的に
+      // 見える既定位置へスナップする（張出＝張出部載荷で負M、ゲルバー＝載る側載荷）。
+      var rg = sliderRangeFor(b);
+      slider.min = String(rg.min); slider.max = String(rg.max);
+      slider.value = String(rg.def);
+      // 張出は「変曲点（正→負の符号反転）」が主役。単一の集中荷重では
+      // 径間が正・張出が負を同時に満たせず変曲点が現れないため、
+      // 張出に切り替えた瞬間は等分布荷重を既定にして変曲点を見せる。
+      // 他の種別（単純・片持・ゲルバー）は集中荷重を既定に戻す。
+      loadType = (b === "overhang") ? "udl" : "point";
+      loadBtns.point.setAttribute("aria-pressed", loadType === "point" ? "true" : "false");
+      loadBtns.udl.setAttribute("aria-pressed", loadType === "udl" ? "true" : "false");
+      // 片持は荷重位置スライダーが集中荷重のとき有効。等分布は無効（見た目）。
+      updatePosEnabled();
+      draw();
+    }
+    function setLoad(t) {
+      loadType = t;
+      loadBtns.point.setAttribute("aria-pressed", t === "point" ? "true" : "false");
+      loadBtns.udl.setAttribute("aria-pressed", t === "udl" ? "true" : "false");
+      updatePosEnabled();
+      draw();
+    }
+    function updatePosEnabled() {
+      var isPoint = (loadType === "point");
+      slider.disabled = !isPoint;
+      posCtl.style.opacity = isPoint ? "1" : "0.45";
+    }
+
+    if (slider) slider.addEventListener("input", draw);
+    for (var bk in beamBtns) (function (key) {
+      if (beamBtns[key]) beamBtns[key].addEventListener("click", function () { setBeam(key); });
+    })(bk);
+    loadBtns.point.addEventListener("click", function () { setLoad("point"); });
+    loadBtns.udl.addEventListener("click", function () { setLoad("udl"); });
+    if (resetBtn) resetBtn.addEventListener("click", function () {
+      var rg = sliderRangeFor(beamType);
+      slider.value = String(rg.def);
+      if (loadType !== "point") setLoad("point"); else draw();
+    });
+
+    /* =====================================================================
+       5. ビューア②：ゲルバー分解アニメ
+       ===================================================================== */
+    var gsvg = document.getElementById("gerber");
+    var gfallback = document.getElementById("gerber-fallback");
+    var gslider = document.getElementById("gpos");
+    var gposVal = document.getElementById("gpos-val");
+    var gReadout = document.getElementById("g-readout");
+    var splitBtn = document.getElementById("split");
+    var joinBtn = document.getElementById("join");
+    var gLiveRh = document.getElementById("g-live-rh");
+    var gLiveRa = document.getElementById("g-live-ra");
+    var splitT = 0;          // 0=合体, 1=完全分解
+    var gAnim = null;
+    var dragHG = null;       // ゲルバー荷重のドラッグハンドル
+    var isDraggingG = false;
+
+    // ゲルバー荷重ドラッグハンドル（frame 差し替え可）。
+    function makeGerberHandle(frame0, x0, y0) {
+      var curFrame = frame0;
+      var h = SV.dragHandle(curFrame, x0, y0, {
+        color: "load", label: "掴んで移動", axis: "x",
+        bounds: { xMin: GH + 0.2, xMax: GC - 0.2 },
+        frame: { sx: function (x){ return curFrame.sx(x); }, sy: function (y){ return curFrame.sy(y); },
+                 ux: function (p){ return curFrame.ux(p); }, uy: function (p){ return curFrame.uy(p); },
+                 svg: curFrame.svg },
+        onDrag: function (mx) {
+          isDraggingG = true;
+          var v = Math.max(GH + 0.2, Math.min(GC - 0.2, mx));
+          gslider.value = String(Math.round(v * 10) / 10);
+          drawGerber();
+        },
+        onEnd: function () { isDraggingG = false; }
+      });
+      h.setFrame = function (f) { curFrame = f; };
+      return h;
+    }
+
+    // ゲルバーの解（集中荷重 point のみ, 位置 b in [GH,GC]）
+    function gerberState(b) {
+      var st = solveGerber("point", b);
+      st.b = b;
+      return st;
+    }
+
+    function drawGerber() {
+      var b = parseFloat(gslider.value);
+      var st = gerberState(b);
+      gposVal.textContent = b.toFixed(1) + " m";
+
+      // 読み出し
+      var html = "";
+      html += rd("R_A =", st.reactions[0].V.toFixed(2) + " kN");
+      html += rd("R_B =", st.reactions[1].V.toFixed(2) + " kN");
+      html += rd("R_C =", st.reactions[2].V.toFixed(2) + " kN");
+      html += rd("ヒンジ反力 R_H =", st.extra.RH.toFixed(2) + " kN");
+      html += rd("M(ヒンジ) =", st.mAt(GH).toFixed(2) + " kN·m");
+      html += rd("M_max(正) =", st.Mmax.toFixed(2) + " kN·m");
+      html += rd("M_min(負) =", st.MmaxNeg.toFixed(2) + " kN·m");
+      gReadout.innerHTML = html;
+
+      // ライブ数式（式(7): R_H, 式(8): R_A に現在値代入）
+      if (window.SV && SV.mathLive) {
+        var Lc = GC - GH;
+        SV.mathLive(gLiveRh,
+          "R_H=\\dfrac{P(x_C-b)}{L_c}=\\dfrac{" + tc(P, CLR.load, 0) + "(" + tc(GC, CLR.load, 0) + "-" + tc(b, CLR.load, 1) + ")}{" + tc(Lc, CLR.load, 0) + "}=" + tc(st.extra.RH, CLR.result, 2) + "\\ \\text{kN}");
+        SV.mathLive(gLiveRa,
+          "R_A=-R_H\\dfrac{x_H-x_B}{x_B}=-\\," + tc(st.extra.RH, CLR.reaction, 2) + "\\cdot\\dfrac{" + tc(GH, CLR.load, 0) + "-" + tc(GB, CLR.load, 0) + "}{" + tc(GB, CLR.load, 0) + "}=" + tc(st.reactions[0].V, CLR.result, 2) + "\\ \\text{kN}");
+      }
+
+      if (!hasSV) return;
+      try {
+        SV.clear(gsvg);
+        var xDom = [-0.7, L + 0.7];
+        var VW = 640, VH = 440;
+        function band(yDomain, y0, y1) {
+          return SV.Frame(gsvg, {
+            xDomain: xDom, yDomain: yDomain,
+            padding: { top: y0, right: 30, bottom: VH - y1, left: 30 },
+            width: VW, height: VH, flipY: true
+          });
+        }
+
+        // 分解時の縦オフセット（載る側を持ち上げる/隙間）
+        var gap = 1.1 * splitT;   // モデルy単位で載る側を上げる
+        var dxGap = 0.18 * splitT; // ヒンジで水平にも少し離す
+
+        // (i) 骨組帯 px 40..170
+        var fB = band([-2.2, 3.2], 40, 170);
+
+        // 受けばり A-B-H （0..GH）
+        SV.member(fB, 0, 0, GH - dxGap, 0);
+        SV.support(fB, 0, 0, "pin");
+        SV.support(fB, GB, 0, "roller");
+        // 載る側 H-C （GH..GC）を上へ gap 持ち上げて描く
+        SV.member(fB, GH + dxGap, gap, GC, gap);
+        SV.support(fB, GC, gap, "roller");
+        // ヒンジ（分解時は2つの端点に分かれて見える）
+        SV.hinge(fB, GH - dxGap, 0);
+        SV.hinge(fB, GH + dxGap, gap);
+
+        // 載る側の集中荷重 P（比例矢印）
+        propDownLoadY(fB, b, gap, P, "P=" + P, "var(--c-load)");
+
+        // 反力（比例矢印: 値の大きさで長さが変わる）
+        propReactionY(fB, 0, 0, st.reactions[0].V, "R_A=" + st.reactions[0].V.toFixed(1), "var(--c-reaction)");
+        propReactionY(fB, GB, 0, st.reactions[1].V, "R_B=" + st.reactions[1].V.toFixed(1), "var(--c-reaction)");
+        propReactionY(fB, GC, gap, st.reactions[2].V, "R_C=" + st.reactions[2].V.toFixed(1), "var(--c-reaction)");
+
+        // 伝達される R_H：分解が進むと、載る側の H端から上向きヒンジ反力、
+        // 受けばり H 端に下向き荷重（=渡される R_H）が現れる。長さは |R_H| に比例。
+        if (splitT > 0.05) {
+          var op = splitT;
+          // 載る側 H 端に上向きヒンジ反力（比例矢印）
+          var gRH = propReactionY(fB, GH + dxGap, gap, st.extra.RH, "R_H=" + st.extra.RH.toFixed(1), "var(--c-reaction)");
+          if (gRH && gRH.setAttribute) gRH.setAttribute("opacity", op.toFixed(2));
+          // 受けばり H 端に下向き荷重（載る側→受けばり）: |R_H| に比例した長さ
+          var gLD = propDownLoadY(fB, GH - dxGap, 0, st.extra.RH, "R_H(伝達)=" + st.extra.RH.toFixed(1), "var(--c-load)");
+          if (gLD && gLD.setAttribute) gLD.setAttribute("opacity", op.toFixed(2));
+        }
+
+        // ラベル A/B/H/C
+        SV.text(fB.g, fB.sx(0), fB.sy(0) + 34, "A", { anchor: "middle", size: 12, weight: 700 });
+        SV.text(fB.g, fB.sx(GB), fB.sy(0) + 34, "B", { anchor: "middle", size: 12, weight: 700 });
+        SV.text(fB.g, fB.sx(GH), fB.sy(gap) - 22, "H", { anchor: "middle", size: 12, weight: 700, color: "--c-moment" });
+        SV.text(fB.g, fB.sx(GC), fB.sy(gap) + 34, "C", { anchor: "middle", size: 12, weight: 700 });
+        // 「載る側／受けばり」注記（分解時のみ）
+        if (splitT > 0.4) {
+          SV.text(fB.g, fB.sx((GH + GC) / 2), fB.sy(gap) - 44, "載る側（吊りばり）", { anchor: "middle", size: 11, color: "--c-reaction", weight: 700, bg: true });
+          SV.text(fB.g, fB.sx(GB / 2), fB.sy(0) + 52, "受けばり（張出）", { anchor: "middle", size: 11, color: "--text-muted", weight: 700, bg: true });
+        }
+
+        // (ii) 合成 M図帯 px 230..410（★固定 refMax でオートフィット撲滅）
+        var gref = Math.max(refMaxGerber(), 1);
+        var fM = band([-1, 1], 230, 410);
+        SV.diagram(fM, st.mPts, { type: "M", flip: true, refMax: gref });
+        SV.el("line", { x1: fM.sx(0), y1: fM.sy(0), x2: fM.sx(L), y2: fM.sy(0), stroke: "var(--text-muted)", "stroke-width": 1 }, fM.g);
+        SV.text(fM.g, fM.padding.left, 216, "合成 曲げモーメント図 M [kN·m]（高さは値に比例）", { anchor: "start", size: 12, weight: 700, color: "--c-moment" });
+        // ヒンジで M=0 を強調 ＋ 式(7)(8) との対応 leader
+        SV.el("circle", { cx: fM.sx(GH), cy: fM.sy(0), r: 4, fill: "var(--c-moment)", stroke: "#fff", "stroke-width": 1.5 }, fM.g);
+        SV.leader(fM, GH, 0, GH, -1.05, { label: "ヒンジ H：M=0（式(7)(8)）", color: "--c-moment" });
+
+        // ★ドラッグハンドル: 載る側の荷重 P を掴んで位置 b を変える
+        //   ドラッグ中は再生成せず、frame 再アタッチ＋setPos で追従。
+        if (isDraggingG && dragHG) {
+          if (dragHG.g && fB.g) fB.g.appendChild(dragHG.g);
+          dragHG.setFrame(fB);
+          dragHG.setPos(b, gap + 0.9);
+        } else {
+          if (dragHG && dragHG.destroy) { dragHG.destroy(); dragHG = null; }
+          dragHG = makeGerberHandle(fB, b, gap + 0.9);
+        }
+
+        if (SV.renderMath) SV.renderMath(gsvg);
+      } catch (e) {
+        if (window.console) console.warn("[demo②] 描画失敗:", e);
+        hasSV = false; showFallback(gsvg, gfallback);
+      }
+    }
+
+    function animateSplit(target) {
+      if (!hasSV) { splitT = target; drawGerber(); return; }
+      if (gAnim) gAnim.cancel();
+      var from = splitT;
+      gAnim = SV.animate({
+        duration: 700, ease: "inOutCubic",
+        onUpdate: function (t, e) { splitT = from + (target - from) * e; drawGerber(); },
+        onDone: function () { splitT = target; drawGerber(); }
+      });
+    }
+
+    if (gslider) gslider.addEventListener("input", drawGerber);
+    if (splitBtn) splitBtn.addEventListener("click", function () { animateSplit(1); });
+    if (joinBtn) joinBtn.addEventListener("click", function () { animateSplit(0); });
+
+    /* =====================================================================
+       6. 共通ユーティリティ・初期化
+       ===================================================================== */
+    function showFallback(svgEl, fbEl) {
+      if (svgEl) svgEl.style.display = "none";
+      if (fbEl) fbEl.hidden = false;
+    }
+
+    function init() {
+      hasSV = svReady();
+      if (!hasSV) { showFallback(svg, fallback); showFallback(gsvg, gfallback); }
+      updatePosEnabled();
+      draw();
+      drawGerber();
+    }
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", init, { once: true });
+    } else { init(); }
+
+    /* =====================================================================
+       7. 演習採点
+       ===================================================================== */
+    function wireQuiz(quizId, fbId, ok, ng) {
+      var quiz = document.getElementById(quizId);
+      if (!quiz) return;
+      var fb = document.getElementById(fbId);
+      quiz.querySelectorAll(".quiz-opt").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          quiz.querySelectorAll(".quiz-opt").forEach(function (b) { b.classList.remove("correct", "wrong"); });
+          var correct = btn.hasAttribute("data-correct");
+          btn.classList.add(correct ? "correct" : "wrong");
+          if (correct) quiz.querySelector(".quiz-opt[data-correct]").classList.add("correct");
+          if (fb) fb.textContent = correct ? ok : ng;
+        });
+      });
+    }
+    wireQuiz("quiz1", "quiz1-fb",
+      "正解。片持先端集中は固定端 M=−PL=−(5)(3)=−15 kN·m（上側引張の負 M）。",
+      "もう一度。片持先端集中の固定端モーメントは M=−PL。L=3, P=5 なら −15 kN·m。");
+    wireQuiz("quiz2", "quiz2-fb",
+      "正解。内部ヒンジは M=0。そこで載る側と受けばりに分解し、ヒンジ反力を荷重として渡せば静定に解ける。",
+      "違う。ヒンジで 0 になるのは曲げモーメント M（Q は伝わる）。ヒンジは静定化のための条件で、分解して解ける。");
+  })();
+  </script>
+
+</body>
+</html>

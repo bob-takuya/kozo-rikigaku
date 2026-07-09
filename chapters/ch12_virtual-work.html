@@ -1,0 +1,1211 @@
+<!DOCTYPE html>
+<!-- ============================================================================
+     第12章 仮想仕事の原理（仮想変位／仮想力・釣合系×適合系の恒等式）
+     共通基盤（common.css / structviz.js / katex-setup.js）の上に構築。
+     思想: 「言葉でなく式展開で導く／発散定理（部分積分）を根幹に置く」
+     符号規約: たわみ v は下向き正、φ = -v''（曲率）。M はサギング(下に凸)を正。
+     ============================================================================ -->
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>12章 仮想仕事の原理 | 構造力学ビジュアル教科書</title>
+
+  <!-- KaTeX（数式）: CSS → JS本体 → auto-render の順で読む -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+
+  <!-- 自作アセット（相対パスは ../assets/） -->
+  <link rel="stylesheet" href="../assets/common.css">
+  <script defer src="../assets/structviz.js"></script>
+  <script defer src="../assets/katex-setup.js"></script>
+
+  <!-- デモ固有の微調整のみ（新デザインは作らない） -->
+  <style>
+    .sv-panel svg text { font-family: var(--font-sans); }
+    /* ライブラリ未読込時のフォールバック表示 */
+    .sv-fallback {
+      margin: var(--sp-3); padding: var(--sp-4);
+      border: 1px dashed var(--border-strong); border-radius: var(--r-md);
+      color: var(--text-muted); font-size: 0.9rem; background: var(--bg-subtle);
+    }
+    /* トグル（セグメント）ボタン群 */
+    .seg {
+      display: inline-flex; flex-wrap: wrap; gap: 2px;
+      padding: 3px; border-radius: var(--r-sm);
+      background: var(--bg-subtle); border: 1px solid var(--border);
+    }
+    .seg button {
+      appearance: none; border: none; cursor: pointer;
+      padding: 6px 12px; border-radius: 4px; min-height: 34px;
+      font: inherit; font-size: 0.85rem; color: var(--text-muted);
+      background: transparent; line-height: 1;
+    }
+    .seg button[aria-pressed="true"] {
+      background: var(--bg-elevated); color: var(--accent);
+      font-weight: 700; box-shadow: var(--shadow-sm);
+    }
+    .seg button:hover:not([aria-pressed="true"]) { color: var(--text); }
+    .seg-label { font-size: 0.8rem; color: var(--text-muted); margin-bottom: 4px; display: block; }
+    /* 恒等式の両辺バランス表示 */
+    .balance {
+      display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--sp-2);
+      padding: var(--sp-3) var(--sp-4); background: var(--bg-subtle);
+      border-top: 1px solid var(--border); font-size: 0.95rem;
+    }
+    .balance .side {
+      flex: 1 1 200px; padding: var(--sp-2) var(--sp-3);
+      border-radius: var(--r-sm); background: var(--bg-elevated);
+      border: 1px solid var(--border);
+    }
+    .balance .side .lab { font-size: 0.78rem; color: var(--text-muted); display: block; }
+    .balance .side .val { font-size: 1.15rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .balance .side.ext .val { color: var(--c-load); }
+    .balance .side.int .val { color: var(--c-moment); }
+    .balance .eq {
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1.4rem; font-weight: 700; padding: 0 var(--sp-2); min-width: 2.2rem;
+    }
+    .balance .eq.match { color: var(--c-shear); }
+    .balance .eq.mismatch { color: var(--c-compression); }
+    /* 境界条件パネル */
+    table.bc { width: 100%; border-collapse: collapse; margin: var(--sp-3) 0; font-size: 0.9rem; }
+    table.bc th, table.bc td { border: 1px solid var(--border); padding: var(--sp-2) var(--sp-3); text-align: center; }
+    table.bc thead th { background: var(--bg-subtle); font-size: 0.82rem; }
+    table.bc tbody th { background: var(--bg-elevated); white-space: nowrap; }
+    .bc-cell { font-weight: 700; border-radius: 4px; padding: 2px 8px; display: inline-block; }
+    .bc-known { background: rgba(37,99,235,0.14); color: var(--c-tension); }
+    .bc-unknown { background: rgba(220,38,38,0.12); color: var(--c-compression); }
+    .bc-cell.dim { opacity: 0.28; }
+    /* 早見表 */
+    table.ref { width: 100%; border-collapse: collapse; margin: var(--sp-4) 0; font-size: 0.92rem; }
+    table.ref th, table.ref td { border: 1px solid var(--border); padding: var(--sp-2) var(--sp-3); text-align: left; }
+    table.ref thead th { background: var(--bg-subtle); font-size: 0.85rem; }
+    table.ref tbody th { background: var(--bg-elevated); font-weight: 700; white-space: nowrap; }
+    table.ref td.c { text-align: center; }
+    @media (pointer: coarse) { .seg button { min-height: 44px; } }
+    /* ライブ数式（値を代入して毎回描き直す「読み仮名」式） */
+    .mathlive-wrap {
+      padding: var(--sp-3) var(--sp-4); border-top: 1px solid var(--border);
+      background: var(--bg-subtle); display: flex; flex-direction: column; gap: var(--sp-2);
+    }
+    .mathlive-row { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; }
+    .mathlive-tag {
+      flex: 0 0 auto; font-size: 0.78rem; font-weight: 700; color: var(--text-muted);
+      padding: 3px 10px; border-radius: 999px; background: var(--bg-elevated);
+      border: 1px solid var(--border); white-space: nowrap;
+    }
+    .mathlive-tag.ext { color: var(--c-load); border-color: rgba(185,28,28,0.35); }
+    .mathlive-tag.int { color: var(--c-moment); border-color: rgba(124,58,237,0.35); }
+    .mathlive {
+      flex: 1 1 260px; min-width: 0; overflow-x: auto; padding: 2px 0;
+      font-size: 0.98rem;
+    }
+    .mathlive .katex-display { margin: 0.15em 0; text-align: left; }
+  </style>
+</head>
+
+<!-- data-katex-auto: 読み込み完了後に本文の $...$ を自動描画（katex-setup.js） -->
+<body data-katex-auto>
+
+  <!-- ==========================================================================
+       サイトヘッダ（固定）
+       ========================================================================== -->
+  <header class="site-header">
+    <div class="brand"><span class="ch-no">12章</span>仮想仕事の原理</div>
+    <nav>
+      <a class="nav-btn" href="../index.html">ホーム</a>
+      <a class="nav-btn" href="ch11_deflection.html">← 前章</a>
+      <a class="nav-btn" href="ch13_unit-load.html">次章 →</a>
+    </nav>
+  </header>
+
+  <main class="content">
+
+    <!-- ====================== 1) 導入 ====================== -->
+    <h1>仮想仕事の原理 — 釣合系と適合系をつなぐ恒等式</h1>
+    <p class="lead">
+      前章まで、たわみは微分方程式を積分して求めた。ここからは<strong>エネルギー（仕事）</strong>で
+      構造を解く強力な道具に入る。核心は一本の恒等式――<strong>「釣り合っている力の系」</strong>と
+      <strong>「幾何学的に許される変位の系」</strong>を掛け合わせると、両者は必ず等しくなる、という関係だ。
+      この章では、その恒等式を<strong>発散定理（部分積分）から式で導き</strong>、
+      左右のスライダーを動かして両辺が数値的にピタリ一致するのを体感する。次章の単位荷重法の土台になる。
+    </p>
+
+    <!-- ====================== 2) 理論①: 仕事と「仮想」量 ====================== -->
+    <h2>理論①：仕事と「仮想」量</h2>
+    <p>
+      力 $F$ がその作用方向に変位 $\delta$ だけ動けば、仕事は $W=F\,\delta$。分布量なら積分になる。
+      仮想仕事の原理で使う「<strong>仮想</strong>」量とは、<strong>実際には生じていないが、
+      幾何学的に許される任意の微小量</strong>のこと――解析者が自分で選ぶ「もしも」の変位・力である。
+    </p>
+    <div class="callout key">
+      <p class="callout-title">「仮想」の定義（ここを外すと全部崩れる）</p>
+      <ul>
+        <li><strong>仮想変位 $\delta v$</strong>：<strong>幾何学的境界条件だけ</strong>を満たす任意の微小変位。
+            支点で $0$ になる等、拘束と両立すればよい。釣り合いや材料則は問わない。</li>
+        <li><strong>仮想力系</strong>：<strong>力の釣り合いだけ</strong>を満たす任意の力の組。実荷重と無関係でよい。</li>
+      </ul>
+      <p>実在の量ではないので、選び方は自由。<strong>この自由度こそが解法の道具</strong>になる。</p>
+    </div>
+
+    <!-- ====================== 3) 理論②: 釣合系と適合系（動画③の核） ====================== -->
+    <h2>理論②：釣合系と適合系 —— 発散定理からの恒等式</h2>
+    <p>
+      2つの<strong>独立した</strong>状態を用意する。断面力とひずみを結ぶ材料則 $M=EI\varphi$ は<strong>使わない</strong>。
+      あくまで「力の系」と「変位の系」を別々に用意して掛け合わせるのがポイントだ。
+    </p>
+    <div class="callout info">
+      <p class="callout-title">2つの系</p>
+      <ul>
+        <li><strong>釣合系（Statically admissible）</strong>：力の釣り合いと<strong>力学的境界条件</strong>を満たす
+            外力 $Q,\ M,\ w(x)$ と、それに対応する断面力 $M(x)$。</li>
+        <li><strong>適合系（Kinematically admissible）</strong>：ひずみ–変位関係 $\varphi=-v''$ と
+            <strong>幾何学的境界条件</strong>を満たす変位 $v(x)$・たわみ角 $\theta=v'$。</li>
+      </ul>
+    </div>
+    <p>
+      はりの区間 $[0,L]$ で、釣合系の分布外力は $w(x)=-M''(x)$（つり合い $M''+w=0$ から）。
+      これに適合系の変位 $v(x)$ を掛けて積分する。ここが導出の出発点だ（材料則はまだ使わない）。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(1)</span>
+      $$ \int_0^L w\,v\,dx \;=\; \int_0^L \big(-M''\big)\,v\,dx
+         \;=\; -\int_0^L M''\,v\,dx $$
+    </div>
+    <p>
+      <strong>第1回目の部分積分</strong>。$\displaystyle\int u'w\,dx=[uw]-\int u\,w'\,dx$ を
+      $u'=M'',\ w=v$ に当てる（$u=M'$）。境界に $-M'v$ の項が現れ、残る積分の被積分は $M'v'$ になる。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(1a)</span>
+      $$ -\int_0^L M''\,v\,dx
+         \;=\; \Big[-M'\,v\Big]_0^L \;+\; \int_0^L M'\,v'\,dx $$
+    </div>
+    <p>
+      <strong>第2回目の部分積分</strong>。今度は残った $\int M'v'\,dx$ に
+      $u'=M',\ w=v'$（$u=M$）を当てる。もう1つ境界項 $[M v']$ が出て、被積分は $M v''$ になる。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(1b)</span>
+      $$ \int_0^L M'\,v'\,dx
+         \;=\; \Big[M\,v'\Big]_0^L \;-\; \int_0^L M\,v''\,dx $$
+    </div>
+    <p>
+      (1a)(1b) を合わせると、2回の部分積分（＝1次元の発散定理）が完了する。これが恒等式の骨格だ。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(1c)</span>
+      $$ \int_0^L w\,v\,dx \;=\; \Big[-M'\,v + M\,v'\Big]_0^L \;-\; \int_0^L M\,v''\,dx $$
+    </div>
+    <p>
+      せん断力の定義 $Q=M'$、たわみ角の定義 $\theta=v'$、曲率の定義 $\varphi=-v''$ を代入する。
+      境界項 $[\,\cdot\,]_0^L$ を端点 $A(x{=}0),\,B(x{=}L)$ で書き下し、$\int w v$ を左辺へ移すと、
+      材料則を一切使わない<strong>純粋な恒等式</strong>が得られる。
+      符号規約: 端 $A$ では外向き法線が $-x$ なので $[-M'v]_0$ は $+Q_A v_A$ に、
+      $[Mv']_0$ は $+M_A\theta_A$ に整理される（右端 $B$ も同様に外向き正で符号を統一）。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(2)</span>
+      $$ \underbrace{Q_A v_A + M_A \theta_A + Q_B v_B + M_B \theta_B + \int_0^L w\,v\,dx}_{\text{外力仮想仕事 } \delta W_{\text{ext}}}
+         \;=\; \underbrace{\int_0^L M\,\varphi\,dx}_{\text{内力仮想仕事 } \delta W_{\text{int}}},\qquad \varphi=-v'' $$
+    </div>
+    <div class="callout warn">
+      <p class="callout-title">恒等式であることの意味</p>
+      <p>
+        式(2)は $M$ と $v$ が<strong>それぞれ独立に</strong>「釣合系」「適合系」でありさえすれば、
+        両者の間に力学的な因果が無くても<strong>常に成立する数学的恒等式</strong>である
+        （境界端の符号は端の外向き法線の向きで決まる。ここでは $A$ を左端、$B$ を右端として整理した）。
+        材料則 $M=EI\varphi$ を持ち込むのは、たわみを実際に計算する段（次章）になってからだ。
+      </p>
+    </div>
+
+    <!-- ====================== 4) 理論③: 仮想仕事の原理（2つの使い方） ====================== -->
+    <h2>理論③：仮想仕事の原理 —— 2つの使い方</h2>
+    <p>恒等式(2)は、どちらの系を「実在」・どちらを「仮想」に割り当てるかで、2通りの原理になる。</p>
+    <div class="formula">
+      <span class="formula-label">(3)</span>
+      $$ \delta W_{\text{ext}} = \delta W_{\text{int}} $$
+    </div>
+    <ol class="steps">
+      <li class="step">
+        <p class="step-title">仮想変位の原理（未知の力・つり合いを求める）</p>
+        <p>
+          <strong>実在の力系</strong>（釣合系: $M,\,Q,\,P$）に、<strong>任意の仮想変位 $\delta v$</strong> を与える。
+          剛体的な仮想変位（曲率 $\varphi=0$）を選べば、式(2)の右辺 $\int M\varphi\,dx=0$ が消えて、
+          左辺の外力仮想仕事の総和がゼロになる――これがつり合いそのものだ。
+        </p>
+        <div class="formula">
+          <span class="formula-label">(4)</span>
+          $$ \delta W_{\text{ext}} = \sum_i F_i\,\delta u_i = 0 \quad(\forall\,\delta v\ \text{が剛体}) $$
+        </div>
+        <p>
+          単純梁で支点 $A$ の拘束を外し $\delta_A$ だけ持ち上げる剛体機構を選ぶと、荷重点は
+          $\delta_P=\frac{L-a}{L}\delta_A$ 動く。式(4)は $R_A\,\delta_A - P\,\delta_P=0$ となり、
+          $\delta_A$ で割って $\;R_A = P\dfrac{L-a}{L}\;$ が「てこ」のように一発で出る（下のデモ②）。
+        </p>
+      </li>
+      <li class="step">
+        <p class="step-title">仮想力の原理（未知の変位を求める＝単位荷重法）</p>
+        <p>
+          <strong>実在の変位</strong>（適合系: 真の $v,\varphi$）に、求めたい点に単位荷重 $\overline P=1$ を置いた
+          <strong>仮想力系</strong>（$\overline M$）を掛ける。式(2)の左辺境界項が消える単純梁では、
+          $1\cdot\delta=\int \overline M\,\varphi\,dx$。ここで初めて材料則 $\varphi=M/EI$ を入れると次章の実用式になる。
+        </p>
+        <div class="formula">
+          <span class="formula-label">(5)</span>
+          $$ 1\cdot\delta \;=\; \int_0^L \overline M\,\varphi\,dx
+             \;\xrightarrow{\ \varphi=M/EI\ }\; \delta \;=\; \int_0^L \dfrac{M\,\overline M}{EI}\,dx $$
+        </div>
+      </li>
+    </ol>
+
+    <!-- ====================== 5) インタラクティブ①: 釣合系×適合系ドッキング ====================== -->
+    <h2>インタラクティブ①：釣合系 × 適合系ドッキング</h2>
+    <p>
+      左が<strong>釣合系</strong>（単純梁＋中央集中荷重 $P$、$M$ 図つき）、右が<strong>適合系</strong>
+      （幾何学的BC $v(0)=v(L)=0$ を満たす仮想変位 $v(x)$）。$P$ と 仮想変位の振幅 $\delta$、
+      そして仮想変位の<strong>モード</strong>（正弦／放物線）を変えると、
+      恒等式(2)の<strong>外力仮想仕事</strong>（左辺）と<strong>内力仮想仕事</strong>（右辺）が
+      リアルタイムに再計算され、常に一致（＝）することが確認できる。
+    </p>
+
+    <figure class="figure-card">
+      <div class="sv-panel">
+        <svg id="fig1" viewBox="0 0 720 360" role="img"
+             aria-label="左に釣合系の単純梁とM図、右に適合系の仮想変位曲線を並べ、仮想仕事の両辺が一致することを示す図"></svg>
+        <div id="fig1-fallback" class="sv-fallback" hidden>
+          図の描画ライブラリ（structviz.js）を読み込めませんでした。数式・本文・数値は表示されます。
+        </div>
+      </div>
+
+      <div class="balance">
+        <div class="side ext">
+          <span class="lab">外力仮想仕事 δW_ext ＝ P·v(L/2) + ∫w·v</span>
+          <span class="val"><span id="rd-ext">—</span> <small>kN·m</small></span>
+        </div>
+        <div class="eq" id="rd-eq">=</div>
+        <div class="side int">
+          <span class="lab">内力仮想仕事 δW_int ＝ ∫M·φ dx （φ=−v''）</span>
+          <span class="val"><span id="rd-int">—</span> <small>kN·m</small></span>
+        </div>
+      </div>
+
+      <!-- ライブ数式（要件3）: 現在のスライダー値を式に代入し、両辺の計算過程＝結果を毎回描き直す -->
+      <div class="mathlive-wrap">
+        <div class="mathlive-row">
+          <span class="mathlive-tag ext">δW_ext（左辺）</span>
+          <div class="mathlive" id="live1-ext"></div>
+        </div>
+        <div class="mathlive-row">
+          <span class="mathlive-tag int">δW_int（右辺）</span>
+          <div class="mathlive" id="live1-int"></div>
+        </div>
+      </div>
+
+      <div class="sv-controls">
+        <div class="sv-control" style="flex-basis:100%;">
+          <span class="seg-label">仮想変位のモード（適合系）</span>
+          <div class="seg" id="seg-mode" role="group" aria-label="仮想変位モードの選択">
+            <button type="button" data-val="sine" aria-pressed="true">正弦 v=δ·sin(πx/L)</button>
+            <button type="button" data-val="parab" aria-pressed="false">放物線 v=4δ·(x/L)(1−x/L)</button>
+          </div>
+        </div>
+        <div class="sv-control">
+          <label for="pmag">荷重 P（釣合系） <span class="val" id="pmag-val">10 kN</span></label>
+          <input class="sv-slider" type="range" id="pmag" min="2" max="30" step="1" value="10">
+        </div>
+        <div class="sv-control">
+          <label for="delta">仮想変位の振幅 δ（適合系） <span class="val" id="delta-val">0.050 m</span></label>
+          <input class="sv-slider" type="range" id="delta" min="-100" max="100" step="1" value="50">
+        </div>
+      </div>
+
+      <div class="sv-readout">
+        <span class="rd"><span class="k">L =</span><span class="v num">6.0 m</span></span>
+        <span class="rd"><span class="k">P =</span><span class="v num" id="rd-p">10 kN</span></span>
+        <span class="rd"><span class="k">δ =</span><span class="v num" id="rd-delta">0.050 m</span></span>
+        <span class="rd"><span class="k">v(L/2) =</span><span class="v num" id="rd-vmid">—</span></span>
+        <span class="rd"><span class="k">δW_ext − δW_int =</span><span class="v num" id="rd-diff">—</span></span>
+      </div>
+
+      <div class="legend">
+        <span class="chip"><span class="swatch" style="background:var(--c-load)"></span>釣合系：荷重 P・外力仕事</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-moment)"></span>釣合系：曲げモーメント M / 内力仕事</span>
+        <span class="chip"><span class="swatch line" style="background:var(--c-deformed)"></span>適合系：仮想変位 v(x)</span>
+      </div>
+
+      <figcaption class="fig-caption">
+        <span class="fig-label">図 1</span>
+        両スライダー・モード切替のどれを動かしても、外力仮想仕事（左辺）と内力仮想仕事（右辺）は
+        小数第3位まで一致し続ける。これが式(2)の恒等式が「常に」成り立つことの数値的証拠である。
+        （両辺は数値積分で独立に計算。$w=0$ なので $\int w\,v=0$、支点で $v=0$・ピンで $M=0$ ゆえ境界項も消える。）
+      </figcaption>
+    </figure>
+
+    <!-- ====================== 6) インタラクティブ②: 仮想変位で反力を求める ====================== -->
+    <h2>インタラクティブ②：仮想変位スライダーで反力を導く</h2>
+    <p>
+      仮想変位の原理の使い方を実演する。単純梁（荷重 $P$ が位置 $a$）で<strong>反力 $R_A$ を求めたい</strong>。
+      支点 $A$ の拘束を外し、$A$ を仮想的に $\delta_A$ だけ持ち上げる。梁は $B$ を中心に<strong>剛体回転</strong>し、
+      これは幾何学的に許される仮想変位だ。荷重点の仮想変位は $\delta_P=\dfrac{L-a}{L}\delta_A$。
+      仮想仕事＝0 から $R_A\,\delta_A - P\,\delta_P=0$、すなわち $R_A = P\dfrac{L-a}{L}$。
+      スライダーで $a$ と仮想変位 $\delta_A$ を動かすと、機構の傾きと反力値がその場で更新される。
+      <strong>持ち上げ端の藍色ハンドルは実際にドラッグできる</strong>――つまんで上下すると機構が傾き、
+      荷重矢印・反力矢印・下のライブ数式が値に比例して動く。$P$ を大きくすれば荷重矢印も反力矢印も長くなる。
+    </p>
+
+    <figure class="figure-card">
+      <div class="sv-panel">
+        <svg id="fig2" viewBox="0 0 720 300" role="img"
+             aria-label="単純梁の支点Aを仮想的に持ち上げた剛体回転機構と、仮想仕事から求まる反力を示す図"></svg>
+        <div id="fig2-fallback" class="sv-fallback" hidden>
+          図の描画ライブラリ（structviz.js）を読み込めませんでした。数式・本文・数値は表示されます。
+        </div>
+      </div>
+
+      <div class="sv-controls">
+        <div class="sv-control" style="flex-basis:100%;">
+          <span class="seg-label">どの反力を仮想変位で取り出すか</span>
+          <div class="seg" id="seg-target" role="group" aria-label="対象反力の選択">
+            <button type="button" data-val="A" aria-pressed="true">R_A（A を持ち上げる）</button>
+            <button type="button" data-val="B" aria-pressed="false">R_B（B を持ち上げる）</button>
+          </div>
+        </div>
+        <div class="sv-control">
+          <label for="apos">荷重位置 a <span class="val" id="apos-val">2.0 m</span></label>
+          <input class="sv-slider" type="range" id="apos" min="0.5" max="5.5" step="0.5" value="2">
+        </div>
+        <div class="sv-control">
+          <label for="pmag2">荷重 P <span class="val" id="pmag2-val">10 kN</span></label>
+          <input class="sv-slider" type="range" id="pmag2" min="2" max="30" step="1" value="10">
+        </div>
+        <div class="sv-control">
+          <label for="dvir">仮想変位 δ（機構の持ち上げ量） <span class="val" id="dvir-val">1.00</span></label>
+          <input class="sv-slider" type="range" id="dvir" min="20" max="100" step="1" value="60">
+        </div>
+        <button class="sv-btn" id="fig2-anim" type="button">仮想変位を与える ▶</button>
+      </div>
+
+      <div class="sv-readout">
+        <span class="rd"><span class="k">L =</span><span class="v num">6.0 m</span></span>
+        <span class="rd"><span class="k">a =</span><span class="v num" id="rd2-a">2.0 m</span></span>
+        <span class="rd"><span class="k" id="rd2-dsym">δ_A =</span><span class="v num" id="rd2-d">—</span></span>
+        <span class="rd"><span class="k" id="rd2-dpsym">δ_P =</span><span class="v num" id="rd2-dp">—</span></span>
+        <span class="rd"><span class="k" id="rd2-rsym">R_A =</span><span class="v num" id="rd2-r">—</span></span>
+      </div>
+
+      <!-- ライブ数式（要件3）: 仮想仕事＝0 を現在値で代入し R を解く過程を描き直す -->
+      <div class="mathlive-wrap">
+        <div class="mathlive-row">
+          <span class="mathlive-tag int">仮想仕事＝0 → 反力</span>
+          <div class="mathlive" id="live2"></div>
+        </div>
+      </div>
+
+      <div class="legend">
+        <span class="chip"><span class="swatch line" style="background:var(--c-undeformed)"></span>元の位置（釣合状態）</span>
+        <span class="chip"><span class="swatch line" style="background:var(--c-deformed)"></span>仮想変位後の機構</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-load)"></span>荷重 P</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-reaction)"></span>求める反力</span>
+      </div>
+
+      <figcaption class="fig-caption">
+        <span class="fig-label">図 2</span>
+        支点拘束を1つ外して仮想変位（剛体機構）を与えると、外力のする仮想仕事の総和＝0 から
+        未知反力が「てこ」のように直接求まる。$a$ を右へ動かすほど $R_A$ は小さく、$R_B$ は大きくなる。
+      </figcaption>
+    </figure>
+
+    <!-- ====================== 7) インタラクティブ③: 境界条件パネル ====================== -->
+    <h2>インタラクティブ③：境界条件パネル（幾何学的 vs 力学的）</h2>
+    <p>
+      仮想仕事の恒等式(2)の境界項 $Q v + M \theta$ は、各端で<strong>「変位系（$v,\theta$）」と
+      「力系（$Q,M$）」のどちらか一方が既知</strong>になるよう対になっている。
+      支点の種類を切り替えると、その端で何が<strong>幾何学的BC（既知の変位）</strong>で、
+      何が<strong>力学的BC（既知の断面力）</strong>かが点灯する。既知どうしが積になることは無い
+      ――だから境界項はいつも消えるか、既知量だけで書ける。
+    </p>
+
+    <figure class="figure-card">
+      <div class="sv-panel">
+        <svg id="fig3" viewBox="0 0 720 220" role="img"
+             aria-label="左端と右端の支持条件に応じて、たわみ・たわみ角・せん断力・モーメントのどれが既知か未知かを示す図"></svg>
+        <div id="fig3-fallback" class="sv-fallback" hidden>
+          図の描画ライブラリ（structviz.js）を読み込めませんでした。数式・本文・数値は表示されます。
+        </div>
+      </div>
+
+      <div class="sv-controls">
+        <div class="sv-control" style="flex-basis:100%;">
+          <span class="seg-label">左端 A の支持条件</span>
+          <div class="seg" id="seg-bcA" role="group" aria-label="左端の支持条件">
+            <button type="button" data-val="fixed" aria-pressed="true">固定</button>
+            <button type="button" data-val="pin" aria-pressed="false">ピン</button>
+            <button type="button" data-val="roller" aria-pressed="false">ローラ</button>
+            <button type="button" data-val="free" aria-pressed="false">自由</button>
+          </div>
+        </div>
+        <div class="sv-control" style="flex-basis:100%;">
+          <span class="seg-label">右端 B の支持条件</span>
+          <div class="seg" id="seg-bcB" role="group" aria-label="右端の支持条件">
+            <button type="button" data-val="fixed" aria-pressed="false">固定</button>
+            <button type="button" data-val="pin" aria-pressed="false">ピン</button>
+            <button type="button" data-val="roller" aria-pressed="true">ローラ</button>
+            <button type="button" data-val="free" aria-pressed="false">自由</button>
+          </div>
+        </div>
+      </div>
+
+      <table class="bc" id="bc-table">
+        <thead>
+          <tr>
+            <th>端</th>
+            <th>幾何学的BC<br><small>たわみ v</small></th>
+            <th>幾何学的BC<br><small>たわみ角 θ=v'</small></th>
+            <th>力学的BC<br><small>せん断力 Q</small></th>
+            <th>力学的BC<br><small>モーメント M</small></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th>左端 A</th>
+            <td id="bcA-v"></td><td id="bcA-t"></td><td id="bcA-q"></td><td id="bcA-m"></td>
+          </tr>
+          <tr>
+            <th>右端 B</th>
+            <td id="bcB-v"></td><td id="bcB-t"></td><td id="bcB-q"></td><td id="bcB-m"></td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="legend">
+        <span class="chip"><span class="swatch" style="background:var(--c-tension)"></span><span class="bc-cell bc-known">既知（拘束で決まる）</span></span>
+        <span class="chip"><span class="swatch" style="background:var(--c-compression)"></span><span class="bc-cell bc-unknown">未知（反力・断面力として現れる）</span></span>
+      </div>
+
+      <figcaption class="fig-caption">
+        <span class="fig-label">図 3</span>
+        各端で「変位が既知なら対応する力は未知（反力）」「力が既知なら変位は未知」という<strong>相補関係</strong>。
+        固定端は $v,\theta$ が既知（$Q,M$ が反力）、自由端は $Q,M$ が既知（＝0、$v,\theta$ が未知）、
+        ピンは $v$ が既知で $M=0$（力学的BC）。仮想仕事の境界項はこの表のとおりに整理される。
+      </figcaption>
+    </figure>
+
+    <!-- ====================== 8) 境界条件の対応早見表 ====================== -->
+    <h2>境界条件の対応早見表</h2>
+    <p>各端では、変位系と力系のうち<strong>ちょうど一方が既知</strong>になる（相補的）。仮想仕事の境界項はこれで決まる。</p>
+    <table class="ref">
+      <thead>
+        <tr><th>支持</th><th>幾何学的BC（既知の変位）</th><th>力学的BC（既知の断面力）</th><th>未知の反力</th></tr>
+      </thead>
+      <tbody>
+        <tr><th>固定端</th><td>$v=0,\ \theta=0$</td><td>—</td><td>$Q$（鉛直反力）, $M$（固定モーメント）</td></tr>
+        <tr><th>ピン支点</th><td>$v=0$</td><td>$M=0$</td><td>$Q$（鉛直反力）※水平は別途</td></tr>
+        <tr><th>ローラ支点</th><td>$v=0$</td><td>$M=0$</td><td>$Q$（鉛直反力）</td></tr>
+        <tr><th>自由端</th><td>—</td><td>$Q=0,\ M=0$</td><td>なし（$v,\theta$ が未知量）</td></tr>
+      </tbody>
+    </table>
+    <div class="callout key">
+      <p class="callout-title">なぜ境界項は「消える」ことが多いのか</p>
+      <p>
+        境界項 $Qv+M\theta$ は「力 × 変位」の積。片方が既知（多くは $0$）なら、
+        単純梁のように両端で $v=0$・$M=0$ だと $Qv+M\theta=0$ となり項ごと消える。
+        こうして式(2)は「載荷点の外力仕事 ＝ $\int M\varphi\,dx$」という扱いやすい形になる。
+      </p>
+    </div>
+
+    <!-- ====================== 9) 演習（quiz） ====================== -->
+    <h2>演習</h2>
+
+    <div class="quiz" id="quiz1">
+      <p class="quiz-q">「仮想変位」の満たすべき条件として正しいのは？</p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">力の釣り合いを満たす</button>
+        <button class="quiz-opt" type="button" data-correct>幾何学的境界条件を満たす任意の微小変位</button>
+        <button class="quiz-opt" type="button">実際に生じる真の変位に一致する</button>
+        <button class="quiz-opt" type="button">材料則 M=EIφ を満たす</button>
+      </div>
+      <p class="quiz-feedback" id="quiz1-fb"></p>
+    </div>
+
+    <div class="quiz" id="quiz2">
+      <p class="quiz-q">
+        釣合系の $M(x)$ と適合系の $v(x)$（$\varphi=-v''$）について、恒等式
+        $\delta W_{\text{ext}}=\int M\varphi\,dx$ が成り立つのはなぜか？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">両系が同じ荷重で生じているから</button>
+        <button class="quiz-opt" type="button" data-correct>部分積分（発散定理）による純粋な数学的恒等式で、材料則を使わないから</button>
+        <button class="quiz-opt" type="button">$M=EI\varphi$ を代入しているから</button>
+        <button class="quiz-opt" type="button">エネルギー保存則の近似だから</button>
+      </div>
+      <p class="quiz-feedback" id="quiz2-fb"></p>
+    </div>
+
+    <div class="quiz" id="quiz3">
+      <p class="quiz-q">未知の<strong>変位</strong>を求めたいとき、仮想仕事の原理はどの形で使うか？</p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">実在の力系に仮想変位を与える（仮想変位の原理）</button>
+        <button class="quiz-opt" type="button" data-correct>実在の変位に仮想力系（単位荷重）を与える（仮想力の原理）</button>
+        <button class="quiz-opt" type="button">釣り合い式を直接積分する</button>
+        <button class="quiz-opt" type="button">モールの定理を使う</button>
+      </div>
+      <p class="quiz-feedback" id="quiz3-fb"></p>
+    </div>
+
+    <div class="quiz" id="quiz4">
+      <p class="quiz-q">単純梁の<strong>ピン支点</strong>の端で、力学的境界条件として既知になるのは？</p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">たわみ v</button>
+        <button class="quiz-opt" type="button">せん断力 Q</button>
+        <button class="quiz-opt" type="button" data-correct>モーメント M（＝0）</button>
+        <button class="quiz-opt" type="button">たわみ角 θ</button>
+      </div>
+      <p class="quiz-feedback" id="quiz4-fb"></p>
+    </div>
+
+    <!-- ====================== 10) まとめ ====================== -->
+    <h2>まとめ</h2>
+    <ul>
+      <li>「仮想」量＝実在しないが幾何学的に許される任意の微小量。仮想変位は幾何学的BCのみ、仮想力系は釣り合いのみを満たす。</li>
+      <li>釣合系（力・力学的BC）と適合系（変位・幾何学的BC）を掛けて2回部分積分すると、
+          $Qv+M\theta$ の境界項＋$\int w v$ ＝ $\int M\varphi\,dx$（$\varphi=-v''$）という<strong>材料則を使わない恒等式</strong>が出る。</li>
+      <li>仮想仕事の原理 $\delta W_{\text{ext}}=\delta W_{\text{int}}$ は2通り：
+          <strong>仮想変位の原理</strong>（実力＋仮想変位→つり合い・未知力）、
+          <strong>仮想力の原理</strong>（実変位＋仮想力→未知変位＝単位荷重法）。</li>
+      <li>境界条件は相補的：各端で変位系（$v,\theta$）か力系（$Q,M$）の一方が既知。だから境界項は消えるか既知量だけで書ける。</li>
+      <li><strong>次章（第13章・単位荷重法）への橋渡し</strong>：仮想力の原理に材料則 $\varphi=M/EI$ を入れると
+          $\delta=\int \dfrac{M\overline{M}}{EI}dx$ という実用公式になる。</li>
+    </ul>
+
+  </main>
+
+  <!-- ==========================================================================
+       章スクリプト。structviz.js 未読込でも本文・数式・数値が壊れない安全設計。
+       数値計算は純粋関数に分離。両辺は独立に数値積分して一致を確認する。
+       ========================================================================== -->
+  <script>
+  (function () {
+    "use strict";
+
+    var L = 6; // スパン [m]（全デモ共通）
+
+    /* SV の存在判定 */
+    function svReady() {
+      return (typeof window.SV !== "undefined") && (typeof window.SV.Frame === "function");
+    }
+    function showFallback(svg, fb) {
+      if (svg) svg.style.display = "none";
+      if (fb) fb.hidden = false;
+    }
+    function ready(fn) {
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", fn, { once: true });
+      } else { fn(); }
+    }
+    // 台形則による数値積分（ライブラリ非依存）
+    function integrate(fn, x0, x1, n) {
+      var h = (x1 - x0) / n, s = 0;
+      for (var i = 0; i <= n; i++) {
+        var w = (i === 0 || i === n) ? 0.5 : 1;
+        s += w * fn(x0 + i * h);
+      }
+      return s * h;
+    }
+
+    // 値に比例した長さの鉛直矢印（上向き）。lenModel はモデル座標の長さ。
+    // SV.reaction は長さ固定なので、magnitude を見せたい反力/矢印はこれで描く。
+    // 章固有ヘルパ（基盤は編集しない）。
+    function drawUpArrow(f, x, y, lenModel, colorName, label) {
+      if (typeof SV === "undefined" || !SV.el) return;
+      var col = "var(--c-" + colorName + ")";
+      var px = f.sx(x), py = f.sy(y);
+      var pTop = f.sy(y + lenModel); // 上向き=モデルyが増える方向（flipYで画面上へ）
+      var mkId = "arrow-" + colorName;
+      // 共有マーカーを1度だけ定義（figごとにsvgは別なので都度確認）。
+      var svgEl = f.svg;
+      if (svgEl && !svgEl.querySelector("#" + mkId)) {
+        var defs = svgEl.querySelector("defs") || SV.el("defs", {}, svgEl);
+        var mk = SV.el("marker", {
+          id: mkId, viewBox: "0 0 10 10", refX: "8", refY: "5",
+          markerWidth: "7", markerHeight: "7", orient: "auto-start-reverse"
+        }, defs);
+        SV.el("path", { d: "M0,0 L10,5 L0,10 z", fill: col }, mk);
+      }
+      SV.el("line", {
+        x1: px, y1: py, x2: px, y2: pTop,
+        stroke: col, "stroke-width": 2.5, "marker-end": "url(#" + mkId + ")"
+      }, f.g);
+      if (label != null) {
+        SV.text(f.g, px + 5, pTop - 4, String(label),
+          { anchor: "start", color: colorName, size: 12, weight: 600, bg: true });
+      }
+    }
+
+    /* =========================================================================
+       純粋関数：釣合系（単純梁・中央集中P）の断面力
+       ========================================================================= */
+    // 釣合系: 単純梁中央集中P。R=P/2。M(x)=Rx (x<=L/2), R(L-x) (x>=L/2)。サギング正。
+    function Mbeam(x, P) {
+      var R = P / 2;
+      return (x <= L / 2) ? R * x : R * (L - x);
+    }
+    /* 適合系：仮想変位モード。v(0)=v(L)=0 を満たす（幾何学的BC）。φ=-v''。 */
+    var modes = {
+      // v = δ sin(πx/L)。φ = -v'' = δ(π/L)^2 sin(πx/L)
+      sine: {
+        v: function (x, d) { return d * Math.sin(Math.PI * x / L); },
+        phi: function (x, d) { return d * Math.pow(Math.PI / L, 2) * Math.sin(Math.PI * x / L); }
+      },
+      // v = 4δ (x/L)(1-x/L)。v'' = 4δ(-2/L^2) → φ = -v'' = 8δ/L^2（定数）
+      parab: {
+        v: function (x, d) { var t = x / L; return 4 * d * t * (1 - t); },
+        phi: function (x, d) { return 8 * d / (L * L); }
+      }
+    };
+
+    /* =========================================================================
+       図1：釣合系×適合系ドッキング（恒等式の数値一致）
+       ========================================================================= */
+    (function fig1() {
+      var svg = document.getElementById("fig1");
+      var fb = document.getElementById("fig1-fallback");
+      var segMode = document.getElementById("seg-mode");
+      var pSlider = document.getElementById("pmag");
+      var dSlider = document.getElementById("delta");
+      var pVal = document.getElementById("pmag-val");
+      var dVal = document.getElementById("delta-val");
+      var rdExt = document.getElementById("rd-ext");
+      var rdInt = document.getElementById("rd-int");
+      var rdEq = document.getElementById("rd-eq");
+      var rdP = document.getElementById("rd-p");
+      var rdDelta = document.getElementById("rd-delta");
+      var rdVmid = document.getElementById("rd-vmid");
+      var rdDiff = document.getElementById("rd-diff");
+      var live1Ext = document.getElementById("live1-ext");
+      var live1Int = document.getElementById("live1-int");
+
+      var state = { mode: "sine", P: 10, delta: 0.05 };
+      var hasSV = svReady();
+
+      // ★大きさを見せるための基準値（毎回オートフィットしない）。
+      var P_REF = 30;                 // Pスライダー最大 → 荷重矢印・反力矢印の最長。
+      var M_REF = P_REF * L / 4;      // M図の基準最大（refMax）。P=30で満杯。
+      var DELTA_REF = 0.10;           // δ最大 → 仮想変位曲線の最大振幅。
+
+      // 恒等式の両辺（実スケール, kN·m）を独立に計算
+      function computeWork() {
+        var m = modes[state.mode];
+        var P = state.P, d = state.delta;
+        // 外力仮想仕事: 荷重Pが中央でする仕事 P·v(L/2)（下向き荷重×下向き変位）＋∫w·v(=0)
+        //   支点で v=0, ピンで M=0 → 境界項 Qv+Mθ = 0
+        var ext = P * m.v(L / 2, d);
+        // 内力仮想仕事: ∫ M(x)·φ(x) dx
+        var intg = integrate(function (x) { return Mbeam(x, P) * m.phi(x, d); }, 0, L, 2000);
+        return { ext: ext, intg: intg, vmid: m.v(L / 2, d) };
+      }
+
+      // 値を \textcolor{#b91c1c}{…}（赤=代入値）で強調。
+      var RED = "#b91c1c", BLUE = "#2563eb";
+      function red(x) { return "\\textcolor{" + RED + "}{" + x + "}"; }
+      function blue(x) { return "\\textcolor{" + BLUE + "}{" + x + "}"; }
+
+      function updateReadout() {
+        var r = computeWork();
+        pVal.textContent = state.P + " kN";
+        dVal.textContent = state.delta.toFixed(3) + " m";
+        rdP.textContent = state.P + " kN";
+        rdDelta.textContent = state.delta.toFixed(3) + " m";
+        rdVmid.textContent = r.vmid.toFixed(4) + " m";
+        rdExt.textContent = r.ext.toFixed(3);
+        rdInt.textContent = r.intg.toFixed(3);
+        var diff = r.ext - r.intg;
+        rdDiff.textContent = diff.toFixed(4) + " kN·m";
+        var match = Math.abs(diff) < 1e-2;
+        rdEq.textContent = match ? "=" : "≠";
+        rdEq.className = "eq " + (match ? "match" : "mismatch");
+
+        // ---- ライブ数式（要件3）: 記号式 → 現在値代入 → 結果 ----
+        if (hasSV && SV.mathLive) {
+          var vmid = r.vmid;
+          // 左辺: δW_ext = P·v(L/2)
+          var extLatex =
+            "\\delta W_{\\text{ext}} = P\\,v(L/2) = "
+            + red(state.P.toFixed(0)) + "\\times " + red(vmid.toFixed(4))
+            + " = " + blue(r.ext.toFixed(3)) + "\\ \\text{kN}\\cdot\\text{m}";
+          SV.mathLive(live1Ext, extLatex);
+          // 右辺: δW_int = ∫M φ dx （モード別に閉形を示す）
+          var intLatex;
+          if (state.mode === "sine") {
+            // ∫ M sinモード = δ (π/L)^2 ∫ M sin(πx/L)dx。数値結果を示す。
+            intLatex =
+              "\\delta W_{\\text{int}} = \\int_0^L M\\,\\varphi\\,dx"
+              + ",\\quad \\varphi=\\delta\\left(\\tfrac{\\pi}{L}\\right)^2\\sin\\tfrac{\\pi x}{L}"
+              + " = " + blue(r.intg.toFixed(3)) + "\\ \\text{kN}\\cdot\\text{m}";
+          } else {
+            // 放物線: φ = 8δ/L^2（定数）→ ∫M dx = P L^2/8。δW_int = (8δ/L^2)(P L^2/8)=Pδ
+            intLatex =
+              "\\delta W_{\\text{int}} = \\varphi\\!\\int_0^L\\! M\\,dx"
+              + ",\\ \\varphi=\\tfrac{8\\delta}{L^2}=" + red((8 * state.delta / (L * L)).toFixed(4))
+              + " = " + blue(r.intg.toFixed(3)) + "\\ \\text{kN}\\cdot\\text{m}";
+          }
+          SV.mathLive(live1Int, intLatex);
+        }
+        return r;
+      }
+
+      function draw() {
+        updateReadout();
+        if (!hasSV) return;
+        try {
+          SV.clear(svg);
+          var f = SV.Frame(svg, {
+            xDomain: [-0.6, 2 * L + 2.0], // 左に釣合系[0..L], 右に適合系[L+2 .. 2L+2]
+            yDomain: [-3.2, 2.4],
+            padding: { top: 26, right: 20, bottom: 30, left: 20 },
+            flipY: true, width: 720, height: 360
+          });
+          var OFF = L + 2.0; // 適合系の x オフセット
+
+          // ---- 左：釣合系（単純梁＋中央集中P＋M図）----
+          SV.text(f.g, f.sx(L / 2), f.sy(2.15), "釣合系（力の釣り合い）",
+            { anchor: "middle", size: 13, color: "load", weight: 700 });
+          SV.member(f, 0, 0, L, 0, { color: "undeformed", width: 3 });
+          SV.support(f, 0, 0, "pin", { size: 15 });
+          SV.support(f, L, 0, "roller", { size: 15 });
+          // ★荷重矢印長 ∝ P（P_REF=30 → 52px, 下限16px）。値が大きいほど矢が長い。
+          var pLen = 16 + (state.P / P_REF) * 36;
+          SV.pointLoad(f, L / 2, 0, { mag: state.P, angleDeg: 90, label: "P=" + state.P + "kN", len: pLen });
+          // 記号 P を式と同じ濃赤で図に対応づけ（要件4）。
+          SV.leader(f, L / 2, 0.15, L / 2 - 0.9, 1.55, { label: "P", color: "load", labelAnchor: "end" });
+          // ★反力矢印長 ∝ R=P/2（SV.reaction は長さ固定なので手描き）。ティール。
+          var rMag = state.P / 2;
+          var rLen = 0.35 + (rMag / (P_REF / 2)) * 1.15; // モデル単位（下限0.35）
+          drawUpArrow(f, 0, 0, rLen, "reaction", "R_A=" + rMag.toFixed(1));
+          drawUpArrow(f, L, 0, rLen, "reaction", "R_B=" + rMag.toFixed(1));
+          // M図（下側=引張慣習）。★refMax=M_REF で高さ ∝ M（毎回オートフィットしない）。
+          var Mmax = state.P * L / 4; // 中央最大 = P L /4
+          var mPts = [];
+          for (var i = 0; i <= 40; i++) {
+            var x = L * i / 40;
+            mPts.push({ x: x, val: -Mbeam(x, state.P) }); // 下へ（実値、スケールはrefMaxが担当）
+          }
+          SV.diagram(f, mPts, { type: "M", baseline: 0, refMax: M_REF, fill: "--c-moment-fill", stroke: "moment" });
+          SV.text(f.g, f.sx(L / 2), f.sy(-1.9), "M図（最大 " + Mmax.toFixed(1) + " kN·m）",
+            { anchor: "middle", size: 11, color: "moment", weight: 600, bg: true });
+          // M図頂点へ「M」の引出線（紫）。値に応じた高さの頂点に付く。
+          var mTopModel = -(Mmax / M_REF) * 2.4; // refMax の写像（上端≈2.4）に合わせた頂点モデルy近似
+          SV.leader(f, L / 2, mTopModel, L / 2 + 1.0, mTopModel - 0.35, { label: "M", color: "moment" });
+          SV.dimension(f, 0, L, -2.85, "L = " + L + " m");
+
+          // ---- 右：適合系（仮想変位曲線）----
+          SV.text(f.g, f.sx(OFF + L / 2), f.sy(2.15), "適合系（幾何学的に許容）",
+            { anchor: "middle", size: 13, color: "deformed", weight: 700 });
+          // 基準の梁（変形前）
+          SV.member(f, OFF, 0, OFF + L, 0, { color: "undeformed", width: 2, dashed: true });
+          SV.support(f, OFF, 0, "pin", { size: 13 });
+          SV.support(f, OFF + L, 0, "roller", { size: 13 });
+          // ★仮想変位曲線 v(x)。振幅 ∝ δ（DELTA_REF=0.10 → 1.7モデル単位）。
+          var m = modes[state.mode];
+          var vDisp = 1.7 / DELTA_REF;
+          var vPts = [];
+          for (var j = 0; j <= 60; j++) {
+            var xx = L * j / 60;
+            vPts.push({ x: OFF + xx, y: -m.v(xx, state.delta) * vDisp });
+          }
+          SV.curve(f, vPts, { stroke: "deformed", width: 3 });
+          // 中央のδv矢印表示（v(L/2)に応じた高さ）
+          var vmidModel = -m.v(L / 2, state.delta) * vDisp;
+          SV.el("line", {
+            x1: f.sx(OFF + L / 2), y1: f.sy(0), x2: f.sx(OFF + L / 2), y2: f.sy(vmidModel),
+            stroke: "var(--c-deformed)", "stroke-width": 1.2, "stroke-dasharray": "3 3"
+          }, f.g);
+          // v(L/2) を式と同じ藍で対応づけ（要件4）。引出線を曲線の中央点へ。
+          SV.leader(f, OFF + L / 2, vmidModel, OFF + L / 2 + 1.1, vmidModel + (state.delta >= 0 ? 0.55 : -0.55),
+            { label: "v(L/2)=" + m.v(L / 2, state.delta).toFixed(3), color: "deformed", labelAnchor: "start" });
+
+          // 中央のドッキング記号（× → =）
+          SV.text(f.g, f.sx(L + 1.0), f.sy(0.2), "×", { anchor: "middle", size: 22, color: "reaction", weight: 700 });
+
+          if (SV.renderMath) SV.renderMath(svg);
+        } catch (e) {
+          if (window.console) console.warn("[fig1] 描画失敗:", e);
+          hasSV = false; showFallback(svg, fb);
+        }
+      }
+
+      function wireSeg(group, key) {
+        if (!group) return;
+        group.querySelectorAll("button").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            group.querySelectorAll("button").forEach(function (b) {
+              b.setAttribute("aria-pressed", b === btn ? "true" : "false");
+            });
+            state[key] = btn.getAttribute("data-val");
+            draw();
+          });
+        });
+      }
+      wireSeg(segMode, "mode");
+      if (pSlider) pSlider.addEventListener("input", function () { state.P = parseFloat(pSlider.value); draw(); });
+      if (dSlider) dSlider.addEventListener("input", function () {
+        state.delta = parseFloat(dSlider.value) / 1000; draw(); // -100..100 → -0.100..0.100 m
+      });
+
+      function init() {
+        hasSV = svReady();
+        if (!hasSV) showFallback(svg, fb);
+        draw();
+      }
+      ready(init);
+    })();
+
+    /* =========================================================================
+       図2：仮想変位で反力を求める（剛体機構）
+       ========================================================================= */
+    (function fig2() {
+      var svg = document.getElementById("fig2");
+      var fb = document.getElementById("fig2-fallback");
+      var segTarget = document.getElementById("seg-target");
+      var aSlider = document.getElementById("apos");
+      var pSlider = document.getElementById("pmag2");
+      var dSlider = document.getElementById("dvir");
+      var aVal = document.getElementById("apos-val");
+      var pVal = document.getElementById("pmag2-val");
+      var dVal = document.getElementById("dvir-val");
+      var rd2a = document.getElementById("rd2-a");
+      var rd2d = document.getElementById("rd2-d");
+      var rd2dp = document.getElementById("rd2-dp");
+      var rd2r = document.getElementById("rd2-r");
+      var rd2dsym = document.getElementById("rd2-dsym");
+      var rd2dpsym = document.getElementById("rd2-dpsym");
+      var rd2rsym = document.getElementById("rd2-rsym");
+      var animBtn = document.getElementById("fig2-anim");
+      var live2 = document.getElementById("live2");
+
+      var state = { target: "A", a: 2, P: 10, dvir: 1.0 };
+      var hasSV = svReady();
+      var anim = null;
+      var P_REF2 = 30; // 荷重矢印長のスケール基準。
+      var RED2 = "#b91c1c", BLUE2 = "#2563eb";
+      function red2(x) { return "\\textcolor{" + RED2 + "}{" + x + "}"; }
+      function blue2(x) { return "\\textcolor{" + BLUE2 + "}{" + x + "}"; }
+
+      // 機構: target='A' → A を持ち上げ B中心回転。変位 d(x)=(L-x)/L*δ
+      //       target='B' → B を持ち上げ A中心回転。変位 d(x)=(x/L)*δ
+      function dispAt(x, dEff) {
+        return (state.target === "A") ? (L - x) / L * dEff : (x / L) * dEff;
+      }
+      // 反力: R = P * dispAt(a)/δ（幾何比）
+      function reaction() {
+        // δ=1 基準の幾何比で反力（仮想仕事: R·δ_sup - P·δ_P = 0）
+        return state.P * dispAt(state.a, 1) / 1;
+      }
+
+      function updateReadout() {
+        aVal.textContent = state.a.toFixed(1) + " m";
+        pVal.textContent = state.P + " kN";
+        dVal.textContent = state.dvir.toFixed(2);
+        rd2a.textContent = state.a.toFixed(1) + " m";
+        var dsym = (state.target === "A") ? "δ_A =" : "δ_B =";
+        var rsym = (state.target === "A") ? "R_A =" : "R_B =";
+        rd2dsym.textContent = dsym;
+        rd2rsym.textContent = rsym;
+        rd2dpsym.textContent = "δ_P =";
+        rd2d.textContent = state.dvir.toFixed(2);
+        rd2dp.textContent = dispAt(state.a, state.dvir).toFixed(3);
+        rd2r.textContent = reaction().toFixed(3) + " kN";
+
+        // ---- ライブ数式（要件3）: 仮想仕事＝0 を現在値で代入して R を解く ----
+        if (hasSV && SV.mathLive && live2) {
+          var geom = dispAt(state.a, 1); // δ_P/δ の幾何比
+          var sym = (state.target === "A") ? "R_A" : "R_B";
+          var geomTex = (state.target === "A") ? "\\dfrac{L-a}{L}" : "\\dfrac{a}{L}";
+          var latex =
+            sym + "\\,\\delta - P\\,\\delta_P = 0,\\ \\ \\delta_P=" + geomTex + "\\delta"
+            + "\\ \\Rightarrow\\ " + sym + " = P\\," + geomTex
+            + " = " + red2(state.P.toFixed(0)) + "\\times " + red2(geom.toFixed(3))
+            + " = " + blue2(reaction().toFixed(2)) + "\\ \\text{kN}";
+          SV.mathLive(live2, latex);
+        }
+      }
+
+      function draw(progress) {
+        updateReadout();
+        if (!hasSV) return;
+        var p = (progress == null) ? 1 : progress;
+        try {
+          SV.clear(svg);
+          var f = SV.Frame(svg, {
+            xDomain: [-0.6, L + 0.6],
+            yDomain: [-1.2, 2.6],
+            padding: { top: 28, right: 30, bottom: 40, left: 30 },
+            flipY: true, width: 720, height: 300
+          });
+          // 表示倍率: δ(単位無し)を画面上のモデル高さへ（1.0 → 1.4）
+          var vis = 1.4;
+          var dEff = state.dvir * p;
+
+          // 元の位置（灰の直線）
+          SV.member(f, 0, 0, L, 0, { color: "undeformed", width: 2, dashed: true });
+
+          // 仮想変位後の機構線（藍）: 端点の高さ
+          var yA = dispAt(0, dEff) * vis;
+          var yB = dispAt(L, dEff) * vis;
+          SV.member(f, 0, yA, L, yB, { color: "deformed", width: 3 });
+
+          // 支点: 回転中心は据え置き（pin）, 持ち上げる側はローラ（動く）
+          if (state.target === "A") {
+            SV.support(f, L, 0, "pin", { size: 15 });     // B が回転中心
+            SV.support(f, 0, 0, "roller", { size: 15 });  // A 拘束を外して持ち上げ
+          } else {
+            SV.support(f, 0, 0, "pin", { size: 15 });     // A が回転中心
+            SV.support(f, L, 0, "roller", { size: 15 });  // B を持ち上げ
+          }
+
+          // ★荷重P（元の作用位置で下向き）。矢印長 ∝ P（値が大きいほど長い）。
+          var pLen2 = 20 + (state.P / P_REF2) * 34;
+          SV.pointLoad(f, state.a, 0, { mag: state.P, angleDeg: 90, label: "P=" + state.P + "kN", len: pLen2 });
+          // 記号 P を式と同じ濃赤で対応づけ（要件4）。
+          SV.leader(f, state.a, 0.05, state.a - 0.7, 1.4, { label: "P", color: "load", labelAnchor: "end" });
+
+          // 荷重点の仮想変位（機構上の点）へ縦の破線
+          var yP = dispAt(state.a, dEff) * vis;
+          SV.el("line", {
+            x1: f.sx(state.a), y1: f.sy(0), x2: f.sx(state.a), y2: f.sy(yP),
+            stroke: "var(--c-deformed)", "stroke-width": 1.2, "stroke-dasharray": "3 3"
+          }, f.g);
+          SV.el("circle", { cx: f.sx(state.a), cy: f.sy(yP), r: 3.5, fill: "var(--c-deformed)" }, f.g);
+          SV.leader(f, state.a, yP, state.a + 0.8, yP - 0.35,
+            { label: "δ_P=" + dispAt(state.a, state.dvir).toFixed(3), color: "deformed", labelAnchor: "start" });
+
+          // 持ち上げ端の仮想変位ラベル＋求める反力
+          var xSup = (state.target === "A") ? 0 : L;
+          var ySup = dispAt(xSup, dEff) * vis;
+          // ★反力矢印長 ∝ 反力値（SV.reaction は長さ固定なので手描き）。P が変われば矢も伸縮。
+          var rMag2 = reaction();
+          var rLen2 = 0.3 + (rMag2 / P_REF2) * 1.6; // モデル単位。P と幾何比の両方に応答。
+          drawUpArrow(f, xSup, ySup, rLen2, "reaction",
+            (state.target === "A" ? "R_A" : "R_B") + "=" + rMag2.toFixed(2));
+          SV.leader(f, xSup, ySup, xSup + (state.target === "A" ? 0.7 : -0.7), ySup + 0.4,
+            { label: (state.target === "A" ? "δ_A=" : "δ_B=") + state.dvir.toFixed(2),
+              color: "deformed", labelAnchor: (state.target === "A" ? "start" : "end") });
+
+          SV.dimension(f, 0, state.a, -0.9, "a = " + state.a.toFixed(1) + " m");
+
+          // ★ドラッグ（要件5）: 持ち上げ端をつまんで機構を上下できる。SV.dragHandle。
+          // 実ドラッグで dvir が変わり、図・反力・ライブ数式が更新される。
+          if (SV.dragHandle && p >= 1) {
+            var yTopModel = 2.4; // dvir 上限（≈100/60）付近の画面上端付近
+            SV.dragHandle(f, xSup, ySup, {
+              color: "deformed", label: "掴んで上下", hitR: 22, r: 8,
+              axis: "y",
+              bounds: { yMin: 0.33, yMax: yTopModel },
+              onDrag: function (mx, my) {
+                // 画面上の端の高さ my（モデル）→ dvir。yEnd = dvir*vis(端が±1側) 。
+                // 持ち上げ端では dispAt(xSup,1)=1 なので yEnd = dvir*vis → dvir = my/vis。
+                var nd = my / vis;
+                nd = Math.max(20 / 60, Math.min(100 / 60, nd));
+                state.dvir = nd;
+                if (dSlider) dSlider.value = String(Math.round(nd * 60));
+                draw(1);
+              }
+            });
+          }
+
+          if (SV.renderMath) SV.renderMath(svg);
+        } catch (e) {
+          if (window.console) console.warn("[fig2] 描画失敗:", e);
+          hasSV = false; showFallback(svg, fb);
+        }
+      }
+
+      function animateMechanism() {
+        if (!hasSV) return;
+        if (anim && anim.cancel) anim.cancel();
+        anim = SV.animate({
+          duration: 800, ease: "outCubic",
+          onUpdate: function (t, e) { draw(e); },
+          onDone: function () { draw(1); }
+        });
+      }
+
+      function wireSeg(group, key) {
+        if (!group) return;
+        group.querySelectorAll("button").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            group.querySelectorAll("button").forEach(function (b) {
+              b.setAttribute("aria-pressed", b === btn ? "true" : "false");
+            });
+            state[key] = btn.getAttribute("data-val");
+            draw(1);
+          });
+        });
+      }
+      wireSeg(segTarget, "target");
+      if (aSlider) aSlider.addEventListener("input", function () { state.a = parseFloat(aSlider.value); draw(1); });
+      if (pSlider) pSlider.addEventListener("input", function () { state.P = parseFloat(pSlider.value); draw(1); });
+      if (dSlider) dSlider.addEventListener("input", function () { state.dvir = parseFloat(dSlider.value) / 60; draw(1); });
+      if (animBtn) animBtn.addEventListener("click", animateMechanism);
+
+      function init() {
+        hasSV = svReady();
+        if (!hasSV) showFallback(svg, fb);
+        draw(1);
+      }
+      ready(init);
+    })();
+
+    /* =========================================================================
+       図3：境界条件パネル（幾何学的BC vs 力学的BC の既知/未知点灯）
+       ========================================================================= */
+    (function fig3() {
+      var svg = document.getElementById("fig3");
+      var fb = document.getElementById("fig3-fallback");
+      var segA = document.getElementById("seg-bcA");
+      var segB = document.getElementById("seg-bcB");
+
+      var state = { A: "fixed", B: "roller" };
+      var hasSV = svReady();
+
+      // 各支持の既知量: v,θ（幾何学的） / Q,M（力学的）。true=既知
+      // 表では「既知＝拘束/BCで値が決まる」を点灯。
+      var BC = {
+        // 固定: v,θ 既知（幾何学的BC）。Q,M は反力（未知）。
+        fixed: { v: "known", t: "known", q: "unknown", m: "unknown" },
+        // ピン: v 既知（幾何学的BC）。M=0 が力学的BCで既知。Q は反力（未知）。θ は未知。
+        pin: { v: "known", t: "unknown", q: "unknown", m: "known" },
+        // ローラ: ピンと同様（鉛直方向）。
+        roller: { v: "known", t: "unknown", q: "unknown", m: "known" },
+        // 自由端: Q=0,M=0 が力学的BCで既知。v,θ は未知。
+        free: { v: "unknown", t: "unknown", q: "known", m: "known" }
+      };
+
+      function cellHTML(kind) {
+        if (kind === "known") return '<span class="bc-cell bc-known">既知</span>';
+        return '<span class="bc-cell bc-unknown">未知</span>';
+      }
+      function setCell(id, kind) {
+        var el = document.getElementById(id);
+        if (el) el.innerHTML = cellHTML(kind);
+      }
+
+      function updateTable() {
+        var a = BC[state.A], b = BC[state.B];
+        setCell("bcA-v", a.v); setCell("bcA-t", a.t); setCell("bcA-q", a.q); setCell("bcA-m", a.m);
+        setCell("bcB-v", b.v); setCell("bcB-t", b.t); setCell("bcB-q", b.q); setCell("bcB-m", b.m);
+      }
+
+      function draw() {
+        updateTable(); // 表はライブラリ非依存で常時更新
+        if (!hasSV) return;
+        try {
+          SV.clear(svg);
+          var f = SV.Frame(svg, {
+            xDomain: [-0.8, L + 0.8],
+            yDomain: [-1.4, 1.6],
+            padding: { top: 24, right: 30, bottom: 30, left: 30 },
+            flipY: true, width: 720, height: 220
+          });
+          SV.member(f, 0, 0, L, 0, { color: "undeformed", width: 4 });
+
+          // 支持描画（自由端は何も描かない）
+          drawSupport(f, 0, state.A, "A");
+          drawSupport(f, L, state.B, "B");
+
+          // 端ごとの既知/未知ラベル（v,θ 幾何 / Q,M 力）
+          annotate(f, 0, state.A, "start");
+          annotate(f, L, state.B, "end");
+
+          if (SV.renderMath) SV.renderMath(svg);
+        } catch (e) {
+          if (window.console) console.warn("[fig3] 描画失敗:", e);
+          hasSV = false; showFallback(svg, fb);
+        }
+      }
+
+      function drawSupport(f, x, type, name) {
+        if (type === "free") {
+          SV.text(f.g, f.sx(x), f.sy(0.55), "自由端", { anchor: "middle", size: 12, color: "reaction", weight: 700, bg: true });
+          SV.el("circle", { cx: f.sx(x), cy: f.sy(0), r: 4, fill: "var(--bg-elevated)", stroke: "var(--text)", "stroke-width": 2 }, f.g);
+        } else if (type === "fixed") {
+          SV.support(f, x, 0, "fixed", { angleDeg: (x === 0 ? -90 : 90), size: 20 });
+        } else {
+          SV.support(f, x, 0, type, { size: 18 });
+        }
+      }
+      function annotate(f, x, type, anchor) {
+        var bc = BC[type];
+        var dx = (anchor === "start") ? -0.55 : 0.55;
+        var lines = [
+          { s: "v : " + (bc.v === "known" ? "既知" : "未知"), c: (bc.v === "known" ? "tension" : "compression") },
+          { s: "θ : " + (bc.t === "known" ? "既知" : "未知"), c: (bc.t === "known" ? "tension" : "compression") },
+          { s: "Q : " + (bc.q === "known" ? "既知" : "未知"), c: (bc.q === "known" ? "tension" : "compression") },
+          { s: "M : " + (bc.m === "known" ? "既知" : "未知"), c: (bc.m === "known" ? "tension" : "compression") }
+        ];
+        for (var i = 0; i < lines.length; i++) {
+          SV.text(f.g, f.sx(x + dx), f.sy(1.15 - i * 0.55), lines[i].s,
+            { anchor: (anchor === "start" ? "start" : "end"), size: 11, color: lines[i].c, weight: 600, bg: true });
+        }
+      }
+
+      function wireSeg(group, key) {
+        if (!group) return;
+        group.querySelectorAll("button").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            group.querySelectorAll("button").forEach(function (b) {
+              b.setAttribute("aria-pressed", b === btn ? "true" : "false");
+            });
+            state[key] = btn.getAttribute("data-val");
+            draw();
+          });
+        });
+      }
+      wireSeg(segA, "A");
+      wireSeg(segB, "B");
+
+      function init() {
+        hasSV = svReady();
+        if (!hasSV) showFallback(svg, fb);
+        draw();
+      }
+      ready(init);
+    })();
+
+    /* =========================================================================
+       演習の採点
+       ========================================================================= */
+    function wireQuiz(id, fbId, okMsg, ngMsg) {
+      var quiz = document.getElementById(id);
+      if (!quiz) return;
+      var fb = document.getElementById(fbId);
+      quiz.querySelectorAll(".quiz-opt").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var correct = btn.hasAttribute("data-correct");
+          btn.classList.add(correct ? "correct" : "wrong");
+          if (fb) fb.textContent = correct ? okMsg : ngMsg;
+        });
+      });
+    }
+    ready(function () {
+      wireQuiz("quiz1", "quiz1-fb",
+        "正解。仮想変位は幾何学的BCのみ満たす任意の微小変位。釣り合いや材料則は問わない。",
+        "仮想変位は「幾何学的に許される任意の微小変位」。力の釣り合い・材料則・真の変位である必要はない。");
+      wireQuiz("quiz2", "quiz2-fb",
+        "正解。2回部分積分（発散定理）で得た数学的恒等式で、材料則は使っていない。",
+        "式(2)は M と v が各系で許容でありさえすれば成り立つ恒等式。材料則 M=EIφ は次章で初めて使う。");
+      wireQuiz("quiz3", "quiz3-fb",
+        "正解。実在の変位に単位仮想力を掛ける＝仮想力の原理（単位荷重法の基礎）。",
+        "変位を求めるのは仮想力の原理。実在変位×仮想力系。仮想変位の原理は未知力・つり合い用。");
+      wireQuiz("quiz4", "quiz4-fb",
+        "正解。ピン支点は v=0（幾何学的BC）で、M=0 が力学的BCとして既知。",
+        "ピンでは v が幾何学的に既知、M=0 が力学的BCで既知。Q は反力（未知）、θ も未知。");
+    });
+
+  })();
+  </script>
+
+</body>
+</html>

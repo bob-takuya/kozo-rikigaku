@@ -1,0 +1,1234 @@
+<!DOCTYPE html>
+<!-- ============================================================================
+     第0章 構造解析の全体像
+     共通基盤（common.css / structviz.js / katex-setup.js）の上に構築。
+     この章は「地図」の章。個々の解法の詳細ではなく、
+       ・構造を解く＝「3つの関係（釣り合い/材料則/適合）を全て満たす解を求める」枠組み
+       ・力を加える解き方 と 変形を加える解き方 の2つ
+       ・静定/不静定（未知力数 vs 釣り合い式数）
+       ・応力の3成分 N/Q/M と 応力図→変形図の流れ、弾性曲線の予告
+       ・解析手法の地図（静定→不静定：応力法/たわみ角法/固定法/マトリクス法）
+     を俯瞰する。
+     符号規約: たわみ δ は下向きを正。片持先端集中 δ=PL³/3EI。
+     ============================================================================ -->
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>0章 構造解析の全体像 | 構造力学ビジュアル教科書</title>
+
+  <!-- KaTeX（数式）: CSS → JS本体 → auto-render の順で読む -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+
+  <!-- 自作アセット（相対パスは ../assets/） -->
+  <link rel="stylesheet" href="../assets/common.css">
+  <script defer src="../assets/structviz.js"></script>
+  <script defer src="../assets/katex-setup.js"></script>
+
+  <!-- デモ固有の微調整のみ（新デザインは作らない） -->
+  <style>
+    .sv-panel svg text { font-family: var(--font-sans); }
+    /* ライブラリ未読込時のフォールバック表示 */
+    .sv-fallback {
+      margin: var(--sp-3); padding: var(--sp-4);
+      border: 1px dashed var(--border-strong); border-radius: var(--r-md);
+      color: var(--text-muted); font-size: 0.9rem; background: var(--bg-subtle);
+    }
+    /* トグル（セグメント）ボタン群 */
+    .seg {
+      display: inline-flex; flex-wrap: wrap; gap: 2px;
+      padding: 3px; border-radius: var(--r-sm);
+      background: var(--bg-subtle); border: 1px solid var(--border);
+    }
+    .seg button {
+      appearance: none; border: none; cursor: pointer;
+      padding: 6px 12px; border-radius: 4px; min-height: 34px;
+      font: inherit; font-size: 0.85rem; color: var(--text-muted);
+      background: transparent; line-height: 1;
+    }
+    .seg button[aria-pressed="true"] {
+      background: var(--bg-elevated); color: var(--accent);
+      font-weight: 700; box-shadow: var(--shadow-sm);
+    }
+    .seg button:hover:not([aria-pressed="true"]) { color: var(--text); }
+    .seg-label { font-size: 0.8rem; color: var(--text-muted); margin-bottom: 4px; display: block; }
+    /* 静定判定バッジ */
+    .verdict {
+      font-size: 0.9rem; padding: var(--sp-2) var(--sp-4);
+      background: var(--bg-subtle); border-top: 1px solid var(--border);
+      display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); align-items: baseline;
+    }
+    .verdict .badge {
+      display: inline-block; padding: 2px 10px; border-radius: 999px;
+      font-weight: 700; font-size: 0.85rem;
+    }
+    .verdict .badge.stat { background: var(--c-shear-fill, #d1fae5); color: var(--c-shear); }
+    .verdict .badge.indet { background: var(--c-compression-fill, #fee2e2); color: var(--c-compression); }
+    .verdict .cnt { color: var(--text-muted); }
+    .verdict .cnt b { color: var(--text); }
+    /* 手法マップ：ノードと詳細パネル */
+    .map-wrap { display: grid; grid-template-columns: 1.2fr 1fr; gap: var(--sp-4); }
+    @media (max-width: 640px) { .map-wrap { grid-template-columns: 1fr; } }
+    .map-nodes { display: flex; flex-direction: column; gap: var(--sp-3); }
+    .map-group-label {
+      font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em;
+      color: var(--text-muted); margin-top: var(--sp-2);
+    }
+    .map-node {
+      appearance: none; text-align: left; cursor: pointer; width: 100%;
+      padding: var(--sp-3) var(--sp-4); border-radius: var(--r-md);
+      border: 1px solid var(--border); background: var(--bg-elevated);
+      font: inherit; color: var(--text); line-height: 1.35;
+      transition: border-color .12s, box-shadow .12s, background .12s;
+    }
+    .map-node .mn-title { font-weight: 700; display: block; }
+    .map-node .mn-sub { font-size: 0.82rem; color: var(--text-muted); }
+    .map-node:hover { border-color: var(--accent); }
+    .map-node[aria-pressed="true"] {
+      border-color: var(--accent); background: var(--bg-subtle);
+      box-shadow: var(--shadow-sm);
+    }
+    .map-node .pill {
+      display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px;
+      font-size: 0.72rem; font-weight: 700; vertical-align: middle;
+    }
+    .pill.force  { background: var(--c-load, #b91c1c); color: #fff; }
+    .pill.disp   { background: var(--c-deformed, #2563eb); color: #fff; }
+    .pill.both   { background: var(--c-moment, #7c3aed); color: #fff; }
+    .map-detail {
+      border: 1px solid var(--border); border-radius: var(--r-md);
+      background: var(--bg-subtle); padding: var(--sp-4); align-self: start;
+      min-height: 180px;
+    }
+    .map-detail h3 { margin: 0 0 var(--sp-2); font-size: 1.05rem; }
+    .map-detail dl { margin: 0; }
+    .map-detail dt { font-size: 0.78rem; color: var(--text-muted); margin-top: var(--sp-2); }
+    .map-detail dd { margin: 2px 0 0; font-weight: 600; }
+    .map-detail .chapref { color: var(--accent); font-weight: 700; }
+    /* 早見表 */
+    table.ref { width: 100%; border-collapse: collapse; margin: var(--sp-4) 0; font-size: 0.92rem; }
+    table.ref th, table.ref td {
+      border: 1px solid var(--border); padding: var(--sp-2) var(--sp-3); text-align: left;
+    }
+    table.ref thead th { background: var(--bg-subtle); font-size: 0.85rem; }
+    table.ref td.c { text-align: center; }
+    table.ref tbody th { background: var(--bg-elevated); font-weight: 700; white-space: nowrap; }
+    @media (pointer: coarse) { .seg button { min-height: 44px; } }
+    /* ライブ数式ボックス（式に現在値を代入した「読み仮名」） */
+    .live-math {
+      margin: var(--sp-2) var(--sp-3); padding: var(--sp-3) var(--sp-4);
+      border: 1px solid var(--border); border-left: 4px solid var(--accent);
+      border-radius: var(--r-md); background: var(--bg-subtle);
+    }
+    .live-label {
+      display: block; font-size: 0.78rem; color: var(--text-muted);
+      margin-bottom: var(--sp-1); letter-spacing: 0.02em;
+    }
+    .live-eq { overflow-x: auto; overflow-y: hidden; }
+    .live-eq .katex-display { margin: 0.2em 0; }
+    /* 手法マップSVG：ノードクリックで幾何ハイライト（枠/色/拡大） */
+    .map-node[aria-pressed="true"] .mn-title { color: var(--accent); }
+  </style>
+</head>
+
+<!-- data-katex-auto: 読み込み完了後に本文の $...$ を自動描画（katex-setup.js） -->
+<body data-katex-auto>
+
+  <!-- ==========================================================================
+       サイトヘッダ（固定）。前章＝ホーム、次章＝第1章。
+       ========================================================================== -->
+  <header class="site-header">
+    <div class="brand"><span class="ch-no">0章</span>構造解析の全体像</div>
+    <nav>
+      <a class="nav-btn" href="../index.html">ホーム</a>
+      <a class="nav-btn" href="../index.html">← 前章</a>
+      <a class="nav-btn" href="ch01_force-moment.html">次章 →</a>
+    </nav>
+  </header>
+
+  <main class="content">
+
+    <!-- ====================== 1) 導入 ====================== -->
+    <h1>構造解析の全体像 — 「構造を解く」とは何か</h1>
+    <p class="lead">
+      この教科書全体の<strong>地図</strong>になる章。個々の計算に入る前に、
+      「構造物を<strong>解く</strong>」とは何をすることなのかを一望する。
+      ひとことで言えば、<strong>力や変形を加えたときに生じる「応力」と「変形」を全て求めること</strong>。
+      そのために満たすべき<strong>3つの関係</strong>と、<strong>静定・不静定</strong>の違い、
+      そして本書の各章がこの地図のどこに位置するのかを、実際に操作しながらつかもう。
+    </p>
+
+    <!-- ====================== 2) 理論: 2つの解き方 ====================== -->
+    <h2>理論①：構造を解く — 2つの入口</h2>
+    <p>
+      構造物には「原因」を与えると「結果」が生じる。原因の与え方には2通りある。
+    </p>
+    <div class="callout info">
+      <p class="callout-title">力を加える場合（荷重 → 反力 → 応力 → 変形）</p>
+      <p>
+        荷重が既知。まず<strong>反力</strong>を釣り合いから求め、断面力（応力）$N,Q,M$ を出し、
+        最後にそれらから<strong>変形</strong>を計算する。多くの教科書問題はこちら。
+      </p>
+    </div>
+    <div class="callout info">
+      <p class="callout-title">変形を加える場合（変形 → 反力を未知に → 応力式 → 変形式 → 逆算）</p>
+      <p>
+        支点沈下や強制変位のように<strong>変形が既知</strong>で、それを起こすのに必要な力・反力を求める。
+        反力を<strong>未知数のまま</strong>応力の式を立て、変形の式を作り、
+        「変形が所定値になる」条件から反力を逆算する。
+      </p>
+    </div>
+    <p>
+      どちらの入口でも、最終的に求めるものは同じ——<strong>その構造に生じる応力と変形の全体</strong>である。
+      下の「解き方トグル」で、同じ片持梁に対する2つの入口を体感できる。
+    </p>
+
+    <!-- ====================== 3) 理論: 3つの関係 ====================== -->
+    <h2>理論②：解が満たすべき3つの関係</h2>
+    <p>
+      「解く」とは、次の<strong>3つの関係を同時に満たす</strong>応力・変形の組を求めることである。
+      どれか1つでも破れていれば、それは正しい解ではない。
+    </p>
+    <div class="formula">
+      <span class="formula-label">① 力の釣り合い（平面）</span>
+      $$ \sum H = 0,\qquad \sum V = 0,\qquad \sum M = 0 $$
+    </div>
+    <div class="formula">
+      <span class="formula-label">② 応力—変形関係（材料則）</span>
+      $$ M = EI\,\varphi,\qquad \varphi = -\,\frac{d^2 y}{dx^2} $$
+    </div>
+    <div class="formula">
+      <span class="formula-label">③ 変形の適合（連続・境界条件）</span>
+      $$ \text{部材はつながったまま変形し、支点の拘束（}y=0\text{ 等）を満たす} $$
+    </div>
+    <div class="callout key">
+      <p class="callout-title">要点：3つ全部で初めて「解けた」</p>
+      <p>
+        ①だけで応力まで決まるのが<strong>静定</strong>。①だけでは足りず、
+        ②③まで動員して初めて解ける（＝不静定）場合もある。
+        本書の後半（第14〜17章）は、この②③をどう連立して不静定を解くかの方法論である。
+      </p>
+    </div>
+
+    <!-- ====================== 3b) 導出①: 静定条件 ====================== -->
+    <h2>導出①：静定条件を「数える」——未知力数 vs 釣り合い式数</h2>
+    <p>
+      静定・不静定は<strong>感覚ではなく式で判定する</strong>。前提と符号規約を先に固定する。
+    </p>
+    <div class="callout info">
+      <p class="callout-title">前提・符号規約</p>
+      <p>
+        平面（2次元）剛体。座標は $x$ 右向き正・$y$ 上向き正。
+        力は $\sum H$（水平和）・$\sum V$（鉛直和）を正の向きに、
+        モーメント $\sum M$ は反時計回りを正とする。たわみ $\delta$ は<strong>下向きを正</strong>。
+      </p>
+    </div>
+    <p>
+      平面の剛体1個が静止する条件は、独立な釣り合い式が<strong>ちょうど3本</strong>であること（式1）。
+      一方、支点が構造に及ぼす拘束（反力）の総数を $r$ とする。単一部材で内部ヒンジ等の余分な未知力が無ければ、
+      未知量の総数は反力数 $r$ に等しい。両者の差を<strong>不静定次数</strong> $n$ と定義する（式2）。
+    </p>
+    <div class="formula">
+      <span class="formula-label">式(1) 平面剛体の釣り合い（独立3式）</span>
+      $$ \sum H = 0,\qquad \sum V = 0,\qquad \sum M = 0 \tag{1} $$
+    </div>
+    <div class="formula">
+      <span class="formula-label">式(2) 不静定次数の定義</span>
+      $$ n \;=\; \underbrace{r}_{\text{未知反力数}} \;-\; \underbrace{3}_{\text{釣り合い式数}} \tag{2} $$
+    </div>
+    <p>
+      式(2)を段階で読む。<strong>(i)</strong> $n<0$：未知が式より少ない → 拘束が足りず動いてしまう＝<strong>不安定（機構）</strong>。
+      <strong>(ii)</strong> $n=0$：未知＝式 → 釣り合いだけで反力が一意に決まる＝<strong>静定</strong>。
+      <strong>(iii)</strong> $n>0$：未知が式を超える → 釣り合いだけでは決まらず、余った $n$ 個の未知力を決めるのに
+      材料則②と適合③が要る＝<strong>不静定（$n$ 次）</strong>。
+    </p>
+    <p>
+      例：左端固定の片持梁は固定端が $H,V,M$ の3反力をもつので $r=3$、式(2)より $n=3-3=0$＝<strong>静定</strong>。
+      これに先端ローラ（鉛直反力を1つ追加、$r=4$）を足すと $n=4-3=1$＝<strong>不静定1次</strong>。
+      静定なら、次の式(3)のように釣り合い3本を未知反力 $H,V,M$ について<strong>連立して一意に解ける</strong>。
+    </p>
+    <div class="formula">
+      <span class="formula-label">式(3) 片持梁（先端集中 $P$）の反力を式(1)から一意決定</span>
+      $$ \sum H=0\Rightarrow H=0,\quad \sum V=0\Rightarrow V=P,\quad \sum M_{\!A}=0\Rightarrow M_A=P\,L \tag{3} $$
+    </div>
+    <p>
+      $n=0$（未知3＝式3）なので、この3式で $H,V,M_A$ が余りなく決まる。これが「静定＝釣り合いだけで閉じる」の意味である。
+    </p>
+
+    <!-- ====================== 3c) 導出②: 片持先端たわみ ====================== -->
+    <h2>導出②：片持梁の先端たわみ $\delta=\dfrac{PL^3}{3EI}$ を弾性曲線から導く</h2>
+    <p>
+      「変形まで求める」一歩を、後の第11章の<strong>予告</strong>として最後まで導出する。使うのは3つの関係すべて：
+      釣り合い①で曲げモーメント $M(x)$ を出し、材料則②で曲率＝たわみの2階微分に結び、
+      適合③（固定端の境界条件）で積分定数を決める。
+    </p>
+    <p>
+      固定端を原点 $x=0$、先端を $x=L$ とし、先端に下向き集中荷重 $P$。
+      位置 $x$ で梁を切り、右側部分（長さ $L-x$、先端の $P$ のみ）の釣り合いから断面の曲げモーメントは式(4)。
+      下向き $P$ は梁を下に凸に曲げるので、ここでは $M(x)\le 0$ となる符号でとる。
+    </p>
+    <div class="formula">
+      <span class="formula-label">式(4) 釣り合い①：曲げモーメント分布</span>
+      $$ M(x) \;=\; -\,P\,(L-x) \tag{4} $$
+    </div>
+    <p>
+      材料則②（弾性曲線の微分方程式）は式(5)。これへ式(4)を代入して式(6)を得る。$EI$ は一定とする。
+    </p>
+    <div class="formula">
+      <span class="formula-label">式(5) 材料則②：弾性曲線</span>
+      $$ EI\,\frac{d^2 y}{dx^2} \;=\; -\,M(x) \tag{5} $$
+    </div>
+    <div class="formula">
+      <span class="formula-label">式(6) 式(4)を式(5)へ代入</span>
+      $$ EI\,\frac{d^2 y}{dx^2} \;=\; -\bigl(-P(L-x)\bigr) \;=\; P\,(L-x) \tag{6} $$
+    </div>
+    <p>
+      式(6)を $x$ で1回積分して<strong>たわみ角</strong> $y'$（式7）、もう1回積分して<strong>たわみ</strong> $y$（式8）を得る。
+      $C_1,C_2$ は積分定数。
+    </p>
+    <div class="formula">
+      <span class="formula-label">式(7) 1回積分（たわみ角）</span>
+      $$ EI\,y' \;=\; P\!\left(Lx-\tfrac{x^2}{2}\right) + C_1 \tag{7} $$
+    </div>
+    <div class="formula">
+      <span class="formula-label">式(8) 2回積分（たわみ）</span>
+      $$ EI\,y \;=\; P\!\left(\tfrac{L x^2}{2}-\tfrac{x^3}{6}\right) + C_1 x + C_2 \tag{8} $$
+    </div>
+    <p>
+      適合③＝固定端 $x=0$ の境界条件を課す：固定端では<strong>たわみも回転も0</strong>、すなわち
+      $y(0)=0$ かつ $y'(0)=0$。式(7)(8)へ代入すると式(9)のように $C_1=C_2=0$。
+    </p>
+    <div class="formula">
+      <span class="formula-label">式(9) 境界条件③で積分定数を決定</span>
+      $$ y'(0)=0\Rightarrow C_1=0,\qquad y(0)=0\Rightarrow C_2=0 \tag{9} $$
+    </div>
+    <p>
+      よってたわみ曲線は式(10)。先端 $x=L$ を代入すると先端たわみ $y(L)$ が式(11)、これが $\delta$ である。
+      符号は「下向き正」でとっており、$y(L)>0$（下がる）。
+    </p>
+    <div class="formula">
+      <span class="formula-label">式(10) たわみ曲線</span>
+      $$ y(x) \;=\; \frac{P}{EI}\!\left(\frac{L x^2}{2}-\frac{x^3}{6}\right) \;=\; \frac{P\,x^2\,(3L-x)}{6EI} \tag{10} $$
+    </div>
+    <div class="formula">
+      <span class="formula-label">式(11) 先端たわみ（$x=L$）</span>
+      $$ \delta \;=\; y(L) \;=\; \frac{P\,L^2(3L-L)}{6EI} \;=\; \frac{P\,L^2\cdot 2L}{6EI} \;=\; \boxed{\;\dfrac{P L^3}{3EI}\;} \tag{11} $$
+    </div>
+    <div class="callout key">
+      <p class="callout-title">導出の意味（なぜこの式になるか）</p>
+      <p>
+        $\delta$ が $P$ に<strong>比例</strong>し、$L^3$ に比例、$EI$ に<strong>反比例</strong>するのは、
+        ①（$M\propto P L$）→②（曲率 $\propto M/EI$）→③（曲率を2回積分で $\times L^2$）という
+        3つの関係の合成の結果である。逆に解くと必要荷重 $P=\dfrac{3EI\,\delta}{L^3}$（式(11)の逆算）。
+        下の<strong>図1</strong>で $P,\delta,EI$ を動かし、この比例関係が図と数値の両方で成り立つのを確認しよう。
+      </p>
+    </div>
+
+    <!-- ====================== 4) インタラクティブ①: 解き方トグル ====================== -->
+    <h2>インタラクティブ①：2つの解き方トグル（片持梁）</h2>
+    <p>
+      左端固定の片持梁（長さ $L$、曲げ剛性 $EI$）。導出②の式(11)を体感する図。
+      <strong>「力を加える」</strong>と先端たわみ $\delta=\dfrac{PL^3}{3EI}$ を求め、
+      <strong>「変形を加える」</strong>と、所定のたわみ $\delta$ を起こすのに必要な力
+      $P=\dfrac{3EI\,\delta}{L^3}$ を逆算する。トグルで<strong>原因と結果が入れ替わる</strong>のを見よう。
+    </p>
+    <p>
+      荷重 $P$ を2倍にすると、<strong>荷重矢印の長さ・たわみ曲線の落ち込み・先端 $\delta$ が全部およそ2倍</strong>になる
+      （式(11)の比例）。先端の<span style="color:var(--c-load);font-weight:700;">●</span>ドットは
+      <strong>ドラッグ</strong>で上下に動かせ、動かすと $P$（力モード）または $\delta$（変形モード）が連動する。
+    </p>
+
+    <figure class="figure-card">
+      <div class="sv-panel">
+        <svg id="fig1" viewBox="0 0 720 300" role="img"
+             aria-label="片持梁。力を加える解き方と変形を加える解き方を切り替え、先端たわみまたは必要荷重を表示する図"></svg>
+        <div id="fig1-fallback" class="sv-fallback" hidden>
+          図の描画ライブラリ（structviz.js）を読み込めませんでした。数式・本文・数値は表示されます。
+        </div>
+      </div>
+
+      <div class="sv-controls">
+        <div class="sv-control" style="flex-basis:100%;">
+          <span class="seg-label">解き方（入口）</span>
+          <div class="seg" id="seg-mode" role="group" aria-label="解き方の選択">
+            <button type="button" data-val="force" aria-pressed="true">力を加える（P→δ）</button>
+            <button type="button" data-val="disp" aria-pressed="false">変形を加える（δ→P）</button>
+          </div>
+        </div>
+        <div class="sv-control" id="ctl-P">
+          <label for="Pin">加える荷重 P <span class="val" id="P-val">1.0 kN</span></label>
+          <input class="sv-slider" type="range" id="Pin" min="0.5" max="5" step="0.1" value="1">
+        </div>
+        <div class="sv-control" id="ctl-D">
+          <label for="Din">加えるたわみ δ <span class="val" id="D-val">10 mm</span></label>
+          <input class="sv-slider" type="range" id="Din" min="2" max="30" step="1" value="10">
+        </div>
+        <div class="sv-control">
+          <label for="ei">曲げ剛性 EI <span class="val" id="ei-val">2000 kN·m²</span></label>
+          <input class="sv-slider" type="range" id="ei" min="1000" max="6000" step="100" value="2000">
+        </div>
+        <button class="sv-btn" id="animate" type="button">変形アニメ ▶</button>
+      </div>
+
+      <div class="sv-readout">
+        <span class="rd"><span class="k">L =</span><span class="v num">2.0 m</span></span>
+        <span class="rd"><span class="k">EI =</span><span class="v num" id="rd-ei">2000 kN·m²</span></span>
+        <span class="rd"><span class="k" id="rd-cause-k">P =</span><span class="v num" id="rd-cause">1.0 kN</span></span>
+        <span class="rd"><span class="k" id="rd-effect-k">δ =</span><span class="v num" id="rd-effect">—</span></span>
+      </div>
+
+      <!-- ライブ数式（式(11)に現在値を代入した「読み仮名」）。操作に追従して描き直す。 -->
+      <div class="live-math" id="fig1-live" aria-live="polite">
+        <span class="live-label">式(11) に現在値を代入</span>
+        <div class="live-eq" id="fig1-live-eq"></div>
+      </div>
+
+      <div class="legend">
+        <span class="chip"><span class="swatch line" style="background:var(--c-undeformed)"></span>変形前</span>
+        <span class="chip"><span class="swatch line" style="background:var(--c-deformed)"></span>変形後（たわみ δ）</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-load)"></span>荷重 P（矢印長 ∝ P）</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-reaction)"></span>反力 R_A（V, M_A）</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-load);border-radius:50%;"></span>先端●＝ドラッグ可</span>
+      </div>
+
+      <figcaption class="fig-caption">
+        <span class="fig-label">図 1</span>
+        「力を加える」では $P$ を動かすと先端たわみ $\delta=PL^3/3EI$ が変わる。
+        「変形を加える」では $\delta$ を動かすと必要荷重 $P=3EI\delta/L^3$ が変わる（原因↔結果が反転）。
+        変形表示は誇張、数値は実スケール。
+      </figcaption>
+    </figure>
+
+    <!-- ====================== 5) 理論: 応力の3成分と応力図→変形図 ====================== -->
+    <h2>理論③：応力の3成分 $N,Q,M$ と 応力図 → 変形図</h2>
+    <p>
+      梁・骨組の任意断面に生じる内力（応力）は、平面では3成分に整理される。
+    </p>
+    <table class="ref">
+      <thead>
+        <tr><th>成分</th><th>意味</th><th>意味色（本書共通）</th></tr>
+      </thead>
+      <tbody>
+        <tr><th>軸力 $N$</th><td>部材軸方向の引張／圧縮</td><td class="c" style="color:var(--c-axial);font-weight:700;">橙</td></tr>
+        <tr><th>せん断力 $Q$</th><td>断面をずらそうとする力</td><td class="c" style="color:var(--c-shear);font-weight:700;">緑</td></tr>
+        <tr><th>曲げモーメント $M$</th><td>断面を回転（曲げ）させる作用</td><td class="c" style="color:var(--c-moment);font-weight:700;">紫</td></tr>
+      </tbody>
+    </table>
+    <p>
+      解析の流れは <strong>荷重 → 反力 → 応力図（$N,Q,M$）→ 変形図</strong>。
+      最後の一歩、$M$ 図から変形（たわみ曲線）へ渡す橋が、弾性曲線の微分方程式である。
+    </p>
+    <div class="formula">
+      <span class="formula-label">弾性曲線（第11章で詳説）</span>
+      $$ \frac{d^2 y}{dx^2} = -\,\frac{M(x)}{EI} $$
+    </div>
+    <div class="callout info">
+      <p class="callout-title">予告</p>
+      <p>
+        「$M$ 図を2回積分すればたわみ $y$ が出る」——これが変形計算の基本。
+        詳しくは第4章（断面力・応力図）と第11章（たわみ）で扱う。本章はその位置づけの確認まで。
+      </p>
+    </div>
+
+    <!-- ====================== 6) インタラクティブ②: 静定↔不静定デモ ====================== -->
+    <h2>インタラクティブ②：静定 ↔ 不静定 デモ</h2>
+    <p>
+      <strong>静定</strong>とは「力の釣り合い（3式）だけで反力・応力が全て決まる」こと。
+      未知反力の数が釣り合い式の数を<strong>超える</strong>と、①だけでは解けず——
+      それが<strong>不静定</strong>で、超過分を<strong>不静定次数</strong>という。
+    </p>
+    <p>
+      左端固定の片持梁（固定端の未知反力は $H,V,M$ の3つ）に、
+      先端の<strong>ローラ支点</strong>（未知反力 $V$ を1つ追加）を付けたり外したりしてみよう。
+    </p>
+
+    <figure class="figure-card">
+      <div class="sv-panel">
+        <svg id="fig2" viewBox="0 0 720 260" role="img"
+             aria-label="片持梁にローラ支点を足す/外すことで静定と不静定を切り替え、未知反力数と釣り合い式数を数える図"></svg>
+        <div id="fig2-fallback" class="sv-fallback" hidden>
+          図の描画ライブラリ（structviz.js）を読み込めませんでした。数式・本文・数値は表示されます。
+        </div>
+      </div>
+
+      <div class="sv-controls">
+        <div class="sv-control" style="flex-basis:100%;">
+          <span class="seg-label">先端のローラ支点</span>
+          <div class="seg" id="seg-roller" role="group" aria-label="ローラ支点の有無">
+            <button type="button" data-val="off" aria-pressed="true">なし（片持梁）</button>
+            <button type="button" data-val="on" aria-pressed="false">足す（+ローラ）</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="verdict" id="verdict">
+        <span class="cnt">未知反力 <b id="v-unknown">3</b></span>
+        <span class="cnt">− 釣り合い式 <b>3</b></span>
+        <span class="cnt">= 次数 <b id="v-degree">0</b></span>
+        <span class="badge stat" id="v-badge">静定</span>
+      </div>
+
+      <div class="legend">
+        <span class="chip"><span class="swatch" style="background:var(--c-reaction)"></span>反力（未知量）</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-load)"></span>荷重</span>
+      </div>
+
+      <figcaption class="fig-caption">
+        <span class="fig-label">図 2</span>
+        固定端は $H,V,M$ の3反力。ローラを足すと未知反力が4になり、釣り合い式3を1つ上回るので
+        <strong>不静定（1次）</strong>。外せば未知3＝式3で<strong>静定</strong>に戻る。
+      </figcaption>
+    </figure>
+
+    <div class="callout key">
+      <p class="callout-title">判定式</p>
+      <p>
+        （不静定次数）＝（未知反力の総数）＋（部材内の余分な未知力）−（釣り合い式の数）。
+        本デモは単一部材なので「未知反力数 − 3」で判定できる。
+        0 なら静定、正なら不静定（その値が次数）。
+      </p>
+    </div>
+
+    <!-- ====================== 7) インタラクティブ③: 解析の地図 ====================== -->
+    <h2>インタラクティブ③：解析手法の地図</h2>
+    <p>
+      本書の各Part・章がこの地図のどこにあるかを示す。ノードをクリック（またはホバー）すると、
+      その手法が<strong>何を対象に、力を未知にするか（力法）／変位を未知にするか（変位法）</strong>を右に表示する。
+    </p>
+
+    <figure class="figure-card">
+      <div class="sv-panel">
+        <svg id="fig3" viewBox="0 0 720 300" role="img"
+             aria-label="解析手法の地図。静定から4つの不静定解法へ枝分かれし、選択中のノードを枠と拡大でハイライトする図"></svg>
+        <div id="fig3-fallback" class="sv-fallback" hidden>
+          図の描画ライブラリ（structviz.js）を読み込めませんでした。下のノード一覧と説明は表示されます。
+        </div>
+      </div>
+
+      <div class="map-wrap" style="padding: var(--sp-4);">
+        <div class="map-nodes" id="map-nodes" role="listbox" aria-label="解析手法のノード">
+          <span class="map-group-label">静定：釣り合いだけで解ける</span>
+          <button class="map-node" type="button" data-key="static" aria-pressed="true">
+            <span class="mn-title">静定構造（釣り合い法）<span class="pill force">力</span></span>
+            <span class="mn-sub">第1〜13章：反力・N/Q/M・たわみ</span>
+          </button>
+          <span class="map-group-label">不静定：3つの関係を連立して解く</span>
+          <button class="map-node" type="button" data-key="force" aria-pressed="false">
+            <span class="mn-title">応力法（適合法）<span class="pill force">力</span></span>
+            <span class="mn-sub">第14章</span>
+          </button>
+          <button class="map-node" type="button" data-key="slope" aria-pressed="false">
+            <span class="mn-title">たわみ角法<span class="pill disp">変位</span></span>
+            <span class="mn-sub">第15章</span>
+          </button>
+          <button class="map-node" type="button" data-key="moment" aria-pressed="false">
+            <span class="mn-title">固定法（モーメント分配法）<span class="pill disp">変位</span></span>
+            <span class="mn-sub">第16章</span>
+          </button>
+          <button class="map-node" type="button" data-key="matrix" aria-pressed="false">
+            <span class="mn-title">マトリクス法（剛性法）<span class="pill disp">変位</span></span>
+            <span class="mn-sub">第17章</span>
+          </button>
+        </div>
+
+        <aside class="map-detail" id="map-detail" aria-live="polite">
+          <h3 id="md-title">静定構造（釣り合い法）</h3>
+          <dl>
+            <dt>対象</dt><dd id="md-target">静定構造</dd>
+            <dt>未知にするもの</dt><dd id="md-unknown">—</dd>
+            <dt>核心</dt><dd id="md-core">—</dd>
+            <dt>本書での位置</dt><dd class="chapref" id="md-chap">—</dd>
+          </dl>
+        </aside>
+      </div>
+
+      <div class="sv-readout">
+        <span class="rd"><span class="k">選択中の手法 =</span><span class="v" id="rd-method">静定構造（釣り合い法）</span></span>
+        <span class="rd"><span class="k">系統 =</span><span class="v" id="rd-system">釣り合い法</span></span>
+        <span class="rd"><span class="k">章 =</span><span class="v" id="rd-mapchap">第1〜13章</span></span>
+      </div>
+
+      <figcaption class="fig-caption">
+        <span class="fig-label">図 3</span>
+        上の地図でノードをクリックすると、<strong>選択ノードが枠・色・拡大でハイライト</strong>され、
+        右に詳細が出る。<span class="pill force" style="color:#fff;">力</span>＝力法（未知は余剰力）、
+        <span class="pill disp" style="color:#fff;">変位</span>＝変位法（未知は節点変位・回転）。
+        不静定は「力法か変位法か」で解き方の系統が分かれる。
+      </figcaption>
+    </figure>
+
+    <!-- ====================== 8) 解き方の手順 ====================== -->
+    <h2>解き方の手順（全体の流れ）</h2>
+    <ol class="steps">
+      <li class="step">
+        <p class="step-title">未知量を数え、静定か不静定かを判定する</p>
+        <p>未知反力（＋余分な内力）と釣り合い式（平面3式）を数え、差＝不静定次数を出す。0なら静定。</p>
+      </li>
+      <li class="step">
+        <p class="step-title">静定なら釣り合いで応力まで一気に</p>
+        <p>反力 → $N,Q,M$（応力図）→ 弾性曲線で変形。①の関係だけで閉じる。</p>
+      </li>
+      <li class="step">
+        <p class="step-title">不静定なら②③も連立し、地図の手法を選ぶ</p>
+        <p>力を未知にするなら応力法、変位を未知にするならたわみ角法／固定法／マトリクス法。次数や規模で使い分ける。</p>
+      </li>
+    </ol>
+
+    <!-- ====================== 9) 演習（quiz） ====================== -->
+    <h2>演習</h2>
+
+    <div class="quiz" id="quiz1">
+      <p class="quiz-q">
+        平面構造で「静定」とは、次のうちどれが成り立つこと？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button" data-correct>未知反力・応力が<strong>釣り合い（3式）だけ</strong>で決まる</button>
+        <button class="quiz-opt" type="button">変形が必ずゼロになる</button>
+        <button class="quiz-opt" type="button">未知反力が釣り合い式より多い</button>
+        <button class="quiz-opt" type="button">材料則を使わないと絶対に解けない</button>
+      </div>
+      <p class="quiz-feedback" id="quiz1-fb"></p>
+    </div>
+
+    <div class="quiz" id="quiz2">
+      <p class="quiz-q">
+        左端固定の片持梁（固定端反力 $H,V,M$）の<strong>先端にローラ支点を1つ</strong>足すと？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">静定のまま（次数 0）</button>
+        <button class="quiz-opt" type="button" data-correct>不静定 1 次（未知4 − 式3）</button>
+        <button class="quiz-opt" type="button">不静定 2 次</button>
+        <button class="quiz-opt" type="button">不安定（機構）になる</button>
+      </div>
+      <p class="quiz-feedback" id="quiz2-fb"></p>
+    </div>
+
+    <div class="quiz" id="quiz3">
+      <p class="quiz-q">
+        不静定構造を<strong>変位（節点回転・移動）を未知量</strong>にして解く「変位法」の系統はどれ？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">応力法（適合法・第14章）</button>
+        <button class="quiz-opt" type="button" data-correct>たわみ角法・固定法・マトリクス法（第15〜17章）</button>
+        <button class="quiz-opt" type="button">釣り合い法（静定・第1〜13章）</button>
+        <button class="quiz-opt" type="button">どれも力を未知にする力法</button>
+      </div>
+      <p class="quiz-feedback" id="quiz3-fb"></p>
+    </div>
+
+    <!-- ====================== 10) まとめ ====================== -->
+    <h2>まとめ</h2>
+    <ul>
+      <li>「解く」＝力／変形を加えたときに生じる<strong>応力と変形を全て求める</strong>こと。入口は「力を加える」「変形を加える」の2つ。</li>
+      <li>解は<strong>3つの関係</strong>——①釣り合い（$\sum H=\sum V=\sum M=0$）②材料則（$M=EI\varphi,\ \varphi=-y''$）③変形の適合——を<strong>すべて</strong>満たす。</li>
+      <li>①だけで応力が決まれば<strong>静定</strong>、未知力 &gt; 釣り合い式なら<strong>不静定</strong>（差＝次数）。片持梁＋ローラ1個で不静定1次。</li>
+      <li>応力は $N,Q,M$ の3成分。流れは 荷重→反力→応力図→変形図。$M$ 図から $\dfrac{d^2y}{dx^2}=-\dfrac{M}{EI}$ で変形へ。</li>
+      <li>不静定の解法地図：<strong>力法</strong>＝応力法（14章）／<strong>変位法</strong>＝たわみ角法（15章）・固定法（16章）・マトリクス法（17章）。</li>
+      <li><strong>次章（第1章・力とモーメント）への橋渡し</strong>：まずは釣り合いの主役「力」と「モーメント」の扱いから始める。</li>
+    </ul>
+
+  </main>
+
+  <!-- ==========================================================================
+       章スクリプト。structviz.js 未読込でも本文・数式・数値が壊れない安全設計。
+       純粋計算関数を描画から分離。数値読み出しは常時更新、描画はtry/catch。
+       ========================================================================== -->
+  <script>
+  (function () {
+    "use strict";
+
+    /* ---- 共通定数（片持梁）---- */
+    var L = 2; // 長さ [m]
+
+    /* =========================================================================
+       純粋関数：片持梁・先端集中の関係（実スケール）。
+       EI[kN·m²], P[kN], δ[m]。δ は下向き正。
+         δ = P L³ / (3 EI)      （力→変形）
+         P = 3 EI δ / L³        （変形→力）
+       ライブラリ非依存でテスト可能。
+       ========================================================================= */
+    function deflectionFromForce(P, EI) { return P * L * L * L / (3 * EI); }         // [m]
+    function forceFromDeflection(delta, EI) { return 3 * EI * delta / (L * L * L); }  // [kN]
+    // 片持梁・先端集中のたわみ曲線 y(x)（下向き正[m]）
+    function yProfile(x, P, EI) { return P * x * x * (3 * L - x) / (6 * EI); }
+
+    function svReady() {
+      return (typeof window.SV !== "undefined") && (typeof window.SV.Frame === "function");
+    }
+
+    /* =========================================================================
+       図1：解き方トグル（力→δ / δ→P）
+       ========================================================================= */
+    (function fig1() {
+      var svg = document.getElementById("fig1");
+      var fb = document.getElementById("fig1-fallback");
+      var segMode = document.getElementById("seg-mode");
+      var ctlP = document.getElementById("ctl-P");
+      var ctlD = document.getElementById("ctl-D");
+      var Pin = document.getElementById("Pin");
+      var Din = document.getElementById("Din");
+      var eiSlider = document.getElementById("ei");
+      var Pval = document.getElementById("P-val");
+      var Dval = document.getElementById("D-val");
+      var eiVal = document.getElementById("ei-val");
+      var rdEi = document.getElementById("rd-ei");
+      var rdCauseK = document.getElementById("rd-cause-k");
+      var rdCause = document.getElementById("rd-cause");
+      var rdEffectK = document.getElementById("rd-effect-k");
+      var rdEffect = document.getElementById("rd-effect");
+      var animBtn = document.getElementById("animate");
+      var liveEq = document.getElementById("fig1-live-eq");
+
+      var state = { mode: "force", P: 1, deltaMm: 10, ei: 2000 };
+      var hasSV = svReady();
+      var anim = null;
+      var dragH = null; // ドラッグハンドル（再生成管理）
+
+      // 荷重矢印の基準（P_ref[kN] を基準長 loadRefLen[px] に対応させ、以降 P に比例）。
+      var P_REF = 3, LOAD_REF_LEN = 46, LOAD_MIN = 14, LOAD_MAX = 90;
+      // たわみ表示の固定スケール（model単位/mm）。値に比例させ auto-fit しない。
+      // δ[mm] → model深さ = δ * DELTA_MODEL_PER_MM。上限クランプ（曲線がフレームに収まる範囲）。
+      var DELTA_MODEL_PER_MM = 0.055, DELTA_MODEL_MAX = 1.65;
+
+      // 現在の (P[kN], δ[m]) を「原因→結果」に応じて解決する純粋部分
+      function resolve() {
+        var EI = state.ei;
+        if (state.mode === "force") {
+          var P = state.P;
+          var delta = deflectionFromForce(P, EI); // [m]
+          return { P: P, delta: delta };
+        } else {
+          var d = state.deltaMm / 1000; // [m]
+          var Pn = forceFromDeflection(d, EI);
+          return { P: Pn, delta: d };
+        }
+      }
+
+      // 数値読み出し（ライブラリ非依存で常時更新）
+      function updateReadout(r) {
+        eiVal.textContent = state.ei.toLocaleString("en-US") + " kN·m²";
+        rdEi.textContent = state.ei.toLocaleString("en-US") + " kN·m²";
+        // スライダーラベル
+        Pval.textContent = state.P.toFixed(1) + " kN";
+        Dval.textContent = state.deltaMm + " mm";
+        // どちらのコントロールを見せるか
+        ctlP.style.display = (state.mode === "force") ? "" : "none";
+        ctlD.style.display = (state.mode === "disp") ? "" : "none";
+        if (state.mode === "force") {
+          rdCauseK.textContent = "P（原因）=";
+          rdCause.textContent = r.P.toFixed(2) + " kN";
+          rdEffectK.textContent = "δ（結果）=";
+          rdEffect.textContent = (r.delta * 1000).toFixed(2) + " mm";
+        } else {
+          rdCauseK.textContent = "δ（原因）=";
+          rdCause.textContent = (r.delta * 1000).toFixed(2) + " mm";
+          rdEffectK.textContent = "P（必要）=";
+          rdEffect.textContent = r.P.toFixed(2) + " kN";
+        }
+      }
+
+      // 表示スケール：δ[m] を画面上の model深さへ「値に比例」で写像（固定スケール）。
+      // auto-fit しないので、δが2倍なら曲線の落ち込みも約2倍に見える（上限のみクランプ）。
+      function deltaToModel(deltaM) {
+        var mm = Math.abs(deltaM) * 1000;          // [mm]
+        var d = mm * DELTA_MODEL_PER_MM;            // model単位
+        return Math.min(d, DELTA_MODEL_MAX);        // 上限クランプ（変化は見える）
+      }
+      // 荷重矢印長[px]：P に比例（基準 P_REF→LOAD_REF_LEN）、視認のため上下クランプ。
+      function loadLen(P) {
+        var len = LOAD_REF_LEN * (Math.abs(P) / P_REF);
+        return clampN(len, LOAD_MIN, LOAD_MAX);
+      }
+      function clampN(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
+
+      // ライブ数式（式(11)に現在値を代入）。操作のたび描き直す。
+      function drawLive(r) {
+        if (!liveEq) return;
+        var R = "#b91c1c", B = "#2563eb"; // 代入値=濃赤, 結果=青
+        var Pv = r.P.toFixed(2), EIv = state.ei.toLocaleString("en-US");
+        var deltaMm = (r.delta * 1000).toFixed(2);
+        var Lv = L.toFixed(0);
+        var tex;
+        if (state.mode === "force") {
+          // δ = PL³/3EI = (P·L³)/(3·EI) = 結果 mm
+          tex =
+            "\\delta = \\dfrac{P\\,L^3}{3EI} = " +
+            "\\dfrac{\\textcolor{" + R + "}{" + Pv + "}\\cdot \\textcolor{" + R + "}{" + Lv + "}^3}" +
+            "{3\\cdot \\textcolor{" + R + "}{" + EIv + "}}" +
+            "\\ \\text{m} = \\textcolor{" + B + "}{" + deltaMm + "}\\ \\text{mm}";
+        } else {
+          // P = 3EIδ/L³ = (3·EI·δ)/(L³) = 結果 kN
+          var deltaM = (r.delta).toFixed(4);
+          tex =
+            "P = \\dfrac{3EI\\,\\delta}{L^3} = " +
+            "\\dfrac{3\\cdot \\textcolor{" + R + "}{" + EIv + "}\\cdot \\textcolor{" + R + "}{" + deltaM + "}}" +
+            "{\\textcolor{" + R + "}{" + Lv + "}^3}" +
+            " = \\textcolor{" + B + "}{" + Pv + "}\\ \\text{kN}";
+        }
+        if (SV.mathLive) SV.mathLive(liveEq, tex);
+        else liveEq.textContent = tex;
+      }
+
+      function draw(progress) {
+        var r = resolve();
+        updateReadout(r);
+        drawLive(r);
+        if (!hasSV) return;
+        var p = (progress == null) ? 1 : progress;
+        dragH = null;
+
+        try {
+          SV.clear(svg);
+          var f = SV.Frame(svg, {
+            xDomain: [-0.5, L + 0.9],
+            yDomain: [-2.0, 1.7],
+            padding: { top: 30, right: 44, bottom: 44, left: 48 },
+            flipY: true, width: 720, height: 300
+          });
+
+          // δ→model深さ（固定スケール・値に比例）。tipModel は下向き正の落ち込み量[model]。
+          var tipModel = deltaToModel(r.delta);
+          var modelPerRealTip = (Math.abs(r.delta) > 1e-12) ? tipModel / r.delta : 0; // model/m（曲線全体に共通）
+
+          // 変形前（灰の直線）
+          SV.member(f, 0, 0, L, 0, { color: "undeformed", width: 3, dashed: true });
+          // 左端 固定支持（鉛直壁）
+          SV.support(f, 0, 0, "fixed", { angleDeg: -90 });
+
+          // 変形後のたわみ曲線（藍）。y下向き正 → frame(上正)では -y。progressで補間。
+          // 実プロファイル y(x) を tip の model スケールで写像（形は式(10)、高さは δ に比例）。
+          var pts = [];
+          for (var i = 0; i <= 50; i++) {
+            var x = L * i / 50;
+            var y = yProfile(x, r.P, state.ei); // [m]（実スケール）
+            pts.push({ x: x, y: -y * modelPerRealTip * p });
+          }
+          SV.curve(f, pts, { stroke: "deformed", width: 3 });
+
+          // 先端位置（変形後, model）
+          var yTip = -tipModel * p;
+
+          // 荷重矢印：長さを P に比例（loadLen）。作用点は変形後先端。
+          var loadLbl = (state.mode === "force")
+            ? ("P = " + r.P.toFixed(2) + " kN")
+            : ("P必要 = " + r.P.toFixed(2) + " kN");
+          SV.pointLoad(f, L, yTip, { mag: r.P, angleDeg: 90, len: loadLen(r.P), label: loadLbl });
+          // 固定端の反力（V上向き=P, M）。共に「反力 R_A」の成分。
+          SV.reaction(f, 0, 0, { comp: "V", dir: 1, label: "R_A(V)", mag: r.P });
+          SV.reaction(f, 0, 0, { comp: "M", dir: 1, label: "M_A" });
+
+          // 対応づけ（式↔図）：L・P・δ・R_A の引出線。式と同じ記号/色。
+          // L: 寸法線（下）。
+          SV.dimension(f, 0, L, -1.75, "L = " + L + " m");
+          // P: 荷重矢印の始点あたりへ。
+          SV.leader(f, L, yTip - (loadLen(r.P) / f.pxPerY) * 0.6, L + 0.55, 1.15,
+            { label: "P", color: "load" });
+          // δ: 先端の落ち込み量を指す。
+          SV.leader(f, L, yTip, L + 0.6, yTip - 0.35,
+            { label: "δ = " + (r.delta * 1000).toFixed(2) + " mm", color: "deformed" });
+          // R_A: 固定端の反力へ。
+          SV.leader(f, 0, 0, -0.35, 0.9, { label: "R_A", color: "reaction" });
+
+          // 先端たわみの目印（変形後先端）。
+          if (p > 0.999) {
+            SV.el("circle", { cx: f.sx(L), cy: f.sy(yTip), r: 3.5, fill: "var(--c-deformed)" }, f.g);
+          }
+
+          // ドラッグハンドル：先端●を上下ドラッグ→ P(力) or δ(変形) を連動。
+          if (p > 0.999) {
+            var handleModelY = yTip;
+            dragH = SV.dragHandle(f, L, handleModelY, {
+              color: "load", r: 7, hitR: 20, ring: true, axis: "y",
+              bounds: { yMin: -DELTA_MODEL_MAX, yMax: 0.05 },
+              onDrag: function (mx, my) {
+                // my(model, 下向き負) → 落ち込み model深さ = -my（クランプ）。
+                var depth = clampN(-my, 0, DELTA_MODEL_MAX);
+                var deltaMm = depth / DELTA_MODEL_PER_MM; // [mm]
+                if (state.mode === "force") {
+                  // δ から P を逆算して P スライダーへ反映。
+                  var dM = deltaMm / 1000;
+                  var Pnew = forceFromDeflection(dM, state.ei);
+                  state.P = clampN(Pnew, parseFloat(Pin.min), parseFloat(Pin.max));
+                  if (Pin) Pin.value = String(state.P);
+                } else {
+                  state.deltaMm = clampN(Math.round(deltaMm), parseFloat(Din.min), parseFloat(Din.max));
+                  if (Din) Din.value = String(state.deltaMm);
+                }
+                draw(1);
+              }
+            });
+          }
+
+          if (SV.renderMath) SV.renderMath(svg);
+        } catch (e) {
+          if (window.console) console.warn("[fig1] 描画失敗:", e);
+          hasSV = false; showFallback(svg, fb);
+        }
+      }
+
+      function animateDeform() {
+        if (!hasSV) return;
+        if (anim && anim.cancel) anim.cancel();
+        anim = SV.animate({
+          duration: 900, ease: "outCubic",
+          onUpdate: function (t, e) { draw(e); },
+          onDone: function () { draw(1); }
+        });
+      }
+
+      function wireSeg(group, key) {
+        if (!group) return;
+        group.querySelectorAll("button").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            group.querySelectorAll("button").forEach(function (b) {
+              b.setAttribute("aria-pressed", b === btn ? "true" : "false");
+            });
+            state[key] = btn.getAttribute("data-val");
+            draw(1);
+          });
+        });
+      }
+      wireSeg(segMode, "mode");
+
+      if (Pin) Pin.addEventListener("input", function () { state.P = parseFloat(Pin.value); draw(1); });
+      if (Din) Din.addEventListener("input", function () { state.deltaMm = parseFloat(Din.value); draw(1); });
+      if (eiSlider) eiSlider.addEventListener("input", function () { state.ei = parseFloat(eiSlider.value); draw(1); });
+      if (animBtn) animBtn.addEventListener("click", animateDeform);
+
+      function init() {
+        hasSV = svReady();
+        if (!hasSV) showFallback(svg, fb);
+        draw(1);
+      }
+      ready(init);
+    })();
+
+    /* =========================================================================
+       図2：静定↔不静定デモ（片持梁 ±ローラ）
+       ========================================================================= */
+    (function fig2() {
+      var svg = document.getElementById("fig2");
+      var fb = document.getElementById("fig2-fallback");
+      var segRoller = document.getElementById("seg-roller");
+      var vUnknown = document.getElementById("v-unknown");
+      var vDegree = document.getElementById("v-degree");
+      var vBadge = document.getElementById("v-badge");
+
+      var state = { roller: "off" };
+      var hasSV = svReady();
+      var EQ = 3; // 平面の釣り合い式数
+
+      function unknownCount() {
+        // 固定端: H,V,M = 3。ローラ追加: +1（V）。
+        return 3 + (state.roller === "on" ? 1 : 0);
+      }
+
+      // 数値読み出し（ライブラリ非依存で常時更新）
+      function updateVerdict() {
+        var u = unknownCount();
+        var deg = u - EQ;
+        vUnknown.textContent = String(u);
+        vDegree.textContent = String(deg);
+        if (deg <= 0) {
+          vBadge.textContent = "静定";
+          vBadge.className = "badge stat";
+        } else {
+          vBadge.textContent = "不静定（" + deg + "次）";
+          vBadge.className = "badge indet";
+        }
+      }
+
+      function draw() {
+        updateVerdict();
+        if (!hasSV) return;
+        try {
+          SV.clear(svg);
+          var f = SV.Frame(svg, {
+            xDomain: [-0.5, L + 0.7],
+            yDomain: [-1.4, 1.8],
+            padding: { top: 26, right: 36, bottom: 40, left: 44 },
+            flipY: true, width: 720, height: 260
+          });
+
+          SV.member(f, 0, 0, L, 0, { width: 4 });
+          // 左端 固定支持（3反力）
+          SV.support(f, 0, 0, "fixed", { angleDeg: -90 });
+          SV.reaction(f, 0, 0, { comp: "H", dir: 1, label: "H" });
+          SV.reaction(f, 0, 0, { comp: "V", dir: 1, label: "V" });
+          SV.reaction(f, 0, 0, { comp: "M", dir: 1, label: "M" });
+
+          // 代表荷重（中央下向き、説明用）
+          SV.pointLoad(f, L / 2, 0, { mag: 1, angleDeg: 90, label: "P" });
+
+          if (state.roller === "on") {
+            // 先端にローラ（+1反力 V）
+            SV.support(f, L, 0, "roller");
+            SV.reaction(f, L, 0, { comp: "V", dir: 1, label: "Vʙ" });
+          }
+
+          // 見出しテキスト（図内）
+          var u = unknownCount();
+          var deg = u - EQ;
+          var msg = (deg <= 0) ? "静定：未知 " + u + " ＝ 式 3" : "不静定 " + deg + " 次：未知 " + u + " ＞ 式 3";
+          SV.text(f.g, f.sx(L / 2), f.sy(1.55), msg,
+            { anchor: "middle", size: 13, weight: 700,
+              color: (deg <= 0 ? "shear" : "compression"), bg: true });
+
+          if (SV.renderMath) SV.renderMath(svg);
+        } catch (e) {
+          if (window.console) console.warn("[fig2] 描画失敗:", e);
+          hasSV = false; showFallback(svg, fb);
+        }
+      }
+
+      function wireSeg(group, key) {
+        if (!group) return;
+        group.querySelectorAll("button").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            group.querySelectorAll("button").forEach(function (b) {
+              b.setAttribute("aria-pressed", b === btn ? "true" : "false");
+            });
+            state[key] = btn.getAttribute("data-val");
+            draw();
+          });
+        });
+      }
+      wireSeg(segRoller, "roller");
+
+      function init() {
+        hasSV = svReady();
+        if (!hasSV) showFallback(svg, fb);
+        draw();
+      }
+      ready(init);
+    })();
+
+    /* =========================================================================
+       図3：解析手法の地図（ノード選択→詳細表示）。SV非依存の純DOM。
+       ========================================================================= */
+    (function map() {
+      var nodes = document.getElementById("map-nodes");
+      var mdTitle = document.getElementById("md-title");
+      var mdTarget = document.getElementById("md-target");
+      var mdUnknown = document.getElementById("md-unknown");
+      var mdCore = document.getElementById("md-core");
+      var mdChap = document.getElementById("md-chap");
+      var rdMethod = document.getElementById("rd-method");
+      var rdSystem = document.getElementById("rd-system");
+      var rdMapChap = document.getElementById("rd-mapchap");
+      if (!nodes) return;
+
+      var INFO = {
+        static: {
+          title: "静定構造（釣り合い法）", system: "釣り合い法（静定）",
+          target: "静定構造（未知反力＝釣り合い式）",
+          unknown: "力（反力・断面力）を釣り合いで直接決定",
+          core: "反力 → N/Q/M → 弾性曲線で変形。①だけで閉じる。",
+          chap: "第1〜13章（本書前半）"
+        },
+        force: {
+          title: "応力法（適合法）", system: "力法",
+          target: "不静定構造",
+          unknown: "余剰な力（不静定力）を未知に置く【力法】",
+          core: "静定基本系＋余剰力。変形の適合条件で余剰力を決める。",
+          chap: "第14章"
+        },
+        slope: {
+          title: "たわみ角法", system: "変位法",
+          target: "不静定ラーメン・連続梁",
+          unknown: "節点のたわみ角・部材角（変位）を未知に【変位法】",
+          core: "材端モーメント式＋節点の釣り合いで変位を解く。",
+          chap: "第15章"
+        },
+        moment: {
+          title: "固定法（モーメント分配法）", system: "変位法（反復）",
+          target: "不静定ラーメン・連続梁",
+          unknown: "節点変位（回転）を未知に【変位法・反復解法】",
+          core: "固定端モーメントを分配・伝達して手計算で収束させる。",
+          chap: "第16章"
+        },
+        matrix: {
+          title: "マトリクス法（剛性法）", system: "変位法（行列）",
+          target: "一般の骨組（大規模も可）",
+          unknown: "節点変位を未知に【変位法・行列】",
+          core: "剛性行列 K で {F}=[K]{u} を解く。数値解析・FEMの基礎。",
+          chap: "第17章"
+        }
+      };
+
+      function show(key) {
+        var info = INFO[key] || INFO.static;
+        mdTitle.textContent = info.title;
+        mdTarget.textContent = info.target;
+        mdUnknown.textContent = info.unknown;
+        mdCore.textContent = info.core;
+        mdChap.textContent = info.chap;
+        // 読み出し（ハーネスが追跡する .sv-readout。クリックで必ず変化）
+        if (rdMethod) rdMethod.textContent = info.title;
+        if (rdSystem) rdSystem.textContent = info.system;
+        if (rdMapChap) rdMapChap.textContent = info.chap;
+      }
+
+      /* ---- SVG 地図：ノードを幾何配置し、選択を「枠・色・拡大」でハイライト ---- */
+      var svg3 = document.getElementById("fig3");
+      var fb3 = document.getElementById("fig3-fallback");
+      var hasSV3 = svReady();
+      var selectedKey = "static";
+      // ノードのモデル座標（地図レイアウト）。static を左、4手法を右に段。
+      var NODE_POS = {
+        static: { x: 1.2, y: 3.0, w: 2.6, h: 1.0, sys: "force" },
+        force:  { x: 6.0, y: 4.4, w: 2.6, h: 0.9, sys: "force" },
+        slope:  { x: 6.0, y: 3.1, w: 2.6, h: 0.9, sys: "disp" },
+        moment: { x: 6.0, y: 1.8, w: 2.6, h: 0.9, sys: "disp" },
+        matrix: { x: 6.0, y: 0.5, w: 2.6, h: 0.9, sys: "disp" }
+      };
+      var NODE_SHORT = {
+        static: "静定 (釣り合い法)", force: "応力法 [力]",
+        slope: "たわみ角法 [変位]", moment: "固定法 [変位]", matrix: "マトリクス法 [変位]"
+      };
+      var ORDER = ["static", "force", "slope", "moment", "matrix"];
+
+      function sysColor(key) {
+        // 力法=荷重濃赤系, 変位法=変形後藍系。
+        return (NODE_POS[key].sys === "force") ? "var(--c-load)" : "var(--c-deformed)";
+      }
+
+      function drawMap() {
+        if (!hasSV3) return;
+        try {
+          SV.clear(svg3);
+          var f = SV.Frame(svg3, {
+            xDomain: [0, 8.8], yDomain: [0, 5.4],
+            padding: { top: 18, right: 16, bottom: 18, left: 16 },
+            flipY: true, width: 720, height: 300
+          });
+          // 枝（static → 各手法）を描く。選択系統は強調。
+          for (var i = 1; i < ORDER.length; i++) {
+            var k = ORDER[i];
+            var a = NODE_POS.static, b = NODE_POS[k];
+            var on = (selectedKey === k || selectedKey === "static");
+            SV.el("line", {
+              x1: f.sx(a.x + a.w / 2), y1: f.sy(a.y),
+              x2: f.sx(b.x - b.w / 2), y2: f.sy(b.y),
+              stroke: on ? sysColor(k) : "var(--border-strong)",
+              "stroke-width": (selectedKey === k) ? 3 : 1.4,
+              opacity: (selectedKey === k) ? 1 : 0.55
+            }, f.g);
+          }
+          // ノード矩形。選択ノードは枠を太く・色付き・拡大（scale 1.12）。
+          ORDER.forEach(function (k) {
+            var n = NODE_POS[k];
+            var sel = (k === selectedKey);
+            var scale = sel ? 1.12 : 1.0;
+            var w = n.w * scale, h = n.h * scale;
+            var cx = f.sx(n.x), cy = f.sy(n.y);
+            var pw = w * f.pxPerX, ph = h * f.pxPerY;
+            var g = SV.el("g", { "class": "map-svg-node", "data-key": k,
+              style: "cursor:pointer;" }, f.g);
+            SV.el("rect", {
+              x: cx - pw / 2, y: cy - ph / 2, width: pw, height: ph, rx: 8,
+              fill: sel ? "var(--bg-elevated)" : "var(--bg-subtle)",
+              stroke: sel ? sysColor(k) : "var(--border-strong)",
+              "stroke-width": sel ? 3.5 : 1.4,
+              opacity: (selectedKey && !sel) ? 0.9 : 1
+            }, g);
+            SV.text(g, cx, cy + 4, NODE_SHORT[k], {
+              anchor: "middle", size: sel ? 13 : 11.5,
+              weight: sel ? 700 : 600,
+              color: sel ? sysColor(k) : "var(--text)"
+            });
+            // クリックでその key を選択（幾何が変わる：枠/色/拡大/scale）。
+            g.addEventListener("click", function () {
+              var btn = nodes.querySelector('.map-node[data-key="' + k + '"]');
+              if (btn) select(btn); else selectAndDraw(k);
+            });
+          });
+          if (SV.renderMath) SV.renderMath(svg3);
+        } catch (e) {
+          if (window.console) console.warn("[fig3] 描画失敗:", e);
+          hasSV3 = false; showFallback(svg3, fb3);
+        }
+      }
+
+      function selectAndDraw(key) {
+        selectedKey = key;
+        show(key);
+        drawMap();
+      }
+
+      function select(btn) {
+        nodes.querySelectorAll(".map-node").forEach(function (b) {
+          b.setAttribute("aria-pressed", b === btn ? "true" : "false");
+        });
+        selectedKey = btn.getAttribute("data-key");
+        show(selectedKey);
+        drawMap();
+      }
+
+      nodes.querySelectorAll(".map-node").forEach(function (btn) {
+        btn.addEventListener("click", function () { select(btn); });
+        // ホバーでも詳細を更新（選択状態は変えない = クリックで固定）
+        btn.addEventListener("mouseenter", function () { show(btn.getAttribute("data-key")); });
+        btn.addEventListener("focus", function () { show(btn.getAttribute("data-key")); });
+      });
+      // マウスが離れたら、現在の選択（aria-pressed=true）に戻す
+      nodes.addEventListener("mouseleave", function () {
+        var cur = nodes.querySelector('.map-node[aria-pressed="true"]');
+        if (cur) show(cur.getAttribute("data-key"));
+      });
+
+      ready(function () {
+        hasSV3 = svReady();
+        if (!hasSV3) showFallback(svg3, fb3);
+        show("static");
+        drawMap();
+      });
+    })();
+
+    /* =========================================================================
+       共通ユーティリティ
+       ========================================================================= */
+    function showFallback(svg, fb) {
+      if (svg) svg.style.display = "none";
+      if (fb) fb.hidden = false;
+    }
+    function ready(fn) {
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", fn, { once: true });
+      } else { fn(); }
+    }
+
+    /* =========================================================================
+       演習の採点
+       ========================================================================= */
+    function wireQuiz(id, fbId, okMsg, ngMsg) {
+      var quiz = document.getElementById(id);
+      if (!quiz) return;
+      var fb = document.getElementById(fbId);
+      quiz.querySelectorAll(".quiz-opt").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var correct = btn.hasAttribute("data-correct");
+          btn.classList.add(correct ? "correct" : "wrong");
+          if (fb) fb.textContent = correct ? okMsg : ngMsg;
+        });
+      });
+    }
+    ready(function () {
+      wireQuiz("quiz1", "quiz1-fb",
+        "正解。静定＝釣り合い（3式）だけで反力・応力が全て決まる構造。",
+        "静定は「釣り合い3式だけで反力・応力が決まる」こと。未知>式は不静定。");
+      wireQuiz("quiz2", "quiz2-fb",
+        "正解。未知反力4（固定端3＋ローラ1）− 釣り合い式3 = 不静定1次。",
+        "固定端3＋ローラ1＝未知4。式3を1つ上回るので不静定1次。");
+      wireQuiz("quiz3", "quiz3-fb",
+        "正解。たわみ角法・固定法・マトリクス法は変位（節点回転・移動）を未知にする変位法。",
+        "変位法＝たわみ角法/固定法/マトリクス法（15〜17章）。応力法は力法。");
+    });
+
+  })();
+  </script>
+
+</body>
+</html>

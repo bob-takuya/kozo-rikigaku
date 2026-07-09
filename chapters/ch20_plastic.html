@@ -1,0 +1,1155 @@
+<!DOCTYPE html>
+<!-- ============================================================================
+     第20章 弾塑性・全塑性モーメント・崩壊荷重
+     断面の応力分布が 三角形(弾性)→台形(弾塑性)→長方形(全塑性) へ遷移する様子、
+     M-φ曲線、そして仮想仕事による崩壊メカニズム・崩壊荷重を可視化する。
+     骨格は chapters/_template.html / ch04・ch11 に準拠。
+     ============================================================================ -->
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>20章 弾塑性・全塑性モーメント・崩壊荷重 | 構造力学ビジュアル教科書</title>
+
+  <!-- KaTeX（数式）: CSS → JS本体 → auto-render の順で読む -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+
+  <!-- 自作アセット（相対パスは ../assets/） -->
+  <link rel="stylesheet" href="../assets/common.css">
+  <script defer src="../assets/structviz.js"></script>
+  <script defer src="../assets/katex-setup.js"></script>
+
+  <!-- デモ固有の微調整のみ（新デザインは作らない） -->
+  <style>
+    .sv-panel text { font-family: var(--font-sans); }
+    .sv-fallback {
+      margin: var(--sp-3); padding: var(--sp-4);
+      border: 1px dashed var(--border-strong); border-radius: var(--r-md);
+      color: var(--text-muted); font-size: 0.9rem; background: var(--bg-subtle);
+    }
+    /* セグメント風トグル */
+    .seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--r-sm); overflow: hidden; }
+    .seg button {
+      font: inherit; font-size: 0.85rem; padding: 8px 14px; min-height: 38px;
+      border: none; background: var(--bg-elevated); color: var(--text-muted);
+      cursor: pointer; line-height: 1;
+    }
+    .seg button + button { border-left: 1px solid var(--border); }
+    .seg button[aria-pressed="true"] { background: var(--accent); color: #fff; font-weight: 600; }
+    /* インライン意味色ラベル */
+    .tag-m { color: var(--c-moment); font-weight: 700; }
+    .tag-t { color: var(--c-tension); font-weight: 700; }
+    .tag-c { color: var(--c-compression); font-weight: 700; }
+    .tag-load { color: var(--c-load); font-weight: 700; }
+  </style>
+</head>
+
+<body data-katex-auto>
+
+  <!-- ==========================================================================
+       サイトヘッダ（固定）
+       ========================================================================== -->
+  <header class="site-header">
+    <div class="brand"><span class="ch-no">20章</span>弾塑性・全塑性モーメント・崩壊荷重</div>
+    <nav>
+      <a class="nav-btn" href="../index.html">ホーム</a>
+      <a class="nav-btn" href="ch19_torsion.html">← 前章</a>
+      <a class="nav-btn" href="../index.html">次章 →</a>
+    </nav>
+  </header>
+
+  <main class="content">
+
+    <!-- ====================== 1) 導入 ====================== -->
+    <h1>弾塑性・全塑性モーメント・崩壊荷重</h1>
+    <p class="lead">
+      鋼の梁に載る曲げモーメントを増やしていくと、断面の縁から順に降伏し、
+      応力分布は <span class="tag-t">引張</span>・<span class="tag-c">圧縮</span> ともに
+      <strong>三角形（弾性）→ 台形（弾塑性）→ 長方形（全塑性）</strong>へと姿を変える。
+      断面が全塑性に達すると<strong>塑性ヒンジ</strong>が生まれ、
+      構造は必要な数のヒンジが揃った瞬間に<strong>崩壊機構</strong>となって一気に壊れる。
+      この章では、降伏モーメント $M_y$・全塑性モーメント $M_p$ を求め、
+      <strong>仮想仕事の原理</strong>から<span class="tag-load">崩壊荷重 $P_u$</span> を算定する流れを、
+      スライダーを動かしながら体感する。
+    </p>
+
+    <!-- ====================== 2) 理論: 弾塑性挙動 ====================== -->
+    <h2>弾塑性挙動：応力分布の三段階</h2>
+    <p>
+      材料は<strong>完全弾塑性体</strong>（降伏応力 $\sigma_y$ に達すると応力一定のまま塑性流動する）と仮定する。
+      矩形断面（幅 $b$・高さ $h$）に曲げモーメント $M$ を作用させ、$M$ を徐々に増やすと次の三段階を経る。
+    </p>
+    <ul>
+      <li><strong>弾性（$M \le M_y$）</strong>：応力は中立軸から縁へ<strong>直線分布（三角形）</strong>。縁応力が $\sigma_y$ に達した瞬間が降伏モーメント $M_y$。</li>
+      <li><strong>弾塑性（$M_y &lt; M &lt; M_p$）</strong>：縁から降伏が進み、中央に弾性核（三角形）を残した<strong>台形分布</strong>。弾性核が縮む。</li>
+      <li><strong>全塑性（$M = M_p$）</strong>：断面全体が $\sigma_y$ に達し、応力は<strong>長方形分布</strong>。これ以上モーメントは増えない。</li>
+    </ul>
+
+    <div class="callout info">
+      <p class="callout-title">前提・符号規約・境界条件</p>
+      <ul style="margin:0; padding-left:1.2em;">
+        <li><strong>平面保持</strong>（Bernoulli-Euler）：曲げ後も断面は平面を保つ ⇒ ひずみは中立軸からの距離 $y$ に比例 $\varepsilon(y)=\phi\,y$（$\phi$ は曲率）。</li>
+        <li><strong>符号</strong>：$y$ は中立軸から下向き（引張側）を正。引張応力 $+\sigma$（<span class="tag-t">青</span>）、圧縮応力 $-\sigma$（<span class="tag-c">赤</span>）。$M$ は下縁引張を正。</li>
+        <li><strong>材料</strong>：$|\varepsilon|<\varepsilon_y$ で $\sigma=E\varepsilon$、$|\varepsilon|\ge\varepsilon_y$ で $\sigma=\pm\sigma_y$（降伏後一定）。降伏ひずみ $\varepsilon_y=\sigma_y/E$。</li>
+        <li><strong>断面二等分</strong>：矩形は上下対称ゆえ塑性中立軸＝弾性中立軸＝図心（高さ中央 $y=0$）。</li>
+      </ul>
+    </div>
+
+    <h3>導出①：降伏モーメント $M_y=\sigma_y Z$</h3>
+    <p>
+      弾性段階では応力は $\sigma(y)=\dfrac{M}{I}\,y$（$I$ は断面二次モーメント）。縁 $y=h/2$ で $\sigma$ が最大となり、
+      これが $\sigma_y$ に達した瞬間が降伏開始。曲げ応力の定義から出発して境界条件を代入する。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(1)</span>
+      $$ \sigma_{\max}=\frac{M_y}{I}\cdot\frac{h}{2}=\sigma_y
+         \;\Rightarrow\;
+         M_y=\sigma_y\cdot\frac{I}{h/2}=\sigma_y\,Z,\qquad
+         Z\equiv\frac{I}{h/2}. $$
+    </div>
+    <p>
+      矩形は $I=\displaystyle\int_{-h/2}^{h/2} y^2\,b\,dy=\dfrac{bh^3}{12}$。よって弾性断面係数は
+    </p>
+    <div class="formula">
+      <span class="formula-label">(2)</span>
+      $$ Z=\frac{I}{h/2}=\frac{bh^3/12}{h/2}=\frac{bh^2}{6}
+         \;\Rightarrow\; M_y=\sigma_y\frac{bh^2}{6}. $$
+    </div>
+
+    <h3>導出②：全塑性モーメント $M_p=\sigma_y Z_p$（応力の積分から）</h3>
+    <p>
+      全塑性状態では、中立軸より下（$y>0$）が一様に $+\sigma_y$（引張）、上（$y<0$）が一様に $-\sigma_y$（圧縮）。
+      断面に作用するモーメントは<strong>応力 × 腕 $y$ を全断面で積分</strong>したもの
+      $M=\displaystyle\int_A \sigma(y)\,y\,dA$。$\sigma=\sigma_y\,\mathrm{sgn}(y)$ を代入すると
+    </p>
+    <div class="formula">
+      <span class="formula-label">(3)</span>
+      $$ M_p=\int_A \sigma_y\,\mathrm{sgn}(y)\,y\,dA
+            =\sigma_y\int_A |y|\,dA
+            =\sigma_y\,Z_p,\qquad Z_p\equiv\int_A |y|\,dA. $$
+    </div>
+    <p>
+      $Z_p=\int_A|y|\,dA$ が<strong>塑性断面係数</strong>の定義。矩形は $dA=b\,dy$ なので
+    </p>
+    <div class="formula">
+      <span class="formula-label">(4)</span>
+      $$ Z_p=\int_{-h/2}^{h/2}|y|\,b\,dy
+            =2b\int_{0}^{h/2}y\,dy
+            =2b\cdot\frac{(h/2)^2}{2}
+            =\frac{bh^2}{4}
+         \;\Rightarrow\; M_p=\sigma_y\frac{bh^2}{4}. $$
+    </div>
+
+    <h3>導出③：弾塑性域の一般式（弾性核の高さ $2c$）</h3>
+    <p>
+      弾塑性段階では、中央 $|y|\le c$ が弾性（三角形分布 $\sigma=\sigma_y\,y/c$）、
+      外側 $c<|y|\le h/2$ が降伏 $\sigma=\pm\sigma_y$。$M=\int_A\sigma\,y\,dA$ を弾性核と塑性域に分けて積分する。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(5)</span>
+      $$ M=\underbrace{2\!\int_{0}^{c}\!\frac{\sigma_y}{c}y\cdot y\,b\,dy}_{\text{弾性核}}
+          +\underbrace{2\!\int_{c}^{h/2}\!\sigma_y\, y\,b\,dy}_{\text{塑性域}}
+        =\sigma_y b\!\left(\frac{2c^2}{3}\right)+\sigma_y b\!\left(\frac{h^2}{4}-c^2\right)
+        =\sigma_y b\!\left(\frac{h^2}{4}-\frac{c^2}{3}\right). $$
+    </div>
+    <p>
+      $M_p=\sigma_y bh^2/4$ でくくり直し、弾性核比 $\;k\equiv 2c/h\;(0\le k\le1)$ を導入すると三段階を一本の式で表せる。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(6)</span>
+      $$ \frac{M}{M_p}=1-\frac{1}{3}\Big(\frac{2c}{h}\Big)^{2}=1-\frac{1}{3}k^{2}. $$
+    </div>
+    <p>
+      $k=1$（弾性核＝断面全体、$c=h/2$）で $M/M_p=1-\tfrac13=\tfrac23$、すなわち $M=M_y=\tfrac23 M_p$。
+      $k=0$（弾性核消滅、$c=0$）で $M=M_p$。逆に解けば
+      $\;k=2c/h=\sqrt{3\!\left(1-\dfrac{M}{M_p}\right)}\;$ で、$M$ を上げるほど弾性核が縮む。
+    </p>
+
+    <!-- ====================== 3) 理論: 塑性断面係数と形状係数 ====================== -->
+    <h2>塑性断面係数 $Z_p$ と形状係数</h2>
+    <p>
+      式(4)の積分 $Z_p=\int_A|y|\,dA$ は幾何的には<strong>「上下ブロックの面積 × 各図心間距離」</strong>と読める。
+      全塑性状態では下半分（面積 $bh/2$、図心 $y=h/4$）が $+\sigma_y$、上半分が $-\sigma_y$。
+      この2つの偶力（合力 $\sigma_y\cdot bh/2$、腕 $h/2$）が $M_p$ を作る。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(7)</span>
+      $$ M_p=\underbrace{\Big(\sigma_y\tfrac{bh}{2}\Big)}_{\text{合力}}\cdot
+              \underbrace{\Big(\tfrac{h}{2}\Big)}_{\text{図心間距離}}
+         =\sigma_y\frac{bh^2}{4}
+         \;\Rightarrow\; Z_p=\frac{bh^2}{4}. $$
+    </div>
+    <h3>導出④：形状係数 $f=M_p/M_y$</h3>
+    <p>
+      $M_y=\sigma_y Z$、$M_p=\sigma_y Z_p$ を割れば $\sigma_y$ が消え、$f$ は純粋に断面形の比になる。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(8)</span>
+      $$ f=\frac{M_p}{M_y}=\frac{\sigma_y Z_p}{\sigma_y Z}=\frac{Z_p}{Z}
+         =\frac{bh^2/4}{bh^2/6}=\frac{6}{4}=\mathbf{1.5}. $$
+    </div>
+    <p>
+      これは式(6)で $k=1$ とした $M_y=\tfrac23 M_p$、すなわち $M_p/M_y=\tfrac32$ と完全に一致する（別ルートでの検算）。
+    </p>
+    <div class="callout key">
+      <p class="callout-title">要点：形状係数 $f = M_p/M_y = Z_p/Z$</p>
+      <ul style="margin:0; padding-left:1.2em;">
+        <li>矩形断面：$f=\dfrac{bh^2/4}{bh^2/6}=\dfrac{6}{4}=\mathbf{1.5}$。降伏後さらに 1.5 倍まで耐える余力がある。</li>
+        <li>円形断面 $f\approx1.70$、H形鋼（強軸）$f\approx1.1\sim1.2$（フランジに面積が集中し弾性でも効率的なため小さい）。</li>
+        <li>$f$ は<strong>降伏開始から全塑性までの断面の“ねばり”</strong>を表す。</li>
+      </ul>
+    </div>
+
+    <!-- ====================== 4) 理論: 塑性ヒンジ ====================== -->
+    <h2>塑性ヒンジ</h2>
+    <p>
+      断面が全塑性に達すると、モーメントは $M_p$ で頭打ちになったまま曲率だけが増大する。
+      これは<strong>その断面が $M_p$ を伝える「回転自由なヒンジ」に化けた</strong>のと等価で、
+      <span class="tag-m">塑性ヒンジ</span>と呼ぶ。ふつうのピン（$M=0$）と違い、
+      塑性ヒンジは<strong>一定の抵抗モーメント $M_p$ を保ちながら回転する</strong>点が本質的に異なる。
+    </p>
+    <div class="callout info">
+      <p class="callout-title">崩壊に必要なヒンジの数</p>
+      <p>
+        不静定次数 $n$ の構造は、塑性ヒンジが <strong>$n+1$ 個</strong>できると機構（メカニズム）に転じて崩壊する。
+        単純梁（静定 $n=0$）は<strong>1個</strong>、両端固定梁（$n=2$…対称荷重では実質 3 ヒンジ）は<strong>3個</strong>で崩壊する。
+      </p>
+    </div>
+
+    <!-- ====================== 5) インタラクティブ①: 応力分布の遷移 ====================== -->
+    <h2>インタラクティブ①：応力分布の三角→台形→長方形</h2>
+    <p>
+      矩形断面に作用する曲げモーメント $M$ を、$M_y$ から $M_p$ まで（さらに手前も）スライダーで変える。
+      左に断面、右に応力分布を描く。$M$ を増やすと縁から降伏が進み、
+      <strong>中立軸まわりの弾性核（三角形）が縮んで</strong>いく様子と、
+      現在の $M/M_y$・$M/M_p$・弾性核比 $2c/h$ を数値で確認しよう。
+      図中の<strong>弾性核の縁（<span class="tag-m">紫のドット</span>）は上下にドラッグでき</strong>、
+      核の高さ $2c$ を直接つまんで動かすと $M$ が式(6)に従って追従する（スライダーと連動）。
+    </p>
+
+    <figure class="figure-card">
+      <div class="sv-panel">
+        <svg id="stress" viewBox="0 0 640 340" role="img"
+             aria-label="矩形断面（左）と、その曲げ応力分布（右）。モーメントを増やすと応力分布が三角形から台形、長方形へ遷移し、中央の弾性核が縮む。"></svg>
+        <div id="stress-fallback" class="sv-fallback" hidden>
+          図の描画ライブラリ（structviz.js）を読み込めませんでした。数式・本文・数値は下に表示されます。
+        </div>
+      </div>
+
+      <div class="sv-controls">
+        <div class="sv-control" style="flex-basis:100%;">
+          <label for="mratio">作用モーメント M / M_y <span class="val" id="mratio-val">1.00</span></label>
+          <!-- M/My を 0.3 (弾性域) 〜 1.5 (=全塑性 Mp/My) まで -->
+          <input class="sv-slider" type="range" id="mratio" min="0.3" max="1.5" step="0.01" value="1.2">
+        </div>
+        <button class="sv-btn" id="stress-play" type="button">My → Mp アニメ</button>
+        <button class="sv-btn ghost" id="stress-reset" type="button">初期値に戻す (M/My=1.2)</button>
+      </div>
+
+      <div class="sv-readout">
+        <span class="rd"><span class="k">状態：</span><span class="v" id="st-phase">—</span></span>
+        <span class="rd"><span class="k">M / M_y =</span><span class="v num" id="st-my">—</span></span>
+        <span class="rd"><span class="k">M / M_p =</span><span class="v num" id="st-mp">—</span></span>
+        <span class="rd"><span class="k">弾性核比 2c/h =</span><span class="v num" id="st-core">—</span></span>
+        <span class="rd"><span class="k">M =</span><span class="v num" id="st-mval">—</span></span>
+      </div>
+
+      <!-- (3) ライブ代入数式：式(6) M/Mp=1-(1/3)k² と M=(M/My)·My に現在値を代入 -->
+      <div class="formula" style="overflow-x:auto;">
+        <span class="formula-label">live</span>
+        <div id="stress-live1"></div>
+        <div id="stress-live2" style="margin-top:8px;"></div>
+      </div>
+
+      <div class="legend">
+        <span class="chip"><span class="swatch" style="background:var(--c-tension)"></span>引張応力 +σ_y</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-compression)"></span>圧縮応力 −σ_y</span>
+        <span class="chip"><span class="swatch line" style="background:var(--text-muted)"></span>中立軸</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-moment)"></span>作用モーメント M / 弾性核ドラッグ点</span>
+      </div>
+
+      <figcaption class="fig-caption">
+        <span class="fig-label">図 1</span>
+        右の応力分布：$M\le M_y$ は三角形、$M_y&lt;M&lt;M_p$ は台形（中央に弾性核＝三角形）、
+        $M=M_p$ で長方形。<span class="tag-t">下側＝引張</span>・<span class="tag-c">上側＝圧縮</span>。
+      </figcaption>
+    </figure>
+
+    <!-- ====================== 6) インタラクティブ②: M-φ曲線 ====================== -->
+    <h2>インタラクティブ②：M–φ（モーメント–曲率）曲線</h2>
+    <p>
+      同じ断面のモーメント $M$ と曲率 $\phi$ の関係を描く。
+      降伏まで（$M\le M_y$）は直線（弾性 $M=EI\phi$）、$M_y$ で折れ曲がり、
+      曲率が増えても $M$ は $M_p$ に<strong>漸近</strong>する（完全弾塑性なら $M_p$ を超えない）。
+      上のスライダーと連動し、現在の状態点が曲線上にプロットされる。
+    </p>
+
+    <figure class="figure-card">
+      <div class="sv-panel">
+        <svg id="mphi" viewBox="0 0 640 320" role="img"
+             aria-label="モーメントM（縦軸）と曲率φ（横軸）の関係曲線。My までは直線、その後 Mp に漸近する。現在の状態点が丸で示される。"></svg>
+        <div id="mphi-fallback" class="sv-fallback" hidden>
+          図の描画ライブラリを読み込めませんでした。数式・本文・数値は下に表示されます。
+        </div>
+      </div>
+      <div class="sv-readout">
+        <span class="rd"><span class="k">M / M_p =</span><span class="v num" id="mp-mp">—</span></span>
+        <span class="rd"><span class="k">φ / φ_y =</span><span class="v num" id="mp-phi">—</span></span>
+        <span class="rd"><span class="k">M_p / M_y =</span><span class="v num" id="mp-shape">1.5</span></span>
+      </div>
+      <div class="legend">
+        <span class="chip"><span class="swatch line" style="background:var(--c-moment)"></span>M–φ曲線</span>
+        <span class="chip"><span class="swatch line" style="background:var(--text-faint)"></span>Mp 漸近線 / My 水準</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-load)"></span>現在の状態点</span>
+      </div>
+      <figcaption class="fig-caption">
+        <span class="fig-label">図 2</span>
+        $\phi_y$ は降伏開始時の曲率。$M/M_p=1-\tfrac13(\phi_y/\phi)^2$（$\phi\ge\phi_y$）で $M_p$ に漸近する。
+      </figcaption>
+    </figure>
+
+    <!-- ====================== 7) 理論: 崩壊メカニズムと仮想仕事 ====================== -->
+    <h2>崩壊メカニズムと崩壊荷重（仮想仕事）</h2>
+    <p>
+      崩壊機構が動く瞬間、荷重が仮想変位を与える<strong>外力仕事</strong>と、
+      各塑性ヒンジが $M_p$ を保ちながら回転して吸収する<strong>内力仕事</strong>がつり合う。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(9)</span>
+      $$ W_\text{外} = W_\text{内}:\qquad \sum P\,\delta \;=\; \sum M_p\,\theta. $$
+    </div>
+
+    <h3>導出⑤：単純梁・中央集中荷重 $\;P_u=4M_p/L$</h3>
+    <p>
+      静定（不静定次数 $n=0$）なので必要ヒンジは $n+1=1$ 個。$M$ 最大の<strong>中央</strong>に塑性ヒンジを置く。
+      機構は左右2本の剛体棒が中央で折れる形。左右の棒がそれぞれ微小角 $\theta$ 傾くと、
+      中央の鉛直変位（＝荷重点の変位）は幾何的に
+    </p>
+    <div class="formula">
+      <span class="formula-label">(10)</span>
+      $$ \delta=\frac{L}{2}\,\theta. $$
+    </div>
+    <p>
+      中央ヒンジの<strong>相対回転角</strong>は、左棒の $+\theta$ と右棒の $+\theta$ の和で $2\theta$。
+      内力仕事は $M_p\times$（回転角）なので、式(9)に代入して
+    </p>
+    <div class="formula">
+      <span class="formula-label">(11)</span>
+      $$ \underbrace{P_u\cdot\frac{L}{2}\theta}_{W_\text{外}}
+         =\underbrace{M_p\cdot 2\theta}_{W_\text{内}}
+         \;\Rightarrow\; \boxed{\,P_u=\dfrac{4M_p}{L}\,}. $$
+    </div>
+
+    <h3>導出⑥：両端固定梁・中央集中荷重 $\;P_u=8M_p/L$</h3>
+    <p>
+      不静定次数 $n=2$（両端固定）だが、対称集中荷重では実質<strong>両端＋中央の3ヒンジ</strong>で機構になる。
+      荷重点の変位は同じく $\delta=\dfrac{L}{2}\theta$。回転角は<strong>左端 $\theta$・中央 $2\theta$・右端 $\theta$</strong> なので内力仕事は
+      $M_p\theta+M_p\cdot2\theta+M_p\theta=4M_p\theta$。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(12)</span>
+      $$ P_u\cdot\frac{L}{2}\theta = M_p\theta+M_p(2\theta)+M_p\theta = 4M_p\theta
+         \;\Rightarrow\; \boxed{\,P_u=\dfrac{8M_p}{L}\,}. $$
+    </div>
+    <p>
+      両端が回転を拘束する分、単純梁の<strong>ちょうど2倍</strong>の荷重に耐える。
+    </p>
+
+    <div class="callout key">
+      <p class="callout-title">代表的な崩壊荷重</p>
+      <ul style="margin:0; padding-left:1.2em;">
+        <li>単純梁・中央集中荷重：$P_u=\dfrac{4M_p}{L}$（ヒンジ1個・中央）</li>
+        <li>両端固定梁・中央集中荷重：$P_u=\dfrac{8M_p}{L}$（ヒンジ3個・両端＋中央）</li>
+        <li>単純梁・等分布荷重：$w_u=\dfrac{8M_p}{L^2}$（ヒンジ1個・中央）</li>
+      </ul>
+    </div>
+
+    <!-- ====================== 8) インタラクティブ③: 崩壊メカニズム ====================== -->
+    <h2>インタラクティブ③：崩壊メカニズムを動かす</h2>
+    <p>
+      支持条件を<strong>単純梁</strong>／<strong>両端固定梁</strong>で切り替え、荷重 $P$ を増やしていく。
+      $P$ が崩壊荷重 $P_u$ に達すると必要な数の<span class="tag-m">塑性ヒンジ</span>が形成され、
+      梁が折れ曲がって<strong>崩壊機構</strong>が動く。仮想仕事式から $P_u$ を計算・表示する。
+      荷重矢印は $P$ に比例して伸び、たわみ（折れ角）も $P/P_u$ に比例して深くなる。
+      <strong>荷重点の<span class="tag-load">濃赤ドット</span>を上下にドラッグ</strong>すると $P$ が変わり、スライダーと連動する。
+    </p>
+
+    <figure class="figure-card">
+      <div class="sv-panel">
+        <svg id="mech" viewBox="0 0 640 300" role="img"
+             aria-label="単純梁または両端固定梁の崩壊メカニズム。荷重が崩壊荷重に達すると塑性ヒンジが形成され梁が折れ曲がる。"></svg>
+        <div id="mech-fallback" class="sv-fallback" hidden>
+          図の描画ライブラリを読み込めませんでした。数式・本文・数値は下に表示されます。
+        </div>
+      </div>
+      <div class="sv-controls">
+        <div class="sv-control" style="flex-basis:100%;">
+          <label id="mech-type-label">支持条件</label>
+          <div class="seg" role="group" aria-labelledby="mech-type-label">
+            <button type="button" id="mech-simple" aria-pressed="true">単純梁</button>
+            <button type="button" id="mech-fixed" aria-pressed="false">両端固定梁</button>
+          </div>
+        </div>
+        <div class="sv-control" style="flex-basis:100%;">
+          <label for="pload">中央集中荷重 P / P_u <span class="val" id="pload-val">0.50</span></label>
+          <input class="sv-slider" type="range" id="pload" min="0" max="1.2" step="0.01" value="0.5">
+        </div>
+        <button class="sv-btn" id="mech-play" type="button">崩壊させる（P→P_u）</button>
+        <button class="sv-btn ghost" id="mech-reset" type="button">戻す</button>
+      </div>
+      <div class="sv-readout">
+        <span class="rd"><span class="k">支持条件：</span><span class="v" id="mc-type">単純梁</span></span>
+        <span class="rd"><span class="k">崩壊荷重 P_u =</span><span class="v num" id="mc-pu">—</span></span>
+        <span class="rd"><span class="k">仮想仕事式：</span><span class="v" id="mc-eq">—</span></span>
+        <span class="rd"><span class="k">状態：</span><span class="v" id="mc-state">—</span></span>
+      </div>
+
+      <!-- (3) ライブ代入数式：Mp=σy·Zp と Pu=(4 or 8)Mp/L に現在値を代入 -->
+      <div class="formula" style="overflow-x:auto;">
+        <span class="formula-label">live</span>
+        <div id="mech-live1"></div>
+        <div id="mech-live2" style="margin-top:8px;"></div>
+      </div>
+      <div class="legend">
+        <span class="chip"><span class="swatch" style="background:var(--c-load)"></span>荷重 P</span>
+        <span class="chip"><span class="swatch line" style="background:var(--c-undeformed)"></span>変形前（元の梁）</span>
+        <span class="chip"><span class="swatch line" style="background:var(--c-deformed)"></span>崩壊機構（折れ曲がり）</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-moment)"></span>塑性ヒンジ（M_p）</span>
+      </div>
+      <figcaption class="fig-caption">
+        <span class="fig-label">図 3</span>
+        単純梁は中央1ヒンジで $P_u=4M_p/L$、両端固定は両端＋中央の3ヒンジで $P_u=8M_p/L$。
+        固定端の方が 2 倍の荷重に耐える。
+      </figcaption>
+    </figure>
+
+    <!-- ====================== 9) 解き方の手順 ====================== -->
+    <h2>崩壊荷重の求め方の手順</h2>
+    <ol class="steps">
+      <li class="step">
+        <p class="step-title">全塑性モーメント $M_p$ を求める</p>
+        <p>断面ごとに $M_p=\sigma_y Z_p$。矩形なら $Z_p=bh^2/4$。塑性中立軸（面積二等分）まわりで計算する。</p>
+      </li>
+      <li class="step">
+        <p class="step-title">崩壊機構を仮定する</p>
+        <p>不静定次数 $n$ に対し $n+1$ 個の塑性ヒンジを、$M$ が最大になる位置（支点・荷重点）に置く。</p>
+      </li>
+      <li class="step">
+        <p class="step-title">仮想仕事式を立てる</p>
+        <p>ヒンジに微小回転 $\theta$ を与え、$W_\text{外}=\sum P\delta$ と $W_\text{内}=\sum M_p\theta$ を等置して $P_u$ を解く。</p>
+      </li>
+      <li class="step">
+        <p class="step-title">最小の崩壊荷重を採用する</p>
+        <p>複数の機構が考えられる場合、上界定理より<strong>最小の $P_u$</strong> が真の崩壊荷重。梁の対称集中荷重では機構は一つに定まる。</p>
+      </li>
+    </ol>
+
+    <!-- ====================== 10) 演習（quiz） ====================== -->
+    <div class="quiz" id="quiz1">
+      <p class="quiz-q">
+        幅 $b$・高さ $h$ の矩形断面の塑性断面係数 $Z_p$ は？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">$\dfrac{bh^2}{6}$</button>
+        <button class="quiz-opt" type="button" data-correct>$\dfrac{bh^2}{4}$</button>
+        <button class="quiz-opt" type="button">$\dfrac{bh^2}{3}$</button>
+        <button class="quiz-opt" type="button">$\dfrac{bh^3}{12}$</button>
+      </div>
+      <p class="quiz-feedback" id="quiz1-fb"></p>
+    </div>
+
+    <div class="quiz" id="quiz2">
+      <p class="quiz-q">
+        矩形断面の<strong>形状係数</strong> $M_p/M_y$ は？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">1.0</button>
+        <button class="quiz-opt" type="button">1.2</button>
+        <button class="quiz-opt" type="button" data-correct>1.5</button>
+        <button class="quiz-opt" type="button">2.0</button>
+      </div>
+      <p class="quiz-feedback" id="quiz2-fb"></p>
+    </div>
+
+    <div class="quiz" id="quiz3">
+      <p class="quiz-q">
+        スパン $L$ の<strong>単純梁</strong>の中央に集中荷重が載るときの崩壊荷重 $P_u$ は？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">$\dfrac{2M_p}{L}$</button>
+        <button class="quiz-opt" type="button" data-correct>$\dfrac{4M_p}{L}$</button>
+        <button class="quiz-opt" type="button">$\dfrac{6M_p}{L}$</button>
+        <button class="quiz-opt" type="button">$\dfrac{8M_p}{L}$</button>
+      </div>
+      <p class="quiz-feedback" id="quiz3-fb"></p>
+    </div>
+
+    <!-- ====================== 11) まとめ ====================== -->
+    <h2>まとめ</h2>
+    <ul>
+      <li>曲げを増やすと応力分布は<strong>三角形（弾性）→台形（弾塑性）→長方形（全塑性）</strong>へ遷移。縁から降伏し弾性核が縮む。</li>
+      <li>降伏モーメント $M_y=\sigma_y Z$、全塑性モーメント $M_p=\sigma_y Z_p$。矩形は $Z=bh^2/6$、$Z_p=bh^2/4$。</li>
+      <li>形状係数 $f=M_p/M_y=Z_p/Z$。<strong>矩形で 1.5</strong>（降伏後の耐力余力）。</li>
+      <li>全塑性断面は<strong>塑性ヒンジ</strong>（$M_p$ 一定で回転）に化ける。$n$ 次不静定は $n+1$ ヒンジで崩壊。</li>
+      <li>崩壊荷重は<strong>仮想仕事</strong> $\sum P\delta=\sum M_p\theta$ で算定。単純梁中央集中 $P_u=4M_p/L$、両端固定 $8M_p/L$、単純梁等分布 $w_u=8M_p/L^2$。</li>
+    </ul>
+
+  </main>
+
+  <!-- ==========================================================================
+       章スクリプト
+       - 計算は純粋関数に分離（ライブラリ非依存）。
+       - 描画は SV 契約に忠実。未読込・例外でも本文/数式/数値は生かす。
+       ========================================================================== -->
+  <script>
+  (function () {
+    "use strict";
+
+    /* =====================================================================
+       0. モデル定数（矩形断面・鋼）
+       ===================================================================== */
+    var SY = 235;      // 降伏応力 σy [N/mm²]（SS400級）
+    var B  = 100;      // 断面幅 b [mm]
+    var H  = 200;      // 断面高さ h [mm]
+    // 断面係数（mm³）
+    var Z  = B * H * H / 6;   // 弾性断面係数
+    var ZP = B * H * H / 4;   // 塑性断面係数
+    var MY = SY * Z / 1e6;    // 降伏モーメント [kN·m]（N·mm→kN·m: /1e6）
+    var MP = SY * ZP / 1e6;   // 全塑性モーメント [kN·m]
+    var SHAPE = ZP / Z;       // 形状係数 = 1.5
+
+    var Lspan = 6;            // 崩壊メカニズムのスパン [m]
+
+    /* =====================================================================
+       1. 純粋計算関数（検算可能）
+       ===================================================================== */
+
+    // M/My を与え、弾性核比 k=2c/h を返す（弾塑性域）。
+    // M/Mp = 1 - (1/3)k²  ⇒  k = sqrt(3(1 - M/Mp))
+    // 弾性域(M<=My)では断面は全て弾性なので k=1。
+    function coreRatio(mOverMy) {
+      var mOverMp = mOverMy / SHAPE;      // (M/My)/(Mp/My)
+      if (mOverMp <= (1 / SHAPE)) return 1;   // M<=My → 弾性、核=断面全体
+      if (mOverMp >= 1) return 0;             // 全塑性
+      var k2 = 3 * (1 - mOverMp);
+      return Math.sqrt(Math.max(0, k2));
+    }
+
+    // 弾塑性域の状態名。
+    function phaseName(mOverMy) {
+      if (mOverMy < 1 - 1e-6) return "弾性（三角形分布）";
+      if (mOverMy <= 1 + 1e-6) return "降伏開始（三角形・縁が σy に到達＝My）";
+      if (mOverMy < SHAPE - 1e-6) return "弾塑性（台形分布・弾性核あり）";
+      return "全塑性（長方形分布・Mp）";
+    }
+
+    // M-φ: 曲率比 φ/φy から M/Mp を返す（φ/φy>=1）。
+    // 弾性核比 k=2c/h と曲率は k = φy/φ の関係（縁が降伏歪に達した後、
+    // 弾性核の縁で歪=εy を保つため c は φ に反比例）。よって
+    // M/Mp = 1 - (1/3)(φy/φ)²。 φ/φy<=1 は弾性で M/Mp=(φ/φy)/f。
+    function momentFromCurv(phiOverPhiy) {
+      if (phiOverPhiy <= 1) return (phiOverPhiy) / SHAPE;  // 弾性: M/My=φ/φy ⇒ M/Mp=(φ/φy)/f
+      return 1 - (1 / 3) * (1 / (phiOverPhiy * phiOverPhiy));
+    }
+    // 逆: M/My から φ/φy を返す（プロット用）。
+    function curvFromMoment(mOverMy) {
+      if (mOverMy <= 1) return mOverMy;                    // 弾性: φ/φy = M/My
+      var mOverMp = mOverMy / SHAPE;
+      if (mOverMp >= 1 - 1e-9) return 6;                   // 全塑性は曲率∞ → 描画上の上限
+      // 1 - (1/3)(φy/φ)² = M/Mp ⇒ (φy/φ)² = 3(1-M/Mp)
+      var r2 = 3 * (1 - mOverMp);
+      return 1 / Math.sqrt(Math.max(1e-6, r2));
+    }
+
+    // 崩壊荷重 [kN]。type:'simple'→4Mp/L, 'fixed'→8Mp/L
+    function collapseLoad(type) {
+      return (type === "fixed" ? 8 : 4) * MP / Lspan;
+    }
+
+    // 逆: 弾性核比 k=2c/h から M/My を返す（ドラッグでkを動かした際に使用）。
+    // 式(6): M/Mp = 1-(1/3)k²。 M/My = (M/Mp)·f。
+    // k=1(弾性核=全断面)は降伏点 M/My=1。弾性域(M<My)はここでは扱わず、
+    // ドラッグ範囲は弾塑性〜全塑性(k∈[0,1] ⇔ M/My∈[1,1.5])に対応させる。
+    function momentFromCore(k) {
+      k = Math.max(0, Math.min(1, k));
+      var mOverMp = 1 - (1 / 3) * k * k;   // [2/3 , 1]
+      return mOverMp * SHAPE;              // = M/My ∈ [1 , 1.5]
+    }
+    // 汎用フォーマッタ（有効桁を抑えた表示）。
+    function fmt(x, d) { return (Math.round(x * Math.pow(10, d)) / Math.pow(10, d)).toFixed(d); }
+    var RED = "#b91c1c", BLU = "#2563eb";  // 代入値=濃赤, 結果=青
+
+    function svReady() {
+      return (typeof window.SV !== "undefined") && (typeof window.SV.Frame === "function");
+    }
+    var hasSV = svReady();
+
+    function showFallback(svgEl, fbEl) {
+      if (svgEl) svgEl.style.display = "none";
+      if (fbEl) fbEl.hidden = false;
+    }
+
+    /* =====================================================================
+       2. インタラクティブ①：応力分布の遷移
+       ===================================================================== */
+    var stSvg = document.getElementById("stress");
+    var stFb  = document.getElementById("stress-fallback");
+    var mSlider = document.getElementById("mratio");
+    var mValLab = document.getElementById("mratio-val");
+    var stOut = {
+      phase: document.getElementById("st-phase"),
+      my:    document.getElementById("st-my"),
+      mp:    document.getElementById("st-mp"),
+      core:  document.getElementById("st-core"),
+      mval:  document.getElementById("st-mval")
+    };
+    var stLive1 = document.getElementById("stress-live1");
+    var stLive2 = document.getElementById("stress-live2");
+    var stAnim = null;
+    var stCoreDrag = null;   // 弾性核ドラッグハンドル（毎 draw で作り直し）
+
+    // (3) 応力ビューアのライブ数式：式(6)へ現在の k を、Mp=σy·Zp へ定数を代入。
+    function updateStressLive(mOverMy, k, Mval) {
+      if (!stLive1 || !stLive2) return;
+      var mOverMp = mOverMy / SHAPE;
+      // 式(6): M/Mp = 1 - (1/3)k²  に現在の k を代入。
+      var l1 = "\\frac{M}{M_p}=1-\\frac{1}{3}k^2"
+        + "=1-\\frac{1}{3}\\,\\textcolor{" + RED + "}{" + fmt(k, 2) + "}^2"
+        + "=\\textcolor{" + BLU + "}{" + fmt(mOverMp, 3) + "}";
+      // Mp=σy·Zp=σy·bh²/4 に断面定数を代入して数値化し、M=(M/Mp)·Mp を出す。
+      var l2 = "M=\\frac{M}{M_p}\\,M_p"
+        + "=\\textcolor{" + RED + "}{" + fmt(mOverMp, 3) + "}\\cdot\\textcolor{" + RED + "}{" + fmt(MP, 1) + "}"
+        + "=\\textcolor{" + BLU + "}{" + fmt(Mval, 1) + "}\\ \\text{kN}\\!\\cdot\\!\\text{m}"
+        + "\\quad(M_p=\\sigma_y Z_p=\\textcolor{" + RED + "}{" + SY + "}\\cdot\\textcolor{" + RED + "}{" + fmt(ZP / 1e3, 0) + "\\times10^3}\\,\\text{mm}^3)";
+      if (window.SV && SV.mathLive) { SV.mathLive(stLive1, l1); SV.mathLive(stLive2, l2); }
+      else { stLive1.textContent = "M/Mp = " + fmt(mOverMp, 3); stLive2.textContent = "M = " + fmt(Mval, 1) + " kN·m"; }
+    }
+
+    function drawStress() {
+      var mOverMy = parseFloat(mSlider.value);
+      if (!isFinite(mOverMy)) mOverMy = 1;
+      var mOverMp = mOverMy / SHAPE;
+      var k = coreRatio(mOverMy);          // 2c/h in [0,1]
+      var Mval = mOverMy * MY;             // kN·m
+
+      // 数値読み出し（常時更新）
+      mValLab.textContent  = mOverMy.toFixed(2);
+      stOut.phase.textContent = phaseName(mOverMy);
+      stOut.my.textContent = mOverMy.toFixed(2);
+      stOut.mp.textContent = mOverMp.toFixed(2);
+      stOut.core.textContent = k.toFixed(2);
+      stOut.mval.textContent = Mval.toFixed(1) + " kN·m";
+      updateStressLive(mOverMy, k, Mval);      // (3) ライブ数式
+
+      if (!hasSV) return;
+      try {
+        SV.clear(stSvg);
+        // モデル座標: y = 断面高さ方向（-1..+1 で ±h/2）、x は応力方向。
+        // 左半分に断面図、右半分に応力分布。2つの Frame。
+        var VW = 640, VH = 340;
+
+        // --- (A) 断面図（左） ---
+        var fSec = SV.Frame(stSvg, {
+          xDomain: [-1.3, 1.3], yDomain: [-1.35, 1.35],
+          padding: { top: 40, right: VW - 250, bottom: 40, left: 60 },
+          width: VW, height: VH, flipY: true
+        });
+        // 矩形断面
+        var secColorTop = "var(--c-compression-fill)", secColorBot = "var(--c-tension-fill)";
+        // 上半分（圧縮）・下半分（引張）を薄く塗る
+        rectModel(fSec, -0.7, 0, 0.7, 1, "var(--c-compression-fill)");
+        rectModel(fSec, -0.7, -1, 0.7, 0, "var(--c-tension-fill)");
+        // 外形
+        SV.el("rect", {
+          x: fSec.sx(-0.7), y: fSec.sy(1),
+          width: fSec.sx(0.7) - fSec.sx(-0.7),
+          height: fSec.sy(-1) - fSec.sy(1),
+          fill: "none", stroke: "var(--text)", "stroke-width": 2
+        }, fSec.g);
+        // 中立軸
+        SV.el("line", {
+          x1: fSec.sx(-1.0), y1: fSec.sy(0), x2: fSec.sx(1.0), y2: fSec.sy(0),
+          stroke: "var(--text-muted)", "stroke-width": 1.5, "stroke-dasharray": "6 4"
+        }, fSec.g);
+        SV.text(fSec.g, fSec.sx(0), fSec.sy(1.28), "断面 (b×h)", { anchor: "middle", size: 12, weight: 700, color: "--text" });
+        // (4) 中立軸ラベル＋高さ h の寸法（式の記号 h, 中立軸と対応）
+        SV.leader(fSec, 0.7, 0, 1.15, 0, { label: "中立軸 (y=0)", color: "--text-muted", labelAnchor: "start" });
+        // 高さ h の寸法線（左外側）
+        SV.el("line", { x1: fSec.sx(-0.95), y1: fSec.sy(1), x2: fSec.sx(-0.95), y2: fSec.sy(-1),
+          stroke: "var(--text-muted)", "stroke-width": 1 }, fSec.g);
+        SV.text(fSec.g, fSec.sx(-1.05), fSec.sy(0), "h", { anchor: "middle", size: 12, weight: 700, color: "--text", bg: true });
+        // 弾性核の帯（±k → 高さ 2c）を描く：全塑性(k=0)では消える。★kに比例して縮む。
+        if (k > 0.001) {
+          rectModel(fSec, -0.7, -k, 0.7, k, "var(--c-moment-fill)");
+          SV.el("rect", {
+            x: fSec.sx(-0.7), y: fSec.sy(k),
+            width: fSec.sx(0.7) - fSec.sx(-0.7),
+            height: fSec.sy(-k) - fSec.sy(k),
+            fill: "none", stroke: "var(--c-moment)", "stroke-width": 1.5, "stroke-dasharray": "3 3"
+          }, fSec.g);
+          // (4) 弾性核の高さ 2c を式(6)の記号と対応させる引出線
+          SV.leader(fSec, 0, k, 0.95, 0.55, { label: "弾性核 2c (k=" + k.toFixed(2) + ")", color: "--c-moment", labelAnchor: "start" });
+        } else {
+          SV.text(fSec.g, fSec.sx(0), fSec.sy(0) + 4, "弾性核 消滅 (k=0)", { anchor: "middle", size: 10, color: "--c-moment", weight: 700, bg: true });
+        }
+        // (5) 弾性核の上縁 y=+k を掴んで上下ドラッグ → k を変え、M/My を式(6)で更新。
+        // 毎 draw で作り直す（掴みやすい当たり判定つき）。
+        stCoreDrag = SV.dragHandle(fSec, 0.7 + 0.0, Math.max(0.02, k), {
+          color: "--c-moment", label: "2c", axis: "y",
+          bounds: { yMin: 0.0, yMax: 1.0 },
+          onDrag: function (mx, my) {
+            var kk = Math.max(0, Math.min(1, my));
+            var newMoMy = momentFromCore(kk);       // M/My ∈ [1,1.5]
+            mSlider.value = newMoMy.toFixed(3);
+            onMchange();
+          }
+        });
+
+        // --- (B) 応力分布（右） ---
+        var fSt = SV.Frame(stSvg, {
+          xDomain: [-1.3, 1.3], yDomain: [-1.35, 1.35],
+          padding: { top: 40, right: 40, bottom: 40, left: VW - 250, },
+          width: VW, height: VH, flipY: true
+        });
+        // 応力の x 値: 縁の応力振幅を amp（=M/Mp∈[0.67,1]）に比例させる。
+        // ★これで「Mを増やすと応力ブロック(合力面積)が大きくなる」＝magnitudeが視覚化される。
+        //   ・弾性核内(|y|<=k)は線形 s = amp·(y/k)
+        //   ・塑性域(|y|>k)は一定 s = ±amp（＝縁でσyに到達したブロック）
+        //   全塑性(k=0)で全断面が ±amp の長方形、amp=1。降伏点(k=1)で三角形。
+        var amp = Math.max(0.05, mOverMp);   // 0.67〜1.0（見やすさ下限）
+        function stressAt(yy) {
+          var s;
+          if (k < 1e-3) { s = (yy >= 0 ? 1 : -1); }
+          else if (Math.abs(yy) <= k) { s = yy / k; }
+          else { s = (yy > 0 ? 1 : -1); }
+          // 上=圧縮(負x), 下=引張(正x): 応力の作図x = -s。振幅ampを掛けて比例化。
+          return -s * amp;
+        }
+        // ゼロ軸（中立軸）
+        SV.el("line", {
+          x1: fSt.sx(0), y1: fSt.sy(1.05), x2: fSt.sx(0), y2: fSt.sy(-1.05),
+          stroke: "var(--text-muted)", "stroke-width": 1.5
+        }, fSt.g);
+        // σy 到達水準（縁の最大振幅=amp）を破線で示す。ampに比例して左右に動く。
+        SV.el("line", { x1: fSt.sx(-amp), y1: fSt.sy(1.05), x2: fSt.sx(-amp), y2: fSt.sy(-1.05),
+          stroke: "var(--text-faint)", "stroke-width": 1, "stroke-dasharray": "3 4" }, fSt.g);
+        SV.el("line", { x1: fSt.sx(amp), y1: fSt.sy(1.05), x2: fSt.sx(amp), y2: fSt.sy(-1.05),
+          stroke: "var(--text-faint)", "stroke-width": 1, "stroke-dasharray": "3 4" }, fSt.g);
+        // 圧縮側（上, y:0..1）を赤で塗る
+        buildStressFill(fSt, stressAt, 0, 1, "var(--c-compression-fill)", "var(--c-compression)");
+        // 引張側（下, y:-1..0）を青で塗る
+        buildStressFill(fSt, stressAt, -1, 0, "var(--c-tension-fill)", "var(--c-tension)");
+        // ラベル
+        SV.text(fSt.g, fSt.sx(0), fSt.sy(1.28), "応力分布 σ", { anchor: "middle", size: 12, weight: 700, color: "--text" });
+        // (4) ±σy を縁(振幅amp)に引出線で対応。式の σ_y と同色。
+        SV.leader(fSt, -amp, 0.62, -amp - 0.05, 0.95,
+          { label: "−σ_y", color: "--c-compression", labelAnchor: "end" });
+        SV.leader(fSt, amp, -0.62, amp + 0.05, -0.95,
+          { label: "+σ_y", color: "--c-tension", labelAnchor: "start" });
+        // (4) 弾性核 2c（線形部）を右図でも引出線で示す
+        if (k > 0.02) {
+          // 弾性核の上縁は y=+k、そこでの応力は s=-amp（作図x=-amp）。
+          SV.leader(fSt, -amp, k, -amp - 0.05, k + 0.28,
+            { label: "弾性核 2c", color: "--c-moment", labelAnchor: "end" });
+        }
+        SV.text(fSt.g, fSt.sx(0), fSt.sy(-1.28), phaseTag(mOverMy), { anchor: "middle", size: 11, weight: 700, color: "--c-moment", bg: true });
+
+        if (SV.renderMath) SV.renderMath(stSvg);
+      } catch (e) {
+        if (window.console) console.warn("[stress] 描画失敗:", e);
+        hasSV = false; showFallback(stSvg, stFb);
+      }
+    }
+    // 分布形状の短いタグ
+    function phaseTag(mOverMy) {
+      if (mOverMy <= 1 + 1e-6) return "△ 三角形（弾性）";
+      if (mOverMy < SHAPE - 1e-6) return "▱ 台形（弾塑性）";
+      return "▮ 長方形（全塑性）";
+    }
+    // モデル矩形の薄塗り補助
+    function rectModel(f, x0, y0, x1, y1, fill) {
+      var px0 = f.sx(x0), px1 = f.sx(x1), py0 = f.sy(y0), py1 = f.sy(y1);
+      SV.el("rect", {
+        x: Math.min(px0, px1), y: Math.min(py0, py1),
+        width: Math.abs(px1 - px0), height: Math.abs(py1 - py0),
+        fill: fill, stroke: "none"
+      }, f.g);
+    }
+    // 応力分布の塗り（y区間 [ya,yb] を細分し、x=0 基線と stressAt(y) で囲む多角形）
+    function buildStressFill(f, stressAt, ya, yb, fill, stroke) {
+      var N = 40, pts = [];
+      for (var i = 0; i <= N; i++) {
+        var yy = ya + (yb - ya) * i / N;
+        pts.push({ y: yy, s: stressAt(yy) });
+      }
+      // path: 基線(x=0,ya) → 各(s,y) → 基線(x=0,yb) → close
+      var d = "M" + f.sx(0) + "," + f.sy(ya);
+      for (var j = 0; j < pts.length; j++) d += " L" + f.sx(pts[j].s) + "," + f.sy(pts[j].y);
+      d += " L" + f.sx(0) + "," + f.sy(yb) + " Z";
+      SV.el("path", { d: d, fill: fill, stroke: "none" }, f.g);
+      // 外形線
+      var dl = "M" + f.sx(pts[0].s) + "," + f.sy(pts[0].y);
+      for (var kk = 1; kk < pts.length; kk++) dl += " L" + f.sx(pts[kk].s) + "," + f.sy(pts[kk].y);
+      SV.el("path", { d: dl, fill: "none", stroke: stroke, "stroke-width": 2 }, f.g);
+    }
+
+    /* =====================================================================
+       3. インタラクティブ②：M-φ曲線（①と連動）
+       ===================================================================== */
+    var mpSvg = document.getElementById("mphi");
+    var mpFb  = document.getElementById("mphi-fallback");
+    var mpOut = {
+      mp:  document.getElementById("mp-mp"),
+      phi: document.getElementById("mp-phi")
+    };
+
+    function drawMphi() {
+      var mOverMy = parseFloat(mSlider.value);
+      if (!isFinite(mOverMy)) mOverMy = 1;
+      var curPhi = curvFromMoment(mOverMy);     // φ/φy
+      var curMmp = Math.min(1, mOverMy / SHAPE); // M/Mp（頭打ち1）
+
+      mpOut.mp.textContent  = curMmp.toFixed(3);
+      mpOut.phi.textContent = curPhi.toFixed(2);
+
+      if (!hasSV) return;
+      try {
+        SV.clear(mpSvg);
+        var PHIMAX = 6;   // 横軸 φ/φy の描画上限
+        var f = SV.Frame(mpSvg, {
+          xDomain: [0, PHIMAX], yDomain: [0, 1.15],
+          padding: { top: 30, right: 40, bottom: 46, left: 56 },
+          width: 640, height: 320, flipY: true
+        });
+        // 軸
+        SV.el("line", { x1: f.sx(0), y1: f.sy(0), x2: f.sx(PHIMAX), y2: f.sy(0), stroke: "var(--text-muted)", "stroke-width": 1.5 }, f.g);
+        SV.el("line", { x1: f.sx(0), y1: f.sy(0), x2: f.sx(0), y2: f.sy(1.15), stroke: "var(--text-muted)", "stroke-width": 1.5 }, f.g);
+        SV.text(f.g, f.sx(PHIMAX) - 4, f.sy(0) + 20, "φ/φy", { anchor: "end", size: 12, color: "--text-muted" });
+        SV.text(f.g, f.sx(0) + 6, f.sy(1.12), "M/Mp", { anchor: "start", size: 12, color: "--text-muted" });
+
+        // Mp 漸近線 (M/Mp=1)
+        SV.el("line", { x1: f.sx(0), y1: f.sy(1), x2: f.sx(PHIMAX), y2: f.sy(1),
+          stroke: "var(--text-faint)", "stroke-width": 1.2, "stroke-dasharray": "6 5" }, f.g);
+        SV.text(f.g, f.sx(PHIMAX) - 6, f.sy(1) - 6, "Mp", { anchor: "end", size: 11, color: "--text-muted", bg: true });
+        // My 水準 (M/Mp = 1/f = 0.667)
+        var myLevel = 1 / SHAPE;
+        SV.el("line", { x1: f.sx(0), y1: f.sy(myLevel), x2: f.sx(PHIMAX), y2: f.sy(myLevel),
+          stroke: "var(--text-faint)", "stroke-width": 1, "stroke-dasharray": "3 4" }, f.g);
+        SV.text(f.g, f.sx(PHIMAX) - 6, f.sy(myLevel) - 5, "My", { anchor: "end", size: 11, color: "--text-muted", bg: true });
+
+        // M-φ 曲線
+        var curve = [];
+        var STEPS = 120;
+        for (var i = 0; i <= STEPS; i++) {
+          var phi = (PHIMAX) * i / STEPS;
+          var mmp;
+          if (phi <= 1) mmp = phi / SHAPE;      // 弾性: 原点→(1, 1/f)
+          else mmp = momentFromCurv(phi);        // 漸近
+          curve.push({ x: phi, y: mmp });
+        }
+        var d = "M" + f.sx(curve[0].x) + "," + f.sy(curve[0].y);
+        for (var j = 1; j < curve.length; j++) d += " L" + f.sx(curve[j].x) + "," + f.sy(curve[j].y);
+        SV.el("path", { d: d, fill: "none", stroke: "var(--c-moment)", "stroke-width": 2.5, "stroke-linejoin": "round" }, f.g);
+
+        // 降伏点 (1, 1/f)
+        SV.el("circle", { cx: f.sx(1), cy: f.sy(myLevel), r: 3.5, fill: "var(--text-muted)" }, f.g);
+        SV.text(f.g, f.sx(1), f.sy(myLevel) + 16, "降伏", { anchor: "middle", size: 10, color: "--text-muted", bg: true });
+
+        // 現在点
+        var cpx = Math.min(curPhi, PHIMAX);
+        SV.el("circle", { cx: f.sx(cpx), cy: f.sy(curMmp), r: 6, fill: "var(--c-load)", stroke: "#fff", "stroke-width": 2 }, f.g);
+        SV.text(f.g, f.sx(cpx), f.sy(curMmp) - 12,
+          "M/Mp=" + curMmp.toFixed(2), { anchor: "middle", size: 11, color: "--c-load", weight: 700, bg: true });
+
+        if (SV.renderMath) SV.renderMath(mpSvg);
+      } catch (e) {
+        if (window.console) console.warn("[mphi] 描画失敗:", e);
+        hasSV = false; showFallback(mpSvg, mpFb);
+      }
+    }
+
+    /* =====================================================================
+       4. インタラクティブ③：崩壊メカニズム
+       ===================================================================== */
+    var mechSvg = document.getElementById("mech");
+    var mechFb  = document.getElementById("mech-fallback");
+    var pSlider = document.getElementById("pload");
+    var pValLab = document.getElementById("pload-val");
+    var btnSimple = document.getElementById("mech-simple");
+    var btnFixed  = document.getElementById("mech-fixed");
+    var mcOut = {
+      type: document.getElementById("mc-type"),
+      pu:   document.getElementById("mc-pu"),
+      eq:   document.getElementById("mc-eq"),
+      state:document.getElementById("mc-state")
+    };
+    var mechLive1 = document.getElementById("mech-live1");
+    var mechLive2 = document.getElementById("mech-live2");
+    var mechType = "simple";
+    var mechAnim = null;
+    var mechLoadDrag = null;
+
+    // (3) 崩壊メカニズムのライブ数式：Mp=σy·Zp と Pu=(coef)Mp/L に現在値を代入。
+    function updateMechLive(Pu, Pcur, pOverPu) {
+      if (!mechLive1 || !mechLive2) return;
+      var coef = (mechType === "fixed") ? 8 : 4;
+      // Mp=σy·Zp=σy·bh²/4
+      var l1 = "M_p=\\sigma_y Z_p=\\sigma_y\\frac{bh^2}{4}"
+        + "=\\textcolor{" + RED + "}{" + SY + "}\\cdot\\frac{\\textcolor{" + RED + "}{" + B + "}\\cdot\\textcolor{" + RED + "}{" + H + "}^2}{4}"
+        + "=\\textcolor{" + BLU + "}{" + fmt(MP, 1) + "}\\ \\text{kN}\\!\\cdot\\!\\text{m}";
+      // Pu = coef·Mp/L
+      var l2 = "P_u=\\frac{" + coef + "M_p}{L}"
+        + "=\\frac{" + coef + "\\cdot\\textcolor{" + RED + "}{" + fmt(MP, 1) + "}}{\\textcolor{" + RED + "}{" + Lspan + "}}"
+        + "=\\textcolor{" + BLU + "}{" + fmt(Pu, 1) + "}\\ \\text{kN}"
+        + "\\quad(P=\\textcolor{" + RED + "}{" + fmt(pOverPu, 2) + "}\\,P_u=\\textcolor{" + BLU + "}{" + fmt(Pcur, 1) + "}\\ \\text{kN})";
+      if (window.SV && SV.mathLive) { SV.mathLive(mechLive1, l1); SV.mathLive(mechLive2, l2); }
+      else { mechLive1.textContent = "Mp = " + fmt(MP, 1) + " kN·m"; mechLive2.textContent = "Pu = " + fmt(Pu, 1) + " kN"; }
+    }
+
+    function drawMech() {
+      var pOverPu = parseFloat(pSlider.value);
+      if (!isFinite(pOverPu)) pOverPu = 0;
+      var Pu = collapseLoad(mechType);       // kN
+      var Pcur = pOverPu * Pu;
+
+      // 崩壊した後のみ機構が動く（P>=Pu）。到達率で折れ角を出すが、
+      // 崩壊前は弾性たわみ的に小さく、到達後に一気に折れる演出。
+      var reached = pOverPu >= 1 - 1e-9;
+      // 機構角 θ（rad）: ★P/Pu に比例して連続的に増やす（数値だけでなく折れ角＝
+      // たわみが P に比例して深くなるように）。到達後はさらに大きく折れる。
+      var theta;
+      if (pOverPu < 1) theta = 0.30 * pOverPu;                 // 荷重に比例して深くなる
+      else theta = 0.30 + 0.30 * Math.min(1, (pOverPu - 1) / 0.2); // 崩壊後さらに折れる
+
+      // 数値読み出し（常時更新）
+      pValLab.textContent = pOverPu.toFixed(2);
+      mcOut.type.textContent = (mechType === "fixed") ? "両端固定梁" : "単純梁";
+      mcOut.pu.textContent = Pu.toFixed(1) + " kN  ( " + (mechType === "fixed" ? "8M_p/L" : "4M_p/L") + " )";
+      if (mechType === "fixed") {
+        mcOut.eq.textContent = "P·(L/2)θ = Mp·2θ(両端) + Mp·2θ(中央) = 4Mpθ  ⇒  P_u = 8Mp/L";
+      } else {
+        mcOut.eq.textContent = "P·(L/2)θ = Mp·2θ(中央)  ⇒  P_u = 4Mp/L";
+      }
+      mcOut.state.textContent = reached
+        ? "崩壊機構（P ≥ P_u）：ヒンジ回転で崩壊" + (mechType === "fixed" ? "（3ヒンジ）" : "（1ヒンジ）")
+        : "弾性（P = " + Pcur.toFixed(1) + " kN < P_u）";
+      updateMechLive(Pu, Pcur, pOverPu);   // (3) ライブ数式
+
+      if (!hasSV) return;
+      try {
+        SV.clear(mechSvg);
+        var L = Lspan;
+        var f = SV.Frame(mechSvg, {
+          xDomain: [-0.6, L + 0.6], yDomain: [-2.4, 1.6],
+          padding: { top: 30, right: 30, bottom: 40, left: 30 },
+          width: 640, height: 300, flipY: true
+        });
+        // 変形前の梁（灰・破線）
+        SV.member(f, 0, 0, L, 0, { color: "--c-undeformed", dashed: true, width: 2 });
+        // 支点
+        if (mechType === "fixed") {
+          SV.support(f, 0, 0, "fixed");
+          SV.support(f, L, 0, "fixed", { angleDeg: 180 });
+        } else {
+          SV.support(f, 0, 0, "pin");
+          SV.support(f, L, 0, "roller");
+        }
+
+        // 崩壊機構の折れ線（藍）。中央が下がる。δ = (L/2)·tan(θ) ≈ (L/2)θ
+        var delta = (L / 2) * Math.tan(theta);
+        // 中央のたわみ下がりを y 負方向へ
+        var midY = -delta;
+        // 折れ線: (0,端) → (L/2, midY) → (L,端)
+        // 両端固定では端部も回転ヒンジ化するが変位0（角だけ折れる）。折れ線形状は同じ。
+        SV.el("path", {
+          d: "M" + f.sx(0) + "," + f.sy(0) +
+             " L" + f.sx(L / 2) + "," + f.sy(midY) +
+             " L" + f.sx(L) + "," + f.sy(0),
+          fill: "none", stroke: "var(--c-deformed)", "stroke-width": 4,
+          "stroke-linecap": "round", "stroke-linejoin": "round"
+        }, f.g);
+
+        // 塑性ヒンジ（Mp）を描く。中央は常に、固定端は fixed のとき両端に。
+        function plasticHinge(x, y) {
+          SV.el("circle", { cx: f.sx(x), cy: f.sy(y), r: 6,
+            fill: "var(--c-moment)", stroke: "#fff", "stroke-width": 2 }, f.g);
+        }
+        plasticHinge(L / 2, midY);
+        SV.text(f.g, f.sx(L / 2), f.sy(midY) - 12, "塑性ヒンジ Mp",
+          { anchor: "middle", size: 11, color: "--c-moment", weight: 700, bg: true });
+        if (mechType === "fixed") {
+          plasticHinge(0, 0);
+          plasticHinge(L, 0);
+          SV.text(f.g, f.sx(0.4), f.sy(0) + 18, "Mp", { anchor: "start", size: 10, color: "--c-moment", weight: 700, bg: true });
+          SV.text(f.g, f.sx(L - 0.4), f.sy(0) + 18, "Mp", { anchor: "end", size: 10, color: "--c-moment", weight: 700, bg: true });
+        }
+
+        // 中央集中荷重（変形後の梁中央に載る）。★(2)矢印長を P に比例させる（視認クランプ）。
+        var loadLen = Math.max(18, Math.min(70, 8 + pOverPu * 50)); // P/Pu=0→18, =1→58, クランプ70
+        SV.pointLoad(f, L / 2, midY, { mag: Pcur, angleDeg: 90, len: loadLen,
+          label: "P = " + Pcur.toFixed(1) + " kN" });
+
+        // 崩壊角 θ の注記＋崩壊仕上げの表示
+        if (reached) {
+          SV.text(f.g, f.sx(L / 2), f.sy(midY) + 26,
+            "δ = (L/2)θ , 回転 2θ", { anchor: "middle", size: 10, color: "--c-deformed", bg: true });
+        }
+        // 状態バナー
+        SV.text(f.g, f.sx(L / 2), f.sy(1.35),
+          reached ? "▶ 崩壊機構が作動（P ≥ P_u）" : "弾性状態（P < P_u）",
+          { anchor: "middle", size: 12, weight: 700,
+            color: reached ? "--c-load" : "--text-muted", bg: true });
+
+        // (4) スパン寸法 L・たわみ δ を式(10) と対応づけ
+        SV.dimension(f, 0, L, -2.15, "L = " + L + " m");
+        SV.leader(f, L / 2, midY, L / 2 + 1.3, midY - 0.55,
+          { label: "δ = (L/2)θ", color: "--c-deformed", labelAnchor: "start" });
+        // 荷重点の Pu 対応（式 Pu=coef·Mp/L）
+        SV.leader(f, L / 2, 0, L / 2 - 1.4, 0.7,
+          { label: "P_u = " + Pu.toFixed(1) + " kN", color: "--c-load", labelAnchor: "end" });
+
+        // (5) 荷重点(変形後の中央)を掴んで上下ドラッグ → P/Pu を変える。
+        // 下げるほど P が増える（0..1.2）。掴みやすい当たり判定つき。
+        // model y は下がり=負。δ最大(pOverPu=1.2時のtheta)を範囲下限にマップ。
+        var yDeep = -(L / 2) * Math.tan(0.30 + 0.30);   // pOverPu=1.2 相当の最深
+        mechLoadDrag = SV.dragHandle(f, L / 2, midY, {
+          color: "--c-load", label: "P", axis: "y", hitR: 22,
+          bounds: { yMin: yDeep, yMax: 0.0 },
+          onDrag: function (mx, my) {
+            // my(<=0) を P/Pu(0..1.2) に線形マップ。yMax=0→0, yDeep→1.2。
+            var frac = (yDeep === 0) ? 0 : (my / yDeep);   // 0..1
+            var pu = Math.max(0, Math.min(1.2, frac * 1.2));
+            pSlider.value = pu.toFixed(3);
+            drawMech();
+          }
+        });
+
+        if (SV.renderMath) SV.renderMath(mechSvg);
+      } catch (e) {
+        if (window.console) console.warn("[mech] 描画失敗:", e);
+        hasSV = false; showFallback(mechSvg, mechFb);
+      }
+    }
+
+    function setMechType(t) {
+      mechType = t;
+      var isSimple = (t === "simple");
+      btnSimple.setAttribute("aria-pressed", isSimple ? "true" : "false");
+      btnFixed.setAttribute("aria-pressed", isSimple ? "false" : "true");
+      drawMech();
+    }
+
+    /* =====================================================================
+       5. アニメーション（因果を見せる）
+       ===================================================================== */
+    // ①：My→Mp を M/My=1.0→1.5 でスイープ、①②を連動描画。
+    function playStress() {
+      if (stAnim) stAnim.cancel();
+      var from = 1.0, to = SHAPE;   // My→Mp
+      // まず即座に開始点(My=1.0)へジャンプ（同期的に図を変える）。
+      mSlider.value = from.toFixed(3); onMchange();
+      if (typeof SV === "undefined" || !SV.animate) {
+        mSlider.value = String(to); onMchange(); return;
+      }
+      stAnim = SV.animate({
+        duration: 1400, ease: "inOutCubic",
+        onUpdate: function (t, e) {
+          mSlider.value = (from + (to - from) * e).toFixed(3);
+          onMchange();
+        }
+      });
+    }
+    // ③：P/Pu=現在→1.1 へ、崩壊させる。
+    function playMech() {
+      if (mechAnim) mechAnim.cancel();
+      var from = parseFloat(pSlider.value) || 0;
+      var to = 1.1;
+      if (typeof SV === "undefined" || !SV.animate) {
+        pSlider.value = String(to); drawMech(); return;
+      }
+      mechAnim = SV.animate({
+        duration: 1500, ease: "inOutCubic",
+        onUpdate: function (t, e) {
+          pSlider.value = (from + (to - from) * e).toFixed(3);
+          drawMech();
+        }
+      });
+    }
+
+    /* =====================================================================
+       6. イベント配線
+       ===================================================================== */
+    function onMchange() { drawStress(); drawMphi(); }
+
+    if (mSlider) mSlider.addEventListener("input", onMchange);
+    var stPlay = document.getElementById("stress-play");
+    var stReset = document.getElementById("stress-reset");
+    if (stPlay)  stPlay.addEventListener("click", playStress);
+    if (stReset) stReset.addEventListener("click", function () {
+      if (stAnim) stAnim.cancel();
+      mSlider.value = "1.2"; onMchange();   // 初期値へ（アニメ後(1.5)からは可視変化）
+    });
+
+    if (pSlider) pSlider.addEventListener("input", drawMech);
+    if (btnSimple) btnSimple.addEventListener("click", function () { setMechType("simple"); });
+    if (btnFixed)  btnFixed.addEventListener("click", function () { setMechType("fixed"); });
+    var mechPlay = document.getElementById("mech-play");
+    var mechReset = document.getElementById("mech-reset");
+    if (mechPlay)  mechPlay.addEventListener("click", playMech);
+    if (mechReset) mechReset.addEventListener("click", function () {
+      if (mechAnim) mechAnim.cancel();
+      pSlider.value = "0.5"; drawMech();
+    });
+
+    /* =====================================================================
+       7. 初期化
+       ===================================================================== */
+    function init() {
+      hasSV = svReady();
+      if (!hasSV) {
+        showFallback(stSvg, stFb);
+        showFallback(mpSvg, mpFb);
+        showFallback(mechSvg, mechFb);
+      }
+      onMchange();
+      drawMech();
+    }
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", init, { once: true });
+    } else {
+      init();
+    }
+
+    /* =====================================================================
+       8. 演習の採点
+       ===================================================================== */
+    function wireQuiz(quizId, fbId, feedbackCorrect, feedbackWrong) {
+      var quiz = document.getElementById(quizId);
+      if (!quiz) return;
+      var fb = document.getElementById(fbId);
+      quiz.querySelectorAll(".quiz-opt").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          quiz.querySelectorAll(".quiz-opt").forEach(function (b) { b.classList.remove("correct", "wrong"); });
+          var correct = btn.hasAttribute("data-correct");
+          btn.classList.add(correct ? "correct" : "wrong");
+          if (correct) quiz.querySelector(".quiz-opt[data-correct]").classList.add("correct");
+          if (fb) fb.textContent = correct ? feedbackCorrect : feedbackWrong;
+        });
+      });
+    }
+    wireQuiz("quiz1", "quiz1-fb",
+      "正解。塑性中立軸まわりに上下ブロック(面積 bh/2)を図心間距離 h/2 でモーメントすると Mp=σy·bh²/4。ゆえに Zp=bh²/4。（bh²/6 は弾性 Z）",
+      "違う。全塑性では Mp=σy·(bh/2)·(h/2)=σy·bh²/4 なので Zp=bh²/4。bh²/6 は弾性断面係数 Z。");
+    wireQuiz("quiz2", "quiz2-fb",
+      "正解。形状係数 f=Zp/Z=(bh²/4)/(bh²/6)=6/4=1.5。降伏後さらに1.5倍まで耐える。",
+      "違う。矩形は f=Zp/Z=(bh²/4)/(bh²/6)=1.5。H形鋼が約1.1〜1.2。");
+    wireQuiz("quiz3", "quiz3-fb",
+      "正解。中央1ヒンジで P·(L/2)θ=Mp·2θ ⇒ Pu=4Mp/L。両端固定なら 8Mp/L。",
+      "違う。単純梁は中央1ヒンジ。仮想仕事 P·(L/2)θ=Mp·2θ より Pu=4Mp/L。8Mp/L は両端固定。");
+  })();
+  </script>
+
+</body>
+</html>

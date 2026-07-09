@@ -1,0 +1,501 @@
+/* =============================================================
+   構造力学ビジュアル教科書 — 共通デザインシステム (common.css)
+   ビルド不要 / 単一HTML + CDN 方針。全20章で共有する土台。
+   ============================================================= */
+
+/* -------------------------------------------------------------
+   1. デザイントークン (:root CSS変数)
+   ------------------------------------------------------------- */
+:root {
+  /* --- 基本カラー（学術系・落ち着いた配色） --- */
+  --bg:            #fafbfc;   /* ページ背景（ほぼ白） */
+  --bg-elevated:   #ffffff;   /* カード等の面 */
+  --bg-subtle:     #f1f4f8;   /* うっすら区切り */
+  --text:          #1f2933;   /* 本文テキスト */
+  --text-muted:    #52606d;   /* 補助テキスト */
+  --text-faint:    #7b8794;   /* さらに薄い */
+  --border:        #d9e0e8;   /* 枠線 */
+  --border-strong: #b4c0cc;
+
+  /* --- アクセント（藍） --- */
+  --accent:        #2563eb;   /* 主アクセント（藍） */
+  --accent-dark:   #1e40af;
+  --accent-soft:   #dbeafe;   /* 薄い藍の背景 */
+
+  /* --- 意味的カラー（全章で統一・最重要） ---
+     これらは構造力学の量に対応する。章をまたいで絶対に一貫させること。 */
+  --c-tension:      #2563eb;  /* 引張 = 青 */
+  --c-compression: #dc2626;  /* 圧縮 = 赤 */
+  --c-moment:      #7c3aed;  /* 曲げモーメント M図 = 紫/藍系 */
+  --c-shear:       #059669;  /* せん断 Q図 = 緑系 */
+  --c-axial:       #ea580c;  /* 軸力 N図 = 橙系 */
+  --c-load:        #b91c1c;  /* 荷重矢印 = 濃赤 */
+  --c-reaction:    #0d9488;  /* 反力 = 青緑（ティール） */
+  --c-undeformed:  #9aa5b1;  /* 変形前 = 灰 */
+  --c-deformed:    #2563eb;  /* 変形後 = 藍 */
+
+  /* 意味色の薄い塗り（応力図の塗りつぶし等に使用） */
+  --c-tension-fill:      rgba(37, 99, 235, 0.18);
+  --c-compression-fill:  rgba(220, 38, 38, 0.18);
+  --c-moment-fill:       rgba(124, 58, 237, 0.16);
+  --c-shear-fill:        rgba(5, 150, 105, 0.16);
+  --c-axial-fill:        rgba(234, 88, 12, 0.16);
+
+  /* --- コールアウト色 --- */
+  --info:      #2563eb;
+  --info-bg:   #eff6ff;
+  --warn:      #d97706;
+  --warn-bg:   #fffbeb;
+  --key:       #7c3aed;
+  --key-bg:    #f5f3ff;
+  --ok:        #059669;
+  --ok-bg:     #ecfdf5;
+
+  /* --- 余白（スケール） --- */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+  --sp-7: 48px;
+  --sp-8: 64px;
+
+  /* --- 角丸 --- */
+  --r-sm: 6px;
+  --r-md: 10px;
+  --r-lg: 16px;
+  --r-pill: 999px;
+
+  /* --- 影 --- */
+  --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.06), 0 1px 3px rgba(16, 24, 40, 0.08);
+  --shadow-md: 0 2px 6px rgba(16, 24, 40, 0.06), 0 6px 16px rgba(16, 24, 40, 0.08);
+  --shadow-lg: 0 8px 24px rgba(16, 24, 40, 0.12);
+
+  /* --- フォント --- */
+  --font-sans: system-ui, "Hiragino Sans", "Hiragino Kaku Gothic ProN",
+               "Noto Sans JP", Meiryo, sans-serif;
+  --font-mono: "SFMono-Regular", "SF Mono", Menlo, Consolas,
+               "Roboto Mono", "Noto Sans Mono", monospace;
+
+  /* --- レイアウト --- */
+  --col-max: 780px;          /* 本文カラムの読みやすい最大幅 */
+  --header-h: 56px;
+}
+
+/* -------------------------------------------------------------
+   2. ベース / リセット
+   ------------------------------------------------------------- */
+*, *::before, *::after { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.75;
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+h1, h2, h3, h4 { line-height: 1.35; color: var(--text); font-weight: 700; }
+h1 { font-size: 1.9rem; margin: 0 0 var(--sp-4); }
+h2 { font-size: 1.4rem; margin: var(--sp-7) 0 var(--sp-3);
+     padding-bottom: var(--sp-2); border-bottom: 2px solid var(--border); }
+h3 { font-size: 1.15rem; margin: var(--sp-5) 0 var(--sp-2); }
+p  { margin: 0 0 var(--sp-4); }
+
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+code, kbd, samp { font-family: var(--font-mono); font-size: 0.92em; }
+:not(pre) > code {
+  background: var(--bg-subtle);
+  padding: 0.1em 0.4em; border-radius: var(--r-sm);
+}
+
+.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+/* -------------------------------------------------------------
+   3. 章ページ レイアウト（固定ヘッダ + 中央本文カラム）
+   ------------------------------------------------------------- */
+.site-header {
+  position: sticky; top: 0; z-index: 50;
+  height: var(--header-h);
+  display: flex; align-items: center; gap: var(--sp-4);
+  padding: 0 var(--sp-5);
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: saturate(1.4) blur(8px);
+  border-bottom: 1px solid var(--border);
+}
+.site-header .brand {
+  font-weight: 700; font-size: 0.95rem; color: var(--text);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.site-header .brand .ch-no {
+  display: inline-block; margin-right: var(--sp-2);
+  color: var(--accent); font-family: var(--font-mono);
+}
+.site-header nav { margin-left: auto; display: flex; gap: var(--sp-2); }
+.nav-btn {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 6px 12px; border-radius: var(--r-sm);
+  border: 1px solid var(--border); background: var(--bg-elevated);
+  color: var(--text-muted); font-size: 0.85rem; line-height: 1;
+  text-decoration: none; white-space: nowrap;
+}
+.nav-btn:hover { border-color: var(--accent); color: var(--accent); text-decoration: none; }
+.nav-btn[aria-disabled="true"] { opacity: 0.4; pointer-events: none; }
+
+.content {
+  max-width: var(--col-max);
+  margin: 0 auto;
+  padding: var(--sp-6) var(--sp-5) var(--sp-8);
+}
+/* リード文（章導入） */
+.lead { font-size: 1.08rem; color: var(--text-muted); }
+
+/* -------------------------------------------------------------
+   4. 図カード (.figure-card) — 枠・影・キャプション・操作UI領域
+   ------------------------------------------------------------- */
+.figure-card {
+  margin: var(--sp-5) 0;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+.figure-card > figcaption,
+.figure-card .fig-caption {
+  padding: var(--sp-3) var(--sp-4);
+  font-size: 0.9rem; color: var(--text-muted);
+  border-top: 1px solid var(--border);
+  background: var(--bg-subtle);
+}
+.figure-card .fig-caption .fig-label {
+  font-weight: 700; color: var(--text); margin-right: var(--sp-2);
+}
+
+/* インタラクティブ図の描画枠 */
+.sv-panel {
+  position: relative;
+  width: 100%;
+  background:
+    linear-gradient(var(--bg-subtle) 1px, transparent 1px) 0 0 / 100% 24px,
+    var(--bg-elevated);
+  padding: var(--sp-3);
+}
+.sv-panel svg { display: block; width: 100%; height: auto; touch-action: none; }
+
+/* -------------------------------------------------------------
+   5. 操作UI (.sv-controls / .sv-slider / .sv-btn)
+   ------------------------------------------------------------- */
+.sv-controls {
+  display: flex; flex-wrap: wrap; align-items: center;
+  gap: var(--sp-3) var(--sp-4);
+  padding: var(--sp-3) var(--sp-4);
+  border-top: 1px solid var(--border);
+  background: var(--bg-elevated);
+}
+.sv-control {
+  display: flex; flex-direction: column; gap: 4px;
+  min-width: 160px; flex: 1 1 180px;
+}
+.sv-control > label {
+  font-size: 0.8rem; color: var(--text-muted);
+  display: flex; justify-content: space-between; gap: var(--sp-2);
+}
+.sv-control > label .val {
+  font-family: var(--font-mono); color: var(--accent); font-weight: 600;
+}
+
+.sv-slider {
+  -webkit-appearance: none; appearance: none;
+  width: 100%; height: 6px; border-radius: var(--r-pill);
+  background: var(--border); outline: none; cursor: pointer;
+}
+.sv-slider::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none;
+  width: 20px; height: 20px; border-radius: 50%;
+  background: var(--accent); border: 3px solid #fff;
+  box-shadow: var(--shadow-sm); cursor: pointer;
+}
+.sv-slider::-moz-range-thumb {
+  width: 20px; height: 20px; border-radius: 50%;
+  background: var(--accent); border: 3px solid #fff;
+  box-shadow: var(--shadow-sm); cursor: pointer;
+}
+.sv-slider:focus-visible { box-shadow: 0 0 0 3px var(--accent-soft); }
+
+.sv-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 8px 16px; border-radius: var(--r-sm);
+  border: 1px solid var(--accent); background: var(--accent);
+  color: #fff; font-size: 0.88rem; font-weight: 600;
+  cursor: pointer; line-height: 1; min-height: 38px;
+}
+.sv-btn:hover { background: var(--accent-dark); border-color: var(--accent-dark); }
+.sv-btn:active { transform: translateY(1px); }
+.sv-btn.ghost { background: transparent; color: var(--accent); }
+.sv-btn.ghost:hover { background: var(--accent-soft); }
+.sv-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* 読み出し表示（反力・断面力の数値など） */
+.sv-readout {
+  display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4);
+  padding: var(--sp-3) var(--sp-4);
+  font-size: 0.9rem; border-top: 1px solid var(--border);
+  background: var(--bg-subtle);
+}
+.sv-readout .rd { display: inline-flex; align-items: baseline; gap: 6px; }
+.sv-readout .rd .k { color: var(--text-muted); }
+.sv-readout .rd .v { font-family: var(--font-mono); font-weight: 700; }
+
+/* -------------------------------------------------------------
+   6. コールアウト (.callout: info / warn / key)
+   ------------------------------------------------------------- */
+.callout {
+  margin: var(--sp-5) 0; padding: var(--sp-4) var(--sp-4) var(--sp-4) var(--sp-5);
+  border-radius: var(--r-md);
+  border-left: 4px solid var(--info);
+  background: var(--info-bg);
+}
+.callout > .callout-title {
+  font-weight: 700; margin: 0 0 var(--sp-1);
+  display: flex; align-items: center; gap: var(--sp-2);
+}
+.callout > :last-child { margin-bottom: 0; }
+.callout.info { border-color: var(--info); background: var(--info-bg); }
+.callout.warn { border-color: var(--warn); background: var(--warn-bg); }
+.callout.key  { border-color: var(--key);  background: var(--key-bg);  }
+.callout.info .callout-title { color: var(--info); }
+.callout.warn .callout-title { color: var(--warn); }
+.callout.key  .callout-title { color: var(--key);  }
+
+/* -------------------------------------------------------------
+   7. 数式ブロック (.formula) + KaTeX 調整
+   ------------------------------------------------------------- */
+.formula {
+  margin: var(--sp-4) 0; padding: var(--sp-3) var(--sp-4);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border); border-radius: var(--r-md);
+  overflow-x: auto;
+}
+.formula .formula-label {
+  float: right; color: var(--text-faint);
+  font-family: var(--font-mono); font-size: 0.85rem;
+}
+.katex { font-size: 1.05em; }
+.katex-display { margin: 0.4em 0; overflow-x: auto; overflow-y: hidden; }
+
+/* -------------------------------------------------------------
+   8. 手順カード (.step)
+   ------------------------------------------------------------- */
+.steps { counter-reset: step; margin: var(--sp-5) 0; padding: 0; list-style: none; }
+.step {
+  position: relative; counter-increment: step;
+  padding: var(--sp-3) var(--sp-4) var(--sp-3) calc(var(--sp-6) + 10px);
+  margin-bottom: var(--sp-3);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border); border-radius: var(--r-md);
+}
+.step::before {
+  content: counter(step);
+  position: absolute; left: var(--sp-3); top: var(--sp-3);
+  width: 28px; height: 28px; border-radius: 50%;
+  background: var(--accent); color: #fff;
+  font-family: var(--font-mono); font-weight: 700; font-size: 0.9rem;
+  display: flex; align-items: center; justify-content: center;
+}
+.step > .step-title { font-weight: 700; margin: 0 0 var(--sp-1); }
+.step > :last-child { margin-bottom: 0; }
+
+/* -------------------------------------------------------------
+   9. 簡易演習 (.quiz)
+   ------------------------------------------------------------- */
+.quiz {
+  margin: var(--sp-5) 0; padding: var(--sp-4);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong); border-radius: var(--r-md);
+}
+.quiz .quiz-q { font-weight: 700; margin: 0 0 var(--sp-3); }
+.quiz .quiz-options { display: flex; flex-direction: column; gap: var(--sp-2); }
+.quiz .quiz-opt {
+  display: flex; align-items: center; gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--border); border-radius: var(--r-sm);
+  background: var(--bg); cursor: pointer; text-align: left;
+  font: inherit; color: inherit; width: 100%;
+}
+.quiz .quiz-opt:hover { border-color: var(--accent); }
+.quiz .quiz-opt.correct { border-color: var(--ok); background: var(--ok-bg); }
+.quiz .quiz-opt.wrong   { border-color: var(--c-compression); background: #fef2f2; }
+.quiz .quiz-feedback {
+  margin-top: var(--sp-3); font-size: 0.9rem; color: var(--text-muted);
+  min-height: 1.2em;
+}
+
+/* -------------------------------------------------------------
+   10. 凡例 (.legend / チップ)
+   ------------------------------------------------------------- */
+.legend {
+  display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4);
+  padding: var(--sp-3) var(--sp-4);
+  font-size: 0.85rem; color: var(--text-muted);
+  border-top: 1px solid var(--border); background: var(--bg-subtle);
+}
+.legend .chip { display: inline-flex; align-items: center; gap: 6px; }
+.legend .chip .swatch {
+  width: 14px; height: 14px; border-radius: 3px; flex: none;
+  border: 1px solid rgba(0,0,0,0.1);
+}
+.legend .chip .swatch.line { height: 4px; border-radius: 2px; }
+
+/* -------------------------------------------------------------
+   11. index.html（ランディング）用スタイル
+   ------------------------------------------------------------- */
+.hero {
+  padding: var(--sp-8) var(--sp-5) var(--sp-7);
+  text-align: center;
+  background:
+    radial-gradient(1200px 400px at 50% -10%, var(--accent-soft), transparent 70%),
+    var(--bg);
+}
+.hero h1 { font-size: clamp(1.8rem, 5vw, 2.8rem); margin-bottom: var(--sp-3); }
+.hero .sub { font-size: clamp(1rem, 2.4vw, 1.2rem); color: var(--text-muted);
+             max-width: 640px; margin: 0 auto; }
+
+.container { max-width: 1120px; margin: 0 auto; padding: 0 var(--sp-5) var(--sp-8); }
+
+.part { margin-top: var(--sp-7); }
+.part > .part-head {
+  display: flex; align-items: baseline; gap: var(--sp-3);
+  margin-bottom: var(--sp-4);
+}
+.part > .part-head .part-tag {
+  font-family: var(--font-mono); font-size: 0.85rem; font-weight: 700;
+  color: #fff; background: var(--accent);
+  padding: 3px 10px; border-radius: var(--r-pill);
+}
+.part > .part-head h2 { margin: 0; border: none; padding: 0; font-size: 1.25rem; }
+
+.card-grid {
+  display: grid; gap: var(--sp-4);
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+}
+.ch-card {
+  display: flex; flex-direction: column; gap: var(--sp-2);
+  padding: var(--sp-4);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border); border-radius: var(--r-lg);
+  box-shadow: var(--shadow-sm);
+  color: inherit; text-decoration: none;
+  transition: transform .12s ease, box-shadow .12s ease, border-color .12s ease;
+}
+.ch-card:hover {
+  transform: translateY(-2px); box-shadow: var(--shadow-md);
+  border-color: var(--accent); text-decoration: none;
+}
+.ch-card .ch-num {
+  font-family: var(--font-mono); font-weight: 700; font-size: 0.85rem;
+  color: var(--accent);
+}
+.ch-card .ch-title { font-weight: 700; font-size: 1.05rem; }
+.ch-card .ch-desc { font-size: 0.88rem; color: var(--text-muted); flex: 1; }
+.ch-card .ch-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: var(--sp-1); }
+.ch-card .tag {
+  font-size: 0.72rem; color: var(--accent-dark); background: var(--accent-soft);
+  padding: 2px 8px; border-radius: var(--r-pill);
+}
+.ch-card.disabled {
+  opacity: 0.55; pointer-events: none; box-shadow: none;
+  background: var(--bg-subtle);
+}
+.ch-card.disabled .tag { background: var(--bg-subtle); color: var(--text-faint); }
+.ch-card .soon {
+  font-size: 0.72rem; color: var(--text-faint);
+  border: 1px dashed var(--border-strong); border-radius: var(--r-pill);
+  padding: 2px 8px; align-self: flex-start;
+}
+
+.site-footer {
+  text-align: center; color: var(--text-faint); font-size: 0.85rem;
+  padding: var(--sp-6) var(--sp-5); border-top: 1px solid var(--border);
+}
+
+/* -------------------------------------------------------------
+   12. レスポンシブ（スマホ縦積み・タッチ）
+   ------------------------------------------------------------- */
+@media (max-width: 640px) {
+  body { font-size: 15px; }
+  .site-header { padding: 0 var(--sp-3); gap: var(--sp-2); }
+  .site-header .brand { font-size: 0.85rem; }
+  .content { padding: var(--sp-5) var(--sp-4) var(--sp-7); }
+  .container { padding-left: var(--sp-4); padding-right: var(--sp-4); }
+  .sv-control { min-width: 100%; flex-basis: 100%; }
+  .card-grid { grid-template-columns: 1fr; }
+  h1 { font-size: 1.6rem; }
+
+  /* --- 数式: 狭幅で少し縮小し、枠内スクロールに封じ込め（ページは横スクロールしない） --- */
+  .katex { font-size: 0.92em; }
+  .katex-display .katex { font-size: 0.88em; }
+  .formula, .katex-display {
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* --- 表: 必ずスクロール容器化してページ幅を押し広げない --- */
+  .content table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .content th, .content td { padding: var(--sp-1) var(--sp-2); font-size: 0.9em; }
+
+  /* --- 図カード/パネル/SVGがビューポート幅を超えないように --- */
+  .figure-card, .sv-panel, .sv-panel svg { max-width: 100%; }
+  .sv-panel svg { width: 100%; height: auto; }
+  /* 操作UI・読み出し・凡例は縦積み/折返しではみ出しを防ぐ */
+  .sv-controls, .sv-readout, .legend { flex-wrap: wrap; }
+  .sv-readout .rd, .legend .chip { min-width: 0; }
+}
+
+/* --- さらに狭い端末（〜400px）: 余白と式をもう少し詰める --- */
+@media (max-width: 400px) {
+  .content { padding-left: var(--sp-3); padding-right: var(--sp-3); }
+  .container { padding-left: var(--sp-3); padding-right: var(--sp-3); }
+  .katex { font-size: 0.9em; }
+  .katex-display .katex { font-size: 0.85em; }
+  .callout { padding-left: var(--sp-4); }
+}
+
+/* タッチ端末では操作要素を大きく */
+@media (pointer: coarse) {
+  .sv-slider { height: 10px; }
+  .sv-slider::-webkit-slider-thumb { width: 26px; height: 26px; }
+  .sv-slider::-moz-range-thumb { width: 26px; height: 26px; }
+  .nav-btn, .sv-btn { min-height: 44px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
+  html { scroll-behavior: auto; }
+}
+
+/* -------------------------------------------------------------
+   13. 印刷対応（軽く）
+   ------------------------------------------------------------- */
+@media print {
+  :root { --bg: #fff; }
+  .site-header, .sv-controls, .sv-btn, .nav-btn { display: none !important; }
+  body { background: #fff; }
+  .figure-card, .callout, .step, .quiz { break-inside: avoid; box-shadow: none; }
+  a { color: inherit; text-decoration: none; }
+}

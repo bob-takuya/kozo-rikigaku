@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<!-- ============================================================================
+     章テンプレート（完成見本）— これをコピーして各章を書く。
+     ファイル名は chNN_slug.html（例: ch04_section-forces.html）。
+     「▼差し替え」コメントの箇所を各章の内容に置き換えること。
+     骨格（head/ヘッダ/セクション構成）は原則そのまま維持する。
+     ============================================================================ -->
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- ▼差し替え: タイトルは「NN章 章タイトル | 構造力学ビジュアル教科書」 -->
+  <title>◯章 章タイトル | 構造力学ビジュアル教科書</title>
+
+  <!-- KaTeX（数式）: CSS → JS本体 → auto-render の順で読む -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+
+  <!-- 数値計算が必要な章のみ利用（無くても動く）。math.js -->
+  <script defer src="https://cdn.jsdelivr.net/npm/mathjs@13/lib/browser/math.js"></script>
+
+  <!-- 自作アセット（相対パスは ../assets/） -->
+  <link rel="stylesheet" href="../assets/common.css">
+  <script defer src="../assets/structviz.js"></script>
+  <script defer src="../assets/katex-setup.js"></script>
+
+  <!-- デモ固有の微調整のみ（新デザインは作らない） -->
+  <style>
+    /* SVG内テキストの既定。common.css の変数を流用 */
+    #demo text { font-family: var(--font-sans); }
+    /* ライブラリ未読込時のフォールバック表示 */
+    .sv-fallback {
+      margin: var(--sp-3); padding: var(--sp-4);
+      border: 1px dashed var(--border-strong); border-radius: var(--r-md);
+      color: var(--text-muted); font-size: 0.9rem; background: var(--bg-subtle);
+    }
+  </style>
+</head>
+
+<!-- data-katex-auto: 読み込み完了後に本文の $...$ を自動描画（katex-setup.js） -->
+<body data-katex-auto>
+
+  <!-- ==========================================================================
+       サイトヘッダ（固定）
+       ▼差し替え: .ch-no と章タイトル。前章/次章の href（先頭章/最終章は
+       aria-disabled="true" を残す）。
+       ========================================================================== -->
+  <header class="site-header">
+    <div class="brand"><span class="ch-no">◯章</span>章タイトル</div>
+    <nav>
+      <a class="nav-btn" href="../index.html">ホーム</a>
+      <a class="nav-btn" href="chNN_prev.html" aria-disabled="true">← 前章</a>
+      <a class="nav-btn" href="chNN_next.html" aria-disabled="true">次章 →</a>
+    </nav>
+  </header>
+
+  <main class="content">
+
+    <!-- ====================== 1) 導入 ====================== -->
+    <!-- ▼差し替え: h1 は章タイトル、.lead は2〜3文の導入 -->
+    <h1>章タイトル</h1>
+    <p class="lead">
+      この章で学ぶことを1〜2文で。「何が」「どう変わるのを」体感するかを予告する。
+      （見本では単純梁の反力を扱う。）
+    </p>
+
+    <!-- ====================== 2) 理論 ====================== -->
+    <h2>理論</h2>
+    <p>本文。用語の定義や前提を述べる。数式は <code>$ ... $</code> で囲む（インライン）。</p>
+
+    <!-- .formula: ブロック数式。.formula-label は式番号など（任意） -->
+    <div class="formula">
+      <span class="formula-label">(1)</span>
+      <!-- ▼差し替え: 章の中心となる式。$$ でブロック表示 -->
+      $$ \sum V = 0,\quad \sum H = 0,\quad \sum M = 0 $$
+    </div>
+    <p>
+      スパン $L$ の単純梁の左端 $A$ から距離 $a$ に集中荷重 $P$ が載るとき、
+      支点反力は釣り合い3式から次のように求まる。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(2)</span>
+      $$ R_A = \frac{P\,(L-a)}{L},\qquad R_B = \frac{P\,a}{L} $$
+    </div>
+
+    <!-- .callout.key: この章の最重要ポイント。info/warn も使える -->
+    <div class="callout key">
+      <p class="callout-title">要点</p>
+      <!-- ▼差し替え -->
+      <p>反力はモーメントの釣り合い（$\sum M = 0$）から先に片側を求め、
+         残りを鉛直方向の釣り合いで決めるのが定石。</p>
+    </div>
+
+    <!-- ====================== 3) インタラクティブに試す ====================== -->
+    <h2>インタラクティブに試す</h2>
+    <p>スライダーで荷重位置 $a$ を動かすと、反力 $R_A,\,R_B$ が更新される。</p>
+
+    <!-- figure-card: 描画パネル + 操作 + 読み出し + 凡例 + キャプション -->
+    <figure class="figure-card">
+      <!-- 描画枠。svg の viewBox は SV.Frame 側で使う想定 -->
+      <div class="sv-panel">
+        <svg id="demo" viewBox="0 0 640 260" role="img"
+             aria-label="単純梁に集中荷重が載り、反力が表示される図"></svg>
+        <!-- ライブラリ未読込時のみ表示（JSで制御） -->
+        <div id="demo-fallback" class="sv-fallback" hidden>
+          図の描画ライブラリ（structviz.js）を読み込めませんでした。
+          ネットワーク接続とファイルパスを確認してください。数式・本文は表示されます。
+        </div>
+      </div>
+
+      <!-- 操作UI: 荷重位置スライダー -->
+      <div class="sv-controls">
+        <div class="sv-control">
+          <label for="pos">荷重位置 a <span class="val" id="pos-val">3.0 m</span></label>
+          <input class="sv-slider" type="range" id="pos"
+                 min="0" max="6" step="0.1" value="3">
+        </div>
+        <button class="sv-btn ghost" id="reset" type="button">中央に戻す</button>
+      </div>
+
+      <!-- 読み出し: 反力の数値 -->
+      <div class="sv-readout">
+        <span class="rd"><span class="k">R_A =</span><span class="v num" id="ra">—</span></span>
+        <span class="rd"><span class="k">R_B =</span><span class="v num" id="rb">—</span></span>
+        <span class="rd"><span class="k">P =</span><span class="v num">10.0 kN</span></span>
+        <span class="rd"><span class="k">L =</span><span class="v num">6.0 m</span></span>
+      </div>
+
+      <!-- 凡例: 意味色は README のカラー規約に従う -->
+      <div class="legend">
+        <span class="chip"><span class="swatch" style="background:var(--c-load)"></span>荷重 P</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-reaction)"></span>反力 R</span>
+        <span class="chip"><span class="swatch line" style="background:var(--text)"></span>梁</span>
+      </div>
+
+      <figcaption class="fig-caption">
+        <span class="fig-label">図 1</span>
+        荷重位置を動かすと反力がリアルタイムに変化する。<!-- ▼差し替え -->
+      </figcaption>
+    </figure>
+
+    <!-- ====================== 4) 解き方の手順 ====================== -->
+    <h2>解き方の手順</h2>
+    <ol class="steps">
+      <li class="step">
+        <p class="step-title">支点を反力に置き換える</p>
+        <!-- ▼差し替え -->
+        <p>ピンは水平・鉛直の2成分、ローラは1成分。未知反力を図示する。</p>
+      </li>
+      <li class="step">
+        <p class="step-title">モーメントの釣り合いで片側を解く</p>
+        <p>$B$ 点まわりで $\sum M_B = 0$ を立て、$R_A = P(L-a)/L$ を得る。</p>
+      </li>
+      <li class="step">
+        <p class="step-title">鉛直の釣り合いで残りを解く</p>
+        <p>$\sum V = 0$ から $R_B = P - R_A = P\,a/L$。</p>
+      </li>
+    </ol>
+
+    <!-- ====================== 5) 演習（quiz） ====================== -->
+    <div class="quiz" id="quiz">
+      <!-- ▼差し替え: 設問と選択肢。正解の .quiz-opt に data-correct を付ける -->
+      <p class="quiz-q">
+        荷重 $P$ を右端 $B$ に近づける（$a$ を大きくする）と、反力 $R_A$ はどうなる？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">大きくなる</button>
+        <button class="quiz-opt" type="button" data-correct>小さくなる</button>
+        <button class="quiz-opt" type="button">変わらない</button>
+      </div>
+      <p class="quiz-feedback" id="quiz-fb"></p>
+    </div>
+
+    <!-- ====================== 6) まとめ ====================== -->
+    <h2>まとめ</h2>
+    <ul>
+      <!-- ▼差し替え -->
+      <li>反力はまず $\sum M = 0$ で片側、次に $\sum V = 0$ で残りを求める。</li>
+      <li>荷重が支点に近いほど、その支点の反力が大きくなる。</li>
+      <li>単純梁の反力は $R_A = P(L-a)/L,\; R_B = P a/L$。</li>
+    </ul>
+
+  </main>
+
+  <!-- ==========================================================================
+       章スクリプト: 最小デモ（SV 契約に忠実）。
+       structviz.js が未完成／未読込でも例外で本文が壊れないよう全体を守る。
+       ========================================================================== -->
+  <script>
+  (function () {
+    "use strict";
+
+    // --- 定数（この章のモデル） ---
+    var L = 6;      // スパン [m]
+    var P = 10;     // 集中荷重 [kN]
+
+    // --- DOM 参照 ---
+    var svg      = document.getElementById("demo");
+    var fallback = document.getElementById("demo-fallback");
+    var slider   = document.getElementById("pos");
+    var posVal   = document.getElementById("pos-val");
+    var raOut    = document.getElementById("ra");
+    var rbOut    = document.getElementById("rb");
+    var resetBtn = document.getElementById("reset");
+
+    // --- SV（描画ライブラリ）の有無を判定 ---
+    var hasSV = (typeof window.SV !== "undefined") && (typeof window.SV.Frame === "function");
+
+    // frame はライブラリがあるときだけ生成
+    var frame = null;
+
+    // 物理: 反力計算（純粋関数。ライブラリ非依存でテストしやすい）
+    function reactions(a) {
+      return { RA: P * (L - a) / L, RB: P * a / L };
+    }
+
+    // 描画（SV 契約に従う）。ライブラリが無ければ何もしない。
+    function draw(a) {
+      var r = reactions(a);
+
+      // --- 数値の読み出しは常に更新（ライブラリ有無に関わらず） ---
+      posVal.textContent = a.toFixed(1) + " m";
+      raOut.textContent  = r.RA.toFixed(2) + " kN";
+      rbOut.textContent  = r.RB.toFixed(2) + " kN";
+
+      if (!hasSV) return;
+
+      try {
+        // 座標系: x=0..L[m], y は少し余白。flipY で上を正に。
+        var f = SV.Frame(svg, {
+          xDomain: [-0.5, L + 0.5],
+          yDomain: [-1.5, 2.5],
+          padding: 24,
+          flipY: true
+        });
+
+        // 梁（部材）: A(0,0)–B(L,0)
+        SV.member(f, 0, 0, L, 0);
+
+        // 支点: 左=ピン, 右=ローラ
+        SV.support(f, 0, 0, "pin");
+        SV.support(f, L, 0, "roller");
+
+        // 集中荷重 P（下向き）: 意味色 c-load は structviz 側の既定に従う想定
+        SV.pointLoad(f, a, 0, { mag: P, angleDeg: -90, label: "P" });
+
+        // 反力矢印（上向き）: comp:'V'、大きさは計算値
+        SV.reaction(f, 0, 0, { comp: "V", dir: 1, label: "R_A", mag: r.RA });
+        SV.reaction(f, L, 0, { comp: "V", dir: 1, label: "R_B", mag: r.RB });
+
+        // 寸法線（スパン）
+        SV.dimension(f, 0, L, -1, "L = " + L + " m");
+
+        // SVG内に $...$ を書いた場合の数式描画（任意）
+        if (SV.renderMath) SV.renderMath(svg);
+      } catch (e) {
+        // 描画で落ちても本文は生かす
+        if (window.console) console.warn("[demo] 描画に失敗:", e);
+        hasSV = false;
+        showFallback();
+      }
+    }
+
+    function showFallback() {
+      if (svg) svg.style.display = "none";
+      if (fallback) fallback.hidden = false;
+    }
+
+    // --- イベント配線 ---
+    if (slider) {
+      slider.addEventListener("input", function () {
+        draw(parseFloat(slider.value));
+      });
+    }
+    if (resetBtn) {
+      resetBtn.addEventListener("click", function () {
+        slider.value = "3";
+        draw(3);
+      });
+    }
+
+    // --- 初期描画 ---
+    // structviz.js は defer 読込なので、DOM 構築後に走るこのスクリプトの
+    // 時点で読み込み済みのはず。ダメならフォールバック表示。
+    function init() {
+      hasSV = (typeof window.SV !== "undefined") && (typeof window.SV.Frame === "function");
+      if (!hasSV) showFallback();
+      draw(parseFloat(slider ? slider.value : "3"));
+    }
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", init, { once: true });
+    } else {
+      init();
+    }
+
+    // --- 演習の採点（正解ボタンに .correct、誤答に .wrong を付与） ---
+    var quiz = document.getElementById("quiz");
+    if (quiz) {
+      var fb = document.getElementById("quiz-fb");
+      quiz.querySelectorAll(".quiz-opt").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var correct = btn.hasAttribute("data-correct");
+          btn.classList.add(correct ? "correct" : "wrong");
+          if (fb) {
+            fb.textContent = correct
+              ? "正解。a が大きい＝荷重が B 寄りなので R_A は P(L-a)/L で小さくなる。"
+              : "もう一度。R_A = P(L-a)/L を見ると a が増えると分子が減る。";
+          }
+        });
+      });
+    }
+  })();
+  </script>
+
+</body>
+</html>

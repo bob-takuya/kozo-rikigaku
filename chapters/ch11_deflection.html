@@ -1,0 +1,1041 @@
+<!DOCTYPE html>
+<!-- ============================================================================
+     第11章 はりのたわみ（弾性曲線・二重積分・モールの定理）
+     旗艦章。共通基盤（common.css / structviz.js / katex-setup.js）の上に構築。
+     符号規約: たわみ y は「下向きを正」。よって d^2y/dx^2 = -M/EI。
+     ============================================================================ -->
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>11章 はりのたわみ | 構造力学ビジュアル教科書</title>
+
+  <!-- KaTeX（数式）: CSS → JS本体 → auto-render の順で読む -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+
+  <!-- 自作アセット（相対パスは ../assets/） -->
+  <link rel="stylesheet" href="../assets/common.css">
+  <script defer src="../assets/structviz.js"></script>
+  <script defer src="../assets/katex-setup.js"></script>
+
+  <!-- デモ固有の微調整のみ（新デザインは作らない） -->
+  <style>
+    .sv-panel svg text { font-family: var(--font-sans); }
+    /* ライブラリ未読込時のフォールバック表示 */
+    .sv-fallback {
+      margin: var(--sp-3); padding: var(--sp-4);
+      border: 1px dashed var(--border-strong); border-radius: var(--r-md);
+      color: var(--text-muted); font-size: 0.9rem; background: var(--bg-subtle);
+    }
+    /* トグル（セグメント）ボタン群 */
+    .seg {
+      display: inline-flex; flex-wrap: wrap; gap: 2px;
+      padding: 3px; border-radius: var(--r-sm);
+      background: var(--bg-subtle); border: 1px solid var(--border);
+    }
+    .seg button {
+      appearance: none; border: none; cursor: pointer;
+      padding: 6px 12px; border-radius: 4px; min-height: 34px;
+      font: inherit; font-size: 0.85rem; color: var(--text-muted);
+      background: transparent; line-height: 1;
+    }
+    .seg button[aria-pressed="true"] {
+      background: var(--bg-elevated); color: var(--accent);
+      font-weight: 700; box-shadow: var(--shadow-sm);
+    }
+    .seg button:hover:not([aria-pressed="true"]) { color: var(--text); }
+    .seg-label { font-size: 0.8rem; color: var(--text-muted); margin-bottom: 4px; display: block; }
+    .seg-group { display: flex; flex-direction: column; gap: 4px; }
+    /* 早見表 */
+    table.ref { width: 100%; border-collapse: collapse; margin: var(--sp-4) 0; font-size: 0.92rem; }
+    table.ref th, table.ref td {
+      border: 1px solid var(--border); padding: var(--sp-2) var(--sp-3); text-align: left;
+    }
+    table.ref thead th { background: var(--bg-subtle); font-size: 0.85rem; }
+    table.ref td.c { text-align: center; }
+    table.ref tbody th { background: var(--bg-elevated); font-weight: 700; white-space: nowrap; }
+    /* 連鎖デモの現在ステップ表示 */
+    .chain-status {
+      font-size: 0.9rem; color: var(--text-muted);
+      padding: var(--sp-2) var(--sp-4); background: var(--bg-subtle);
+      border-top: 1px solid var(--border);
+    }
+    .chain-status b { color: var(--accent); }
+    @media (pointer: coarse) { .seg button { min-height: 44px; } }
+  </style>
+</head>
+
+<!-- data-katex-auto: 読み込み完了後に本文の $...$ を自動描画（katex-setup.js） -->
+<body data-katex-auto>
+
+  <!-- ==========================================================================
+       サイトヘッダ（固定）
+       ========================================================================== -->
+  <header class="site-header">
+    <div class="brand"><span class="ch-no">11章</span>はりのたわみ</div>
+    <nav>
+      <a class="nav-btn" href="../index.html">ホーム</a>
+      <a class="nav-btn" href="ch10_bending-shear-stress.html">← 前章</a>
+      <a class="nav-btn" href="ch12_virtual-work.html">次章 →</a>
+    </nav>
+  </header>
+
+  <main class="content">
+
+    <!-- ====================== 1) 導入 ====================== -->
+    <h1>はりのたわみ — 弾性曲線・二重積分・モールの定理</h1>
+    <p class="lead">
+      前章までで、荷重から曲げモーメント $M$ や応力 $\sigma=M/Z$ が求まるようになった。
+      では梁は「どれだけ曲がる」のか。この章では $M$ 図から梁の変形（たわみ $y$・たわみ角 $\theta$）を
+      求める方法を学ぶ。鍵になるのは<strong>曲げ剛性 $EI$</strong>。同じ荷重でも $EI$ が大きいほど変形は小さい。
+      スライダーで $EI$ を変え、たわみ曲線が伸び縮みするのを体感しよう。
+    </p>
+
+    <!-- ====================== 2) 理論: 弾性曲線の微分方程式 ====================== -->
+    <h2>理論①：弾性曲線の微分方程式を第一原理から導く</h2>
+    <p>
+      結果式 $1/\rho=M/EI$ をいきなり暗記するのではなく、
+      <strong>「曲げで断面はどれだけ回転するか」</strong>から積み上げて導く。
+      前提を先に固定する。① 平面保持の仮定（Bernoulli–Euler：変形前に平面だった断面は変形後も平面）、
+      ② 材料は線形弾性 $\sigma=E\varepsilon$、③ 微小変形（たわみ角 $\theta\ll 1$）。
+    </p>
+
+    <p><strong>ステップ1：曲率とひずみの関係。</strong>
+      梁の微小要素 $dx$ が曲率半径 $\rho$（中立軸）で曲がると、中立軸から距離 $y_s$（断面内座標）
+      にある繊維は、その半径が $\rho+y_s$ になる。よって元の長さ $dx=\rho\,d\phi$ に対し、
+      その繊維の伸びたあとの長さは $(\rho+y_s)\,d\phi$。ひずみは
+    </p>
+    <div class="formula">
+      <span class="formula-label">(1a)</span>
+      $$ \varepsilon(y_s)=\frac{(\rho+y_s)\,d\phi-\rho\,d\phi}{\rho\,d\phi}=\frac{y_s}{\rho} $$
+    </div>
+    <p>中立軸からの距離 $y_s$ に比例してひずみが増える、という平面保持の帰結である。</p>
+
+    <p><strong>ステップ2：応力と内部モーメント。</strong>
+      フックの法則より $\sigma=E\varepsilon=E\,y_s/\rho$。断面に働く応力の $y_s$ まわりのモーメント総和が、
+      その断面の曲げモーメント $M$ に等しい：
+    </p>
+    <div class="formula">
+      <span class="formula-label">(1b)</span>
+      $$ M=\int_A \sigma\, y_s\,dA=\int_A \frac{E\,y_s}{\rho}\,y_s\,dA=\frac{E}{\rho}\int_A y_s^{\,2}\,dA=\frac{E\,I}{\rho} $$
+    </div>
+    <p>
+      ここで $\displaystyle I=\int_A y_s^{\,2}\,dA$ は<strong>断面二次モーメント</strong>。これを $1/\rho$ について解くと、
+      材料力学の基本関係が得られる。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(1)</span>
+      $$ \boxed{\ \frac{1}{\rho}=\frac{M}{EI}\ } $$
+    </div>
+
+    <p><strong>ステップ3：曲率を $y(x)$ で表す（微小変形近似）。</strong>
+      弾性曲線 $y(x)$ の厳密な曲率は
+      $\dfrac{1}{\rho}=\dfrac{|\,y''\,|}{\left(1+y'^{\,2}\right)^{3/2}}$。
+      微小変形では傾き $y'=\theta$ が小さく $y'^{\,2}\ll 1$ なので分母は $1$ とみなせ、
+      $\dfrac{1}{\rho}\approx\left|\dfrac{d^2y}{dx^2}\right|$。
+      符号まで含めると、本教材の<strong>たわみ $y$ 下向き正</strong>の座標では $M>0$（下に凸）のとき $y''<0$ なので、
+      式(1)は負号付きで
+    </p>
+    <div class="formula">
+      <span class="formula-label">(2)</span>
+      $$ \boxed{\ \frac{d^2 y}{dx^2}=-\,\frac{M(x)}{EI}\ } $$
+    </div>
+    <p>これが<strong>弾性曲線の微分方程式（EI たわみ方程式）</strong>。式(1)の幾何(曲率)と力学(モーメント)が、式(2)で座標 $x$ の微分方程式に翻訳された。</p>
+    <div class="callout warn">
+      <p class="callout-title">符号の約束（本教材で一貫）</p>
+      <p>
+        $x$：梁に沿う座標（右向き正）、$y$：たわみ（<strong>下向き正</strong>）、$\theta=\dfrac{dy}{dx}$：たわみ角。
+        下に凸（サギング、$M>0$）のとき梁は下に膨らむが $\dfrac{d^2y}{dx^2}<0$ となるため、式(2)の右辺には負号が付く。
+        以降の数値・図はすべてこの規約で表示する。
+      </p>
+    </div>
+    <div class="callout key">
+      <p class="callout-title">要点：$EI$ が変形を支配する</p>
+      <p>
+        $EI$ を<strong>曲げ剛性</strong>と呼ぶ。式(2)の分母にあるので、
+        <strong>$EI$ が大きいほど同じ $M$ に対する曲率が小さく、変形しにくい</strong>。
+        断面を大きく（$I$ 大）したり硬い材料（$E$ 大）にすると、たわみは反比例して小さくなる。
+      </p>
+    </div>
+
+    <!-- ====================== 3) 理論: 二重積分法 ====================== -->
+    <h2>理論②：二重積分法</h2>
+    <p>
+      式(2)は $M(x)$ が分かれば $y$ を求める常微分方程式である。両辺を $x$ で
+      <strong>2回積分</strong>すればたわみ $y$ が得られる。1回積分でたわみ角 $\theta$、
+      もう1回でたわみ $y$ になる、という「積み上げ」が二重積分法の核心である。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(3)</span>
+      $$ EI\,\theta(x) = EI\frac{dy}{dx} = -\!\int M(x)\,dx + C_1 $$
+    </div>
+    <div class="formula">
+      <span class="formula-label">(4)</span>
+      $$ EI\,y(x) = -\!\iint M(x)\,dx\,dx + C_1 x + C_2 $$
+    </div>
+    <p>
+      積分定数 $C_1,\,C_2$ は<strong>境界条件</strong>で決める。代表的な条件は次の通り。
+    </p>
+    <ol class="steps">
+      <li class="step">
+        <p class="step-title">$M(x)$ を立式する</p>
+        <p>反力を求め、区間ごとに曲げモーメント $M(x)$ を $x$ の関数で表す。荷重が変わる点で区間を分ける。</p>
+      </li>
+      <li class="step">
+        <p class="step-title">2回積分して $\theta,\,y$ の一般形を得る</p>
+        <p>式(3)(4)のように積分し、未知定数 $C_1,\,C_2$（区間ごと）を含む一般解を作る。</p>
+      </li>
+      <li class="step">
+        <p class="step-title">境界条件・連続条件で定数を決定する</p>
+        <p>
+          単純支点：$y=0$。固定端：$y=0$ かつ $\theta=0$。区間の境目：$\theta$ と $y$ が連続。
+          これらを連立して $C_1,\,C_2$ を求めれば、たわみ曲線が確定する。
+        </p>
+      </li>
+    </ol>
+
+    <div class="callout key">
+      <p class="callout-title">導出の実演：単純梁・中央集中 $P$ で $\delta_{\max}=\dfrac{PL^3}{48EI}$ を最後まで導く</p>
+      <p>
+        図1で使う閉形式が「どこから来るか」を、二重積分法で通しで導く。
+        対称なので左半分 $0\le x\le L/2$ だけ扱う。反力は左右対称で
+        $R_A=R_B=\dfrac{P}{2}$。左半分の曲げモーメントは
+      </p>
+      <div class="formula">
+        <span class="formula-label">(5)</span>
+        $$ M(x)=R_A\,x=\frac{P}{2}\,x \qquad\left(0\le x\le \tfrac{L}{2}\right) $$
+      </div>
+      <p>これを式(2)へ代入し、1回積分して $\theta$、もう1回積分して $y$ を得る。</p>
+      <div class="formula">
+        <span class="formula-label">(6)</span>
+        $$ EI\,\frac{d^2y}{dx^2}=-M(x)=-\frac{P}{2}x $$
+      </div>
+      <div class="formula">
+        <span class="formula-label">(7)</span>
+        $$ EI\,\theta(x)=EI\,\frac{dy}{dx}=-\frac{P}{4}x^{2}+C_1 $$
+      </div>
+      <div class="formula">
+        <span class="formula-label">(8)</span>
+        $$ EI\,y(x)=-\frac{P}{12}x^{3}+C_1 x+C_2 $$
+      </div>
+      <p>
+        <strong>境界条件で $C_1,C_2$ を決める。</strong>
+        ① 左支点で $y(0)=0$ → 式(8)に $x=0$ を入れて $C_2=0$。
+        ② 中央 $x=L/2$ は対称点なので接線が水平、すなわち $\theta(L/2)=0$。式(7)へ入れて
+      </p>
+      <div class="formula">
+        <span class="formula-label">(9)</span>
+        $$ 0=-\frac{P}{4}\left(\frac{L}{2}\right)^{2}+C_1 \;\Longrightarrow\; C_1=\frac{PL^{2}}{16} $$
+      </div>
+      <p>これらを式(8)に戻すと、左半分のたわみ曲線が確定する。</p>
+      <div class="formula">
+        <span class="formula-label">(10)</span>
+        $$ y(x)=\frac{1}{EI}\left(-\frac{P}{12}x^{3}+\frac{PL^{2}}{16}x\right)=\frac{P\,x\,(3L^{2}-4x^{2})}{48EI} $$
+      </div>
+      <p>
+        最大たわみは対称の中央 $x=L/2$。式(10)へ代入して整理すると
+      </p>
+      <div class="formula">
+        <span class="formula-label">(11)</span>
+        $$ \delta_{\max}=y\!\left(\tfrac{L}{2}\right)=\frac{P\cdot\frac{L}{2}\left(3L^{2}-4\cdot\frac{L^{2}}{4}\right)}{48EI}=\frac{P\cdot\frac{L}{2}\cdot 2L^{2}}{48EI}=\boxed{\ \frac{PL^{3}}{48EI}\ } $$
+      </div>
+      <p>
+        端部たわみ角は式(7)で $x=0$：$\theta(0)=C_1/EI=\dfrac{PL^{2}}{16EI}$。
+        この $y(x),\ \delta_{\max},\ \theta$ が、下の図1が描いている理論解そのものである。
+        他の3ケース（等分布・片持梁）も同じ手順で導けて、結果は早見表にまとめてある。
+      </p>
+    </div>
+
+    <!-- ====================== 4) インタラクティブ①: たわみ曲線ビューア ====================== -->
+    <h2>インタラクティブ①：たわみ曲線ビューア</h2>
+    <p>
+      支持条件と荷重を切り替え、荷重の大きさと剛性 $EI$ をスライダーで変えてみよう。
+      灰の直線が<strong>変形前</strong>、藍の曲線が<strong>変形後（たわみ曲線）</strong>。
+      $EI$ を下げると同じ荷重で大きくたわむ。表示の変形は見やすさのため誇張しているが、
+      読み出しの $\delta_{\max}$・$\theta$ は<strong>実スケールの正しい値</strong>である。
+    </p>
+
+    <figure class="figure-card">
+      <div class="sv-panel">
+        <svg id="fig1" viewBox="0 0 720 300" role="img"
+             aria-label="梁のたわみ曲線。変形前の直線とたわみ曲線を重ねて表示し、最大たわみとたわみ角を示す図"></svg>
+        <div id="fig1-fallback" class="sv-fallback" hidden>
+          図の描画ライブラリ（structviz.js）を読み込めませんでした。数式・本文・数値は表示されます。
+        </div>
+      </div>
+
+      <div class="sv-controls">
+        <div class="sv-control" style="flex-basis:100%;">
+          <span class="seg-label">支持条件</span>
+          <div class="seg" id="seg-support" role="group" aria-label="支持条件の選択">
+            <button type="button" data-val="simple" aria-pressed="true">単純梁</button>
+            <button type="button" data-val="cantilever" aria-pressed="false">片持梁</button>
+          </div>
+        </div>
+        <div class="sv-control" style="flex-basis:100%;">
+          <span class="seg-label">荷重の種類</span>
+          <div class="seg" id="seg-load" role="group" aria-label="荷重の選択">
+            <button type="button" data-val="point" aria-pressed="true">集中荷重</button>
+            <button type="button" data-val="udl" aria-pressed="false">等分布荷重</button>
+          </div>
+        </div>
+        <div class="sv-control">
+          <label for="mag">荷重の大きさ <span class="val" id="mag-val">10 kN</span></label>
+          <input class="sv-slider" type="range" id="mag" min="2" max="30" step="1" value="10">
+        </div>
+        <div class="sv-control">
+          <label for="ei">曲げ剛性 EI <span class="val" id="ei-val">20000 kN·m²</span></label>
+          <input class="sv-slider" type="range" id="ei" min="5000" max="60000" step="1000" value="20000">
+        </div>
+        <button class="sv-btn" id="animate" type="button">変形アニメ ▶</button>
+      </div>
+
+      <div class="sv-readout">
+        <span class="rd"><span class="k" id="mag-k">P =</span><span class="v num" id="rd-mag">10 kN</span></span>
+        <span class="rd"><span class="k">L =</span><span class="v num">6.0 m</span></span>
+        <span class="rd"><span class="k">EI =</span><span class="v num" id="rd-ei">20000 kN·m²</span></span>
+        <span class="rd"><span class="k">δ_max =</span><span class="v num" id="rd-delta">—</span></span>
+        <span class="rd"><span class="k">θ =</span><span class="v num" id="rd-theta">—</span></span>
+      </div>
+
+      <!-- (3) ライブ代入数式：スライダー操作に追従して δ を数値で描き直す -->
+      <div class="mathlive-wrap" style="padding:var(--sp-3) var(--sp-4); border-top:1px solid var(--border); background:var(--bg-subtle); overflow-x:auto;">
+        <div class="seg-label" style="margin-bottom:6px;">ライブ代入（現在のスライダー値を式に代入）</div>
+        <div id="live-delta" style="min-height:2.2em;">δ = PL³/48EI = …</div>
+        <div id="live-theta" style="min-height:2.0em; margin-top:6px;">θ = PL²/16EI = …</div>
+        <p style="font-size:0.78rem; color:var(--text-muted); margin:6px 0 0;">
+          <span style="color:#b91c1c; font-weight:700;">赤字</span>＝代入した現在値、
+          <span style="color:#2563eb; font-weight:700;">青字</span>＝計算結果。スライダーを動かすと各数値と結果が変わる。
+        </p>
+      </div>
+
+      <div class="legend">
+        <span class="chip"><span class="swatch line" style="background:var(--c-undeformed)"></span>変形前（直線）</span>
+        <span class="chip"><span class="swatch line" style="background:var(--c-deformed)"></span>変形後（たわみ曲線）・$\delta_{\max}$</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-load)"></span>荷重 $P/w$</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-reaction)"></span>反力 $R_A,R_B$・$\theta$</span>
+      </div>
+
+      <figcaption class="fig-caption">
+        <span class="fig-label">図 1</span>
+        支持条件・荷重を切り替え、大きさと $EI$ を動かすと、たわみ曲線と $\delta_{\max}$・$\theta$ が即座に更新される。
+        <strong>荷重を増やすと荷重矢印もたわみ曲線の深さも比例して伸びる</strong>（同一ケール内で δ に比例。極端値のみ枠内へクランプ、数値は実スケール）。
+        図中の $L$（寸法線）・$P/w$（荷重矢印）・$R_A,R_B$（反力矢印）・$\delta_{\max}$・$\theta$（引出線）は、
+        本文の式や下の<strong>ライブ代入数式</strong>と同じ記号・同じ色で対応づけてある。
+        （$\theta$ は単純梁では端部、片持梁では先端の値。）
+      </figcaption>
+    </figure>
+
+    <div class="callout info">
+      <p class="callout-title">たわみ曲線の閉形式（数値検算に使用）</p>
+      <p>ビューアは次の理論解 $y(x)$ を点列にして描いている（$L$：スパン）。</p>
+      <p>
+        単純梁・中央集中 $P$（$0\le x\le L/2$、対称）：
+        $y=\dfrac{P\,x\,(3L^2-4x^2)}{48EI}$、
+        $\delta_{\max}=\dfrac{PL^3}{48EI}$、$\theta_{端}=\dfrac{PL^2}{16EI}$
+      </p>
+      <p>
+        単純梁・等分布 $w$：
+        $y=\dfrac{w\,x\,(L^3-2Lx^2+x^3)}{24EI}$、
+        $\delta_{\max}=\dfrac{5wL^4}{384EI}$、$\theta_{端}=\dfrac{wL^3}{24EI}$
+      </p>
+      <p>
+        片持梁・先端集中 $P$：
+        $y=\dfrac{P\,x^2(3L-x)}{6EI}$、
+        $\delta_{\max}=\dfrac{PL^3}{3EI}$、$\theta_{先端}=\dfrac{PL^2}{2EI}$
+      </p>
+      <p>
+        片持梁・等分布 $w$：
+        $y=\dfrac{w\,x^2(6L^2-4Lx+x^2)}{24EI}$、
+        $\delta_{\max}=\dfrac{wL^4}{8EI}$、$\theta_{先端}=\dfrac{wL^3}{6EI}$
+      </p>
+    </div>
+
+    <!-- ====================== 5) インタラクティブ②: M→曲率→θ→y の連鎖 ====================== -->
+    <h2>インタラクティブ②：$M$ 図 → 曲率 → $\theta$ → $y$ の連鎖</h2>
+    <p>
+      式(2)〜(4)を「図」で追ってみよう。単純梁・中央集中荷重を例に、
+      「次へ」を押すたびに $M$ 図を $EI$ で割った<strong>曲率 $M/EI$</strong>、
+      それを積分した<strong>たわみ角 $\theta$</strong>、さらに積分した<strong>たわみ $y$</strong> と、
+      段階的に積み上がる様子を見る。<strong>ある図の「面積」が次の図を作る</strong>のがポイントだ。
+    </p>
+
+    <figure class="figure-card">
+      <div class="sv-panel">
+        <svg id="fig2" viewBox="0 0 720 340" role="img"
+             aria-label="曲げモーメント図を段階的に積分してたわみ角図・たわみ図を作る連鎖を示す図"></svg>
+        <div id="fig2-fallback" class="sv-fallback" hidden>
+          図の描画ライブラリ（structviz.js）を読み込めませんでした。数式・本文・数値は表示されます。
+        </div>
+      </div>
+
+      <div class="chain-status" id="chain-status">
+        現在：<b id="chain-name">① 曲げモーメント図 M</b>
+      </div>
+
+      <div class="sv-controls">
+        <button class="sv-btn ghost" id="chain-prev" type="button">← 戻る</button>
+        <button class="sv-btn" id="chain-next" type="button">次へ（積分）→</button>
+        <button class="sv-btn ghost" id="chain-reset" type="button">最初から</button>
+      </div>
+
+      <div class="legend">
+        <span class="chip"><span class="swatch" style="background:var(--c-moment)"></span>M図 / 曲率 M/EI（紫）</span>
+        <span class="chip"><span class="swatch line" style="background:var(--c-deformed)"></span>θ図・たわみ曲線 y（藍）</span>
+      </div>
+
+      <figcaption class="fig-caption">
+        <span class="fig-label">図 2</span>
+        ① $M$ 図 → ②（$\div EI$）曲率 → ③（積分）$\theta$ → ④（積分）$y$。
+        $M/EI$ を「弾性荷重」として載せると、そのせん断力が $\theta$、曲げモーメントが $y$ になる
+        ——これが次のモールの定理の考え方。
+      </figcaption>
+    </figure>
+
+    <div class="callout key">
+      <p class="callout-title">モールの定理を導く（なぜ「せん断=θ・曲げ=y」なのか）</p>
+      <p>
+        暗記でなく、方程式の<strong>形が同じ</strong>ことから導く。まず静定梁の $Q,M$ が満たす微分関係を思い出す
+        （分布荷重 $q$ に対し）：
+      </p>
+      <div class="formula">
+        <span class="formula-label">(12)</span>
+        $$ \frac{dQ}{dx}=-q,\qquad \frac{dM}{dx}=Q \;\Longrightarrow\; \frac{d^2M}{dx^2}=-q $$
+      </div>
+      <p>一方、たわみは式(2)〜(4)より、$\theta,y$ が満たす関係は</p>
+      <div class="formula">
+        <span class="formula-label">(13)</span>
+        $$ \frac{d\theta}{dx}=\frac{d^2y}{dx^2}=-\frac{M}{EI},\qquad \frac{dy}{dx}=\theta $$
+      </div>
+      <p>
+        式(12)と(13)を見比べると、<strong>まったく同じ形</strong>である：
+        $q\leftrightarrow \dfrac{M}{EI}$、$Q\leftrightarrow \theta$、$M\leftrightarrow y$ と読み替えれば一対一に対応する。
+        つまり「<strong>$\dfrac{M}{EI}$ を分布荷重（弾性荷重）として載せた仮想の梁</strong>」を考えると、
+        その梁の<strong>せん断力がたわみ角 $\theta$</strong>、<strong>曲げモーメントがたわみ $y$</strong> に一致する。
+        これがモールの定理で、この仮想梁を<strong>共役梁</strong>という。
+        支点は次のように読み替える（元の境界条件が共役梁の境界条件になるように選ぶ）。
+      </p>
+      <ul>
+        <li>元の<strong>単純支点</strong>（$y=0,\ \theta\ne0$）→ 共役梁でも<strong>単純支点</strong></li>
+        <li>元の<strong>固定端</strong>（$y=0,\ \theta=0$）↔ 共役梁の<strong>自由端</strong>（せん断も曲げも0）</li>
+        <li>元の<strong>自由端</strong> ↔ 共役梁の<strong>固定端</strong></li>
+      </ul>
+      <p>
+        こうして「たわみを求める問題」を「弾性荷重 $M/EI$ を載せた梁の $Q$・$M$ を求める問題」に翻訳できる。
+        積分を面積計算に置き換えられるので、特定点のたわみを速く求められる。
+      </p>
+    </div>
+
+    <!-- ====================== 6) 理論: 代表公式の早見表 ====================== -->
+    <h2>代表公式の早見表</h2>
+    <p>静定梁の代表4ケース。分母に $EI$ があること、指数（$L^3$ か $L^4$）が荷重の種類で変わることに注目。</p>
+    <table class="ref">
+      <thead>
+        <tr>
+          <th>梁と荷重</th>
+          <th>最大たわみ $\delta_{\max}$</th>
+          <th>たわみ角 $\theta$</th>
+          <th>$\delta_{\max}$ の位置</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <th>単純梁・中央集中 $P$</th>
+          <td class="c">$\dfrac{PL^3}{48EI}$</td>
+          <td class="c">$\dfrac{PL^2}{16EI}$（端）</td>
+          <td class="c">中央</td>
+        </tr>
+        <tr>
+          <th>単純梁・等分布 $w$</th>
+          <td class="c">$\dfrac{5wL^4}{384EI}$</td>
+          <td class="c">$\dfrac{wL^3}{24EI}$（端）</td>
+          <td class="c">中央</td>
+        </tr>
+        <tr>
+          <th>片持梁・先端集中 $P$</th>
+          <td class="c">$\dfrac{PL^3}{3EI}$</td>
+          <td class="c">$\dfrac{PL^2}{2EI}$（先端）</td>
+          <td class="c">先端</td>
+        </tr>
+        <tr>
+          <th>片持梁・等分布 $w$</th>
+          <td class="c">$\dfrac{wL^4}{8EI}$</td>
+          <td class="c">$\dfrac{wL^3}{6EI}$（先端）</td>
+          <td class="c">先端</td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="callout key">
+      <p class="callout-title">読み方</p>
+      <p>
+        分母の $EI$ が大きいほど $\delta$ は小さい（反比例）。
+        同じ支持でも片持梁は単純梁よりずっと大きくたわむ（例：先端集中 $PL^3/3EI$ は中央集中 $PL^3/48EI$ の16倍）。
+      </p>
+    </div>
+
+    <!-- ====================== 7) 演習（quiz） ====================== -->
+    <h2>演習</h2>
+
+    <div class="quiz" id="quiz1">
+      <p class="quiz-q">
+        スパン $L$ の単純梁の<strong>中央</strong>に集中荷重 $P$ が載るとき、最大たわみ $\delta_{\max}$ は？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">$\dfrac{PL^3}{3EI}$</button>
+        <button class="quiz-opt" type="button" data-correct>$\dfrac{PL^3}{48EI}$</button>
+        <button class="quiz-opt" type="button">$\dfrac{5PL^4}{384EI}$</button>
+        <button class="quiz-opt" type="button">$\dfrac{PL^2}{16EI}$</button>
+      </div>
+      <p class="quiz-feedback" id="quiz1-fb"></p>
+    </div>
+
+    <div class="quiz" id="quiz2">
+      <p class="quiz-q">
+        荷重をそのままに<strong>曲げ剛性 $EI$ を 2 倍</strong>にすると、たわみ $\delta$ はどうなる？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">2 倍になる</button>
+        <button class="quiz-opt" type="button">変わらない</button>
+        <button class="quiz-opt" type="button" data-correct>$\tfrac{1}{2}$ になる</button>
+        <button class="quiz-opt" type="button">$\tfrac{1}{4}$ になる</button>
+      </div>
+      <p class="quiz-feedback" id="quiz2-fb"></p>
+    </div>
+
+    <div class="quiz" id="quiz3">
+      <p class="quiz-q">
+        モールの定理で、$M/EI$ を弾性荷重として載せた共役梁の「<strong>曲げモーメント</strong>」に対応するのは？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">せん断力 $Q$</button>
+        <button class="quiz-opt" type="button">たわみ角 $\theta$</button>
+        <button class="quiz-opt" type="button" data-correct>たわみ $y$</button>
+        <button class="quiz-opt" type="button">曲げモーメント $M$</button>
+      </div>
+      <p class="quiz-feedback" id="quiz3-fb"></p>
+    </div>
+
+    <!-- ====================== 8) まとめ ====================== -->
+    <h2>まとめ</h2>
+    <ul>
+      <li>弾性曲線の微分方程式は $\dfrac{d^2y}{dx^2}=-\dfrac{M}{EI}$（$y$ は下向き正）。$EI$ が変形を支配する。</li>
+      <li>二重積分法：$M(x)$ を2回積分して $\theta,\ y$ を得て、境界条件・連続条件で積分定数を決める。</li>
+      <li>単純支点は $y=0$、固定端は $y=0$ かつ $\theta=0$、区間の境目は $\theta,\ y$ が連続。</li>
+      <li>代表4ケースの $\delta_{\max}$・$\theta$ は早見表で暗記しておくと検算が速い（分母は必ず $EI$）。</li>
+      <li>モールの定理：$M/EI$ を弾性荷重として載せると、せん断力＝$\theta$、曲げモーメント＝$y$。共役梁で境界条件を読み替える。</li>
+      <li><strong>次章（第12章・仮想仕事の原理）への橋渡し</strong>：たわみは積分やモールの定理だけでなく、
+          <strong>エネルギー原理</strong>（仮想仕事・単位荷重法）でも求められる。次章でその強力な一般手法を学ぶ。</li>
+    </ul>
+
+  </main>
+
+  <!-- ==========================================================================
+       章スクリプト。structviz.js 未読込でも本文・数式・数値が壊れない安全設計。
+       数値計算は純粋関数に分離（誇張倍率と実スケールδを明確に分離）。
+       ========================================================================== -->
+  <script>
+  (function () {
+    "use strict";
+
+    /* ---- 共通定数 ---- */
+    var L = 6; // スパン [m]（全デモ共通）
+
+    /* =========================================================================
+       純粋関数：たわみ理論解（実スケール）。EI[kN·m²], P[kN], w[kN/m], x,L[m]。
+       返り値 y は [m]（下向き正）。ライブラリ非依存でテスト可能。
+       ========================================================================= */
+    var deflect = {
+      // 単純梁・中央集中P。y(x): 対称。0..L/2 は閉形式、L/2..L は鏡像。
+      simple_point: {
+        y: function (x, P, EI) {
+          var xx = (x <= L / 2) ? x : (L - x);
+          return P * xx * (3 * L * L - 4 * xx * xx) / (48 * EI);
+        },
+        deltaMax: function (P, EI) { return P * L * L * L / (48 * EI); },
+        theta: function (P, EI) { return P * L * L / (16 * EI); }, // 端部
+        span: [0, L],
+        // ライブ代入数式用メタ（記号式・分子/分母のビルダ）
+        deltaTex: "\\delta_{\\max}=\\dfrac{PL^3}{48EI}",
+        thetaTex: "\\theta_{端}=\\dfrac{PL^2}{16EI}",
+        deltaNum: function (P, EI) { return { num: "\\textcolor{#b91c1c}{" + P + "}\\cdot \\textcolor{#b91c1c}{" + L + "}^3", den: "48\\cdot \\textcolor{#b91c1c}{" + EI + "}" }; },
+        thetaNum: function (P, EI) { return { num: "\\textcolor{#b91c1c}{" + P + "}\\cdot \\textcolor{#b91c1c}{" + L + "}^2", den: "16\\cdot \\textcolor{#b91c1c}{" + EI + "}" }; }
+      },
+      // 単純梁・等分布w
+      simple_udl: {
+        y: function (x, w, EI) {
+          return w * x * (L * L * L - 2 * L * x * x + x * x * x) / (24 * EI);
+        },
+        deltaMax: function (w, EI) { return 5 * w * L * L * L * L / (384 * EI); },
+        theta: function (w, EI) { return w * L * L * L / (24 * EI); }, // 端部
+        span: [0, L],
+        deltaTex: "\\delta_{\\max}=\\dfrac{5wL^4}{384EI}",
+        thetaTex: "\\theta_{端}=\\dfrac{wL^3}{24EI}",
+        deltaNum: function (w, EI) { return { num: "5\\cdot \\textcolor{#b91c1c}{" + w + "}\\cdot \\textcolor{#b91c1c}{" + L + "}^4", den: "384\\cdot \\textcolor{#b91c1c}{" + EI + "}" }; },
+        thetaNum: function (w, EI) { return { num: "\\textcolor{#b91c1c}{" + w + "}\\cdot \\textcolor{#b91c1c}{" + L + "}^3", den: "24\\cdot \\textcolor{#b91c1c}{" + EI + "}" }; }
+      },
+      // 片持梁・先端集中P（固定端 x=0）
+      cantilever_point: {
+        y: function (x, P, EI) { return P * x * x * (3 * L - x) / (6 * EI); },
+        deltaMax: function (P, EI) { return P * L * L * L / (3 * EI); },
+        theta: function (P, EI) { return P * L * L / (2 * EI); }, // 先端
+        span: [0, L],
+        deltaTex: "\\delta_{\\max}=\\dfrac{PL^3}{3EI}",
+        thetaTex: "\\theta_{先端}=\\dfrac{PL^2}{2EI}",
+        deltaNum: function (P, EI) { return { num: "\\textcolor{#b91c1c}{" + P + "}\\cdot \\textcolor{#b91c1c}{" + L + "}^3", den: "3\\cdot \\textcolor{#b91c1c}{" + EI + "}" }; },
+        thetaNum: function (P, EI) { return { num: "\\textcolor{#b91c1c}{" + P + "}\\cdot \\textcolor{#b91c1c}{" + L + "}^2", den: "2\\cdot \\textcolor{#b91c1c}{" + EI + "}" }; }
+      },
+      // 片持梁・等分布w
+      cantilever_udl: {
+        y: function (x, w, EI) { return w * x * x * (6 * L * L - 4 * L * x + x * x) / (24 * EI); },
+        deltaMax: function (w, EI) { return w * L * L * L * L / (8 * EI); },
+        theta: function (w, EI) { return w * L * L * L / (6 * EI); }, // 先端
+        span: [0, L],
+        deltaTex: "\\delta_{\\max}=\\dfrac{wL^4}{8EI}",
+        thetaTex: "\\theta_{先端}=\\dfrac{wL^3}{6EI}",
+        deltaNum: function (w, EI) { return { num: "\\textcolor{#b91c1c}{" + w + "}\\cdot \\textcolor{#b91c1c}{" + L + "}^4", den: "8\\cdot \\textcolor{#b91c1c}{" + EI + "}" }; },
+        thetaNum: function (w, EI) { return { num: "\\textcolor{#b91c1c}{" + w + "}\\cdot \\textcolor{#b91c1c}{" + L + "}^3", den: "6\\cdot \\textcolor{#b91c1c}{" + EI + "}" }; }
+      }
+    };
+
+    function caseKey(support, load) { return support + "_" + load; }
+
+    /* SV の存在判定 */
+    function svReady() {
+      return (typeof window.SV !== "undefined") && (typeof window.SV.Frame === "function");
+    }
+
+    /* =========================================================================
+       図1：たわみ曲線ビューア
+       ========================================================================= */
+    (function fig1() {
+      var svg = document.getElementById("fig1");
+      var fb = document.getElementById("fig1-fallback");
+      var segSupport = document.getElementById("seg-support");
+      var segLoad = document.getElementById("seg-load");
+      var magSlider = document.getElementById("mag");
+      var eiSlider = document.getElementById("ei");
+      var magVal = document.getElementById("mag-val");
+      var eiVal = document.getElementById("ei-val");
+      var magK = document.getElementById("mag-k");
+      var rdMag = document.getElementById("rd-mag");
+      var rdEi = document.getElementById("rd-ei");
+      var rdDelta = document.getElementById("rd-delta");
+      var rdTheta = document.getElementById("rd-theta");
+      var animBtn = document.getElementById("animate");
+      var liveDelta = document.getElementById("live-delta");
+      var liveTheta = document.getElementById("live-theta");
+
+      var state = { support: "simple", load: "point", mag: 10, ei: 20000 };
+      var hasSV = svReady();
+      var anim = null;
+
+      // 荷重ラベル（集中=P[kN], 等分布=w[kN/m]）
+      function loadUnit() { return state.load === "point" ? "kN" : "kN/m"; }
+      function loadSym() { return state.load === "point" ? "P" : "w"; }
+
+      // 実スケールのたわみ曲線点列 [{x,y}]（y下向き正[m]）
+      function curvePoints(model, n) {
+        var pts = [];
+        for (var i = 0; i <= n; i++) {
+          var x = model.span[0] + (model.span[1] - model.span[0]) * i / n;
+          pts.push({ x: x, y: model.y(x, state.mag, state.ei) });
+        }
+        return pts;
+      }
+
+      // 数値読み出し（ライブラリ非依存で常時更新）
+      function updateReadout(model) {
+        var dmax = model.deltaMax(state.mag, state.ei); // [m]
+        var th = model.theta(state.mag, state.ei);        // [rad]
+        magVal.textContent = state.mag + " " + loadUnit();
+        eiVal.textContent = state.ei.toLocaleString("en-US") + " kN·m²";
+        magK.textContent = loadSym() + " =";
+        rdMag.textContent = state.mag + " " + loadUnit();
+        rdEi.textContent = state.ei.toLocaleString("en-US") + " kN·m²";
+        rdDelta.textContent = (dmax * 1000).toFixed(2) + " mm";
+        rdTheta.textContent = th.toFixed(4) + " rad";
+        updateLiveMath(model, dmax, th);
+      }
+
+      // (3) ライブ代入数式：記号式 = 代入式 = 結果 を毎回描き直す。
+      // δ,θ は [m],[rad]。表示は mm / rad。P[kN] or w[kN/m], L[m], EI[kN·m²] を代入。
+      function updateLiveMath(model, dmax, th) {
+        if (!liveDelta || !liveTheta) return;
+        // δ: mm 表示。dmax[m]→mm は ×1000。分子分母は kN·m 系そのままの数値で、
+        // 記号式と同じ形の代入式を組み、結果[m]を青、mm換算も併記。
+        var dTerm = model.deltaNum(state.mag, state.ei);
+        var thTerm = model.thetaNum(state.mag, state.ei);
+        var dmm = (dmax * 1000);
+        var dLatex = model.deltaTex
+          + " = \\dfrac{" + dTerm.num + "}{" + dTerm.den + "}"
+          + " = \\textcolor{#2563eb}{" + dmax.toFixed(5) + "}\\ \\text{m}"
+          + " = \\textcolor{#2563eb}{" + dmm.toFixed(2) + "}\\ \\text{mm}";
+        var thLatex = model.thetaTex
+          + " = \\dfrac{" + thTerm.num + "}{" + thTerm.den + "}"
+          + " = \\textcolor{#2563eb}{" + th.toFixed(5) + "}\\ \\text{rad}";
+        if (window.SV && SV.mathLive) {
+          SV.mathLive(liveDelta, dLatex);
+          SV.mathLive(liveTheta, thLatex);
+        } else {
+          // フォールバック（KaTeX/SV 未読込）: プレーンテキスト。
+          liveDelta.textContent = "δ = " + dmm.toFixed(2) + " mm";
+          liveTheta.textContent = "θ = " + th.toFixed(5) + " rad";
+        }
+      }
+
+      // 誇張倍率：★(2)比例化。オートフィット（毎回一定高さ）を廃止し、
+      // ケースごとに「固定の描画倍率」を使う。これにより荷重を2倍にすれば
+      // たわみ曲線の描画高さもほぼ2倍になり、大きさが視覚的に伝わる。
+      // 各ケースの倍率は「スライダー中央値の代表δmax → 画面上で ~0.95(model単位)」に
+      // 揃えて決め打ちする（EI・荷重に依存しない固定値）。表示は誇張だが、
+      // 同一ケース内では δmax に厳密比例。極端値のみ視認クランプ（[0.06,1.55]）。
+      var EXG_FIXED = {}; // ケール別の固定倍率キャッシュ
+      function fixedExg(model) {
+        // 代表点：荷重=16kN(スライダー中央付近), EI=20000 の δmax を基準とする。
+        var refDelta = Math.abs(model.deltaMax(16, 20000)); // [m]
+        var targetModelY = 0.95;
+        if (refDelta < 1e-12) return 1;
+        return targetModelY / refDelta; // ケール固定（state に依存しない）
+      }
+      function exaggeration(model) {
+        var key = caseKey(state.support, state.load);
+        if (EXG_FIXED[key] == null) EXG_FIXED[key] = fixedExg(model);
+        return EXG_FIXED[key];
+      }
+      // 描画高さのクランプ（極端な組合せでも枠内に収める。比例は保つ）。
+      function clampY(yModel) {
+        var lo = -1.55, hi = 1.55;
+        return yModel < lo ? lo : (yModel > hi ? hi : yModel);
+      }
+
+      function draw(progress) {
+        var model = deflect[caseKey(state.support, state.load)];
+        updateReadout(model);
+        if (!hasSV) return;
+        var p = (progress == null) ? 1 : progress;
+
+        try {
+          SV.clear(svg);
+          var f = SV.Frame(svg, {
+            xDomain: [-0.6, L + 0.6],
+            yDomain: [-2.0, 1.7],   // y上向き正のframe。たわみは下(負側)へ描く。
+            padding: { top: 30, right: 30, bottom: 46, left: 30 },
+            flipY: true, width: 720, height: 300
+          });
+
+          var exg = exaggeration(model);
+
+          // 変形前（灰の直線）
+          SV.member(f, model.span[0], 0, model.span[1], 0,
+            { color: "undeformed", width: 3, dashed: true });
+
+          // 支点
+          if (state.support === "simple") {
+            SV.support(f, 0, 0, "pin");
+            SV.support(f, L, 0, "roller");
+          } else {
+            SV.support(f, 0, 0, "fixed", { angleDeg: -90 }); // 左端に鉛直壁固定
+          }
+
+          // 反力矢印（(4)式の R_A, R_B と対応。矢印長は SV.reaction 固定だが
+          //  記号を式と一致させる）。単純梁のみ表示（片持梁は固定端で省略）。
+          if (state.support === "simple") {
+            if (state.load === "point") {
+              SV.reaction(f, 0, 0, { comp: "V", dir: 1, label: "R_A" });
+              SV.reaction(f, L, 0, { comp: "V", dir: 1, label: "R_B" });
+            } else {
+              SV.reaction(f, 0, 0, { comp: "V", dir: 1, label: "R_A" });
+              SV.reaction(f, L, 0, { comp: "V", dir: 1, label: "R_B" });
+            }
+          }
+
+          // 荷重（変形前位置に描く）。★(2)矢印長を荷重に比例させる（視認クランプ付き）。
+          var loadLen = Math.max(22, Math.min(64, 14 + state.mag * 1.6)); // px。mag=2→~22, mag=30→~62
+          if (state.load === "point") {
+            var xP = (state.support === "simple") ? L / 2 : L;
+            SV.pointLoad(f, xP, 0, { mag: state.mag, angleDeg: 90, label: "P", len: loadLen });
+          } else {
+            SV.udl(f, 0, L, 0, { w: state.mag, label: "w" });
+          }
+
+          // 変形後（藍のたわみ曲線）。y下向き正 → frame(上正)では -y。progressで補間。
+          // ★固定倍率 exg なので δmax に比例して曲線が上下する。極端値のみ clampY。
+          var pts = curvePoints(model, 60).map(function (pt) {
+            return { x: pt.x, y: clampY(-pt.y * exg * p) };
+          });
+          SV.curve(f, pts, { stroke: "deformed", width: 3 });
+
+          // δmax マーカー＋実値ラベル・引出線（アニメ完了時のみ注記）
+          if (p > 0.999) {
+            var dmax = model.deltaMax(state.mag, state.ei); // [m]
+            var xMax = (state.support === "simple") ? L / 2 : L;
+            var yMaxModel = clampY(-model.y(xMax, state.mag, state.ei) * exg);
+            SV.el("circle", {
+              cx: f.sx(xMax), cy: f.sy(yMaxModel), r: 3.5,
+              fill: "var(--c-deformed)"
+            }, f.g);
+            // (4) δ_max の引出線：曲線最深点 → ラベル。式の δ_max と同色(藍)。
+            var lblX = (state.support === "simple") ? xMax + 0.9 : xMax - 1.6;
+            SV.leader(f, xMax, yMaxModel, lblX, yMaxModel - 0.35,
+              { label: "δ_max = " + (dmax * 1000).toFixed(2) + " mm", color: "deformed",
+                labelAnchor: (state.support === "simple") ? "start" : "end" });
+            // (4) たわみ角 θ の引出線：単純梁は左端、片持梁は先端の接線傾き位置に注記。
+            var xTh = (state.support === "simple") ? 0.0 : L;
+            var yTh = clampY(-model.y(Math.min(xTh + (xTh === 0 ? 0.4 : -0.4), L), state.mag, state.ei) * exg);
+            SV.leader(f, xTh, (xTh === 0 ? 0 : yMaxModel), xTh + (xTh === 0 ? 1.1 : -1.1), yTh - 0.75,
+              { label: "θ (" + model.theta(state.mag, state.ei).toFixed(4) + " rad)",
+                color: "reaction", labelAnchor: (xTh === 0 ? "start" : "end") });
+          }
+
+          // 寸法線（L）。(4)式の L と対応。
+          SV.dimension(f, 0, L, -1.75, "L = " + L + " m");
+
+          if (SV.renderMath) SV.renderMath(svg);
+        } catch (e) {
+          if (window.console) console.warn("[fig1] 描画失敗:", e);
+          hasSV = false; showFallback(svg, fb);
+        }
+      }
+
+      function animateDeform() {
+        if (!hasSV) return;
+        if (anim && anim.cancel) anim.cancel();
+        anim = SV.animate({
+          duration: 900, ease: "outCubic",
+          onUpdate: function (t, e) { draw(e); },
+          onDone: function () { draw(1); }
+        });
+      }
+
+      /* --- セグメントトグル配線 --- */
+      function wireSeg(group, key) {
+        if (!group) return;
+        group.querySelectorAll("button").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            group.querySelectorAll("button").forEach(function (b) {
+              b.setAttribute("aria-pressed", b === btn ? "true" : "false");
+            });
+            state[key] = btn.getAttribute("data-val");
+            draw(1);
+          });
+        });
+      }
+      wireSeg(segSupport, "support");
+      wireSeg(segLoad, "load");
+
+      if (magSlider) magSlider.addEventListener("input", function () {
+        state.mag = parseFloat(magSlider.value); draw(1);
+      });
+      if (eiSlider) eiSlider.addEventListener("input", function () {
+        state.ei = parseFloat(eiSlider.value); draw(1);
+      });
+      if (animBtn) animBtn.addEventListener("click", animateDeform);
+
+      function init() {
+        hasSV = svReady();
+        if (!hasSV) showFallback(svg, fb);
+        draw(1);
+      }
+      ready(init);
+    })();
+
+    /* =========================================================================
+       図2：M → 曲率 → θ → y の連鎖（単純梁・中央集中P、固定パラメータ）
+       各ステップは同一SVGに「上=紫の M/曲率, 下=藍の θ/y」を描く。
+       ========================================================================= */
+    (function fig2() {
+      var svg = document.getElementById("fig2");
+      var fb = document.getElementById("fig2-fallback");
+      var prevBtn = document.getElementById("chain-prev");
+      var nextBtn = document.getElementById("chain-next");
+      var resetBtn = document.getElementById("chain-reset");
+      var nameEl = document.getElementById("chain-name");
+
+      // 固定モデル：単純梁・中央集中。表示専用の正規化値を使う（形状が主役）。
+      var Pu = 1, EIu = 1, Lu = L;
+      var step = 0;
+      var STEPS = [
+        "① 曲げモーメント図 M",
+        "②（÷EI）曲率 κ = M/EI",
+        "③（積分）たわみ角 θ",
+        "④（積分）たわみ y"
+      ];
+      var hasSV = svReady();
+
+      // M(x)：単純梁中央集中。R=P/2。0..L/2: M=R x, L/2..L: M=R(L-x)。
+      function Mx(x) {
+        var R = Pu / 2;
+        return (x <= Lu / 2) ? R * x : R * (Lu - x);
+      }
+      // 曲率 κ = M/EI（形状はMと相似、スケールのみ）
+      function Kx(x) { return Mx(x) / EIu; }
+      // θ(x)=∫κ dx + C1。中央で対称→θ(L/2)=0。実スケール（正規化）。
+      // 単純梁中央集中：θ(x) (0..L/2) = P(3L^2-... ) 系。ここでは y' を数値微分で使う。
+      // y(x)：正規化した理論解（下向き正）。0..L/2 閉形式、対称。
+      function yx(x) {
+        var xx = (x <= Lu / 2) ? x : (Lu - x);
+        return Pu * xx * (3 * Lu * Lu - 4 * xx * xx) / (48 * EIu);
+      }
+      // θ(x)=dy/dx（数値微分）
+      function thetaX(x) {
+        var h = 1e-4;
+        var a = Math.max(0, x - h), b = Math.min(Lu, x + h);
+        return (yx(b) - yx(a)) / (b - a);
+      }
+
+      // 正規化した点列を作り、最大絶対値で [-1,1] 付近へスケールして描画（形状比較用）。
+      function normPoints(fn, n) {
+        var raw = [], maxAbs = 1e-12;
+        for (var i = 0; i <= n; i++) {
+          var x = Lu * i / n;
+          var v = fn(x);
+          raw.push({ x: x, val: v });
+          if (Math.abs(v) > maxAbs) maxAbs = Math.abs(v);
+        }
+        for (var j = 0; j < raw.length; j++) raw[j].val /= maxAbs;
+        return raw;
+      }
+
+      function draw() {
+        if (nameEl) nameEl.textContent = STEPS[step];
+        if (prevBtn) prevBtn.disabled = (step === 0);
+        if (nextBtn) nextBtn.disabled = (step === STEPS.length - 1);
+        if (!hasSV) return;
+
+        try {
+          SV.clear(svg);
+          var f = SV.Frame(svg, {
+            xDomain: [-0.4, Lu + 0.4],
+            yDomain: [-3.4, 3.4],
+            padding: { top: 20, right: 30, bottom: 24, left: 30 },
+            flipY: true, width: 720, height: 340
+          });
+
+          // レイアウト：上段(中心 y=+1.9)にM/曲率、下段(中心 y=-1.9)にθ/y。
+          // 各図は正規化振幅~1.0を、描画時に高さ1.3倍して見やすく。
+          var AMP = 1.3, TOP = 1.9, BOT = -1.9;
+
+          // 上段の梁ライン（基線）
+          SV.member(f, 0, TOP, Lu, TOP, { color: "undeformed", width: 2 });
+          SV.support(f, 0, TOP, "pin", { size: 14 });
+          SV.support(f, Lu, TOP, "roller", { size: 14 });
+          SV.pointLoad(f, Lu / 2, TOP, { mag: 1, angleDeg: 90, label: "P", len: 30 });
+
+          // 上段の図（M か 曲率 κ）。step0=M(紫), step1以降=κ(紫, ラベル変更)。
+          var topName = (step === 0) ? "M" : "M / EI";
+          var mPts = normPoints(Mx, 40).map(function (p) {
+            return { x: p.x, val: TOP - AMP * p.val }; // Mは下側(引張)へ膨らむ慣習: TOPから下へ
+          });
+          // diagramは baseline基準。ここでは baseline=TOP の座標系で val をそのまま高さに使う。
+          // M図は baseline より下側に描くため diagram内部では負符号扱いになる。
+          // 放置すると圧縮色（赤）で塗られてしまうので、fill を M図の紫系で明示指定する。
+          SV.diagram(f, mPts.map(function (p) { return { x: p.x, val: p.val }; }),
+            { type: "M", baseline: TOP, fill: "--c-moment-fill", stroke: "moment" });
+          SV.text(f.g, 0.15, f.sy(TOP + 0.9), topName, { anchor: "start", size: 13, color: "moment", weight: 700 });
+
+          // 下段：段階に応じて θ図（step>=2）や y図（step>=3）を描く。
+          // 基線
+          SV.el("line", {
+            x1: f.sx(0), y1: f.sy(BOT), x2: f.sx(Lu), y2: f.sy(BOT),
+            stroke: "var(--text-muted)", "stroke-width": 1
+          }, f.g);
+
+          if (step >= 2) {
+            // θ図：正規化して藍で描く（θは反対称：左+右-）
+            var thPts = normPoints(thetaX, 40).map(function (p) {
+              return { x: p.x, y: BOT + AMP * p.val };
+            });
+            SV.curve(f, thPts, { stroke: (step === 2 ? "deformed" : "undeformed"),
+              width: (step === 2 ? 3 : 2), dashed: (step !== 2) });
+          }
+          if (step >= 3) {
+            // y図（たわみ曲線）：下向き正なので下段基線から下へ膨らむ。藍。
+            var yPts = normPoints(yx, 40).map(function (p) {
+              return { x: p.x, y: BOT - AMP * p.val }; // 下向き正→基線から下へ
+            });
+            SV.curve(f, yPts, { stroke: "deformed", width: 3 });
+          }
+
+          // 下段ラベル
+          var botName = (step >= 3) ? "y（たわみ）" : (step >= 2 ? "θ（たわみ角）" : "");
+          if (botName) SV.text(f.g, 0.15, f.sy(BOT + 1.7), botName,
+            { anchor: "start", size: 13, color: "deformed", weight: 700 });
+          // step4では θ図が破線で残るので、それが前段のθであることを明示。
+          if (step >= 3) SV.text(f.g, Lu - 0.15, f.sy(BOT + AMP + 0.25),
+            "θ（前段・破線）", { anchor: "end", size: 11, color: "undeformed", weight: 600, bg: true });
+
+          // 中央の矢印（積分/除算の流れヒント）
+          var arrowTxt = (step === 1) ? "÷ EI ↓" : (step >= 2 ? "∫ ↓" : "");
+          if (arrowTxt) SV.text(f.g, Lu / 2, f.sy(0), arrowTxt,
+            { anchor: "middle", size: 12, color: "reaction", weight: 700, bg: true });
+
+          if (SV.renderMath) SV.renderMath(svg);
+        } catch (e) {
+          if (window.console) console.warn("[fig2] 描画失敗:", e);
+          hasSV = false; showFallback(svg, fb);
+        }
+      }
+
+      if (prevBtn) prevBtn.addEventListener("click", function () {
+        if (step > 0) { step--; draw(); }
+      });
+      if (nextBtn) nextBtn.addEventListener("click", function () {
+        if (step < STEPS.length - 1) { step++; draw(); }
+      });
+      if (resetBtn) resetBtn.addEventListener("click", function () { step = 0; draw(); });
+
+      function init() {
+        hasSV = svReady();
+        if (!hasSV) showFallback(svg, fb);
+        draw();
+      }
+      ready(init);
+    })();
+
+    /* =========================================================================
+       共通ユーティリティ
+       ========================================================================= */
+    function showFallback(svg, fb) {
+      if (svg) svg.style.display = "none";
+      if (fb) fb.hidden = false;
+    }
+    function ready(fn) {
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", fn, { once: true });
+      } else { fn(); }
+    }
+
+    /* =========================================================================
+       演習の採点
+       ========================================================================= */
+    function wireQuiz(id, fbId, okMsg, ngMsg) {
+      var quiz = document.getElementById(id);
+      if (!quiz) return;
+      var fb = document.getElementById(fbId);
+      quiz.querySelectorAll(".quiz-opt").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var correct = btn.hasAttribute("data-correct");
+          btn.classList.add(correct ? "correct" : "wrong");
+          if (fb) fb.textContent = correct ? okMsg : ngMsg;
+        });
+      });
+    }
+    ready(function () {
+      wireQuiz("quiz1", "quiz1-fb",
+        "正解。単純梁の中央集中は δmax = PL³/48EI（中央で最大）。",
+        "もう一度。PL³/3EI は片持梁先端、5wL⁴/384EI は単純梁等分布、PL²/16EI は端部のたわみ角。");
+      wireQuiz("quiz2", "quiz2-fb",
+        "正解。δ は EI に反比例するので、EI を2倍にすると δ は 1/2。",
+        "δ ∝ 1/EI。分母の EI が2倍なら δ は 1/2 になる。");
+      wireQuiz("quiz3", "quiz3-fb",
+        "正解。M/EI を弾性荷重とすると、せん断力=θ、曲げモーメント=y。",
+        "共役梁では「せん断力=θ」「曲げモーメント=y」。曲げモーメントに対応するのは y。");
+    });
+
+  })();
+  </script>
+
+</body>
+</html>

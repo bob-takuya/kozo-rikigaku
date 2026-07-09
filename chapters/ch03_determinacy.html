@@ -1,0 +1,1171 @@
+<!DOCTYPE html>
+<!-- ============================================================================
+     第3章 静定・不静定・不安定の判別
+     骨組の安定性と不静定次数を、支点・部材の増減や反力配置の操作で即判定する章。
+     骨格は chapters/_template.html / ch04 / ch11 に準拠。
+     ============================================================================ -->
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>3章 静定・不静定・不安定の判別 | 構造力学ビジュアル教科書</title>
+
+  <!-- KaTeX（数式）: CSS → JS本体 → auto-render の順で読む -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+
+  <!-- 自作アセット（相対パスは ../assets/） -->
+  <link rel="stylesheet" href="../assets/common.css">
+  <script defer src="../assets/structviz.js"></script>
+  <script defer src="../assets/katex-setup.js"></script>
+
+  <!-- デモ固有の微調整のみ（新デザインは作らない） -->
+  <style>
+    .sv-panel text { font-family: var(--font-sans); }
+    .sv-fallback {
+      margin: var(--sp-3); padding: var(--sp-4);
+      border: 1px dashed var(--border-strong); border-radius: var(--r-md);
+      color: var(--text-muted); font-size: 0.9rem; background: var(--bg-subtle);
+    }
+    /* セグメント風トグル（支点タイプ選択） */
+    .seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--r-sm); overflow: hidden; }
+    .seg button {
+      font: inherit; font-size: 0.85rem; padding: 8px 12px; min-height: 38px;
+      border: none; background: var(--bg-elevated); color: var(--text-muted);
+      cursor: pointer; line-height: 1;
+    }
+    .seg button + button { border-left: 1px solid var(--border); }
+    .seg button[aria-pressed="true"] { background: var(--accent); color: #fff; font-weight: 600; }
+    /* 判定バッジ（安定/不安定・静定/不静定） */
+    .verdict {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-weight: 700; font-size: 0.95rem;
+      padding: 4px 12px; border-radius: var(--r-pill);
+      border: 1px solid transparent;
+    }
+    .verdict.ok    { color: #065f46; background: var(--ok-bg);   border-color: #6ee7b7; }
+    .verdict.warn  { color: #92400e; background: var(--warn-bg); border-color: #fcd34d; }
+    .verdict.bad   { color: #991b1b; background: #fef2f2;        border-color: #fca5a5; }
+    /* インライン意味色ラベル */
+    .tag-r  { color: var(--c-reaction); font-weight: 700; }
+    .tag-l  { color: var(--c-load);     font-weight: 700; }
+    .kbd-chip {
+      display: inline-block; font-family: var(--font-mono); font-size: 0.85rem;
+      background: var(--bg-subtle); border: 1px solid var(--border);
+      border-radius: var(--r-sm); padding: 1px 7px; margin: 0 2px;
+    }
+    /* ライブ代入数式パネル（現在値を代入した式＝計算過程＝結果） */
+    .live-eq {
+      margin: var(--sp-3) 0 var(--sp-1);
+      padding: 10px 14px;
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--accent);
+      border-radius: var(--r-md);
+      background: var(--bg-subtle);
+      overflow-x: auto;
+    }
+    .live-eq .live-eq-cap {
+      font-size: 0.78rem; color: var(--text-muted);
+      margin-bottom: 4px; font-weight: 600;
+    }
+    .live-eq .katex-display { margin: 0.2em 0; }
+    /* m/r/j を式と図で結ぶ意味色（この章ローカル）。
+       m=部材:引張青, r=反力:ティール, j=節点:モーメント紫 を流用し役割を色分け。 */
+    .sym-m { color: var(--c-tension);  font-weight: 700; }
+    .sym-r { color: var(--c-reaction); font-weight: 700; }
+    .sym-j { color: var(--c-moment);   font-weight: 700; }
+    .count-legend { display:flex; flex-wrap:wrap; gap:10px; margin: var(--sp-2) 0; font-size:0.85rem; }
+    .count-legend .ci { display:inline-flex; align-items:center; gap:6px; }
+    .count-legend .dot { width:12px; height:12px; border-radius:50%; display:inline-block; }
+</style>
+</head>
+
+<body data-katex-auto>
+
+  <header class="site-header">
+    <div class="brand"><span class="ch-no">3章</span>静定・不静定・不安定の判別</div>
+    <nav>
+      <a class="nav-btn" href="../index.html">ホーム</a>
+      <a class="nav-btn" href="ch02_reactions.html">← 前章</a>
+      <a class="nav-btn" href="ch04_section-forces.html">次章 →</a>
+    </nav>
+  </header>
+
+  <main class="content">
+
+    <!-- ====================== 1) 導入 ====================== -->
+    <h1>静定・不静定・不安定の判別</h1>
+    <p class="lead">
+      構造を解く前に、その骨組が<strong>そもそも安定か</strong>、そして
+      <strong>つり合い式だけで解けるか（静定）</strong>か、
+      <strong>変形の条件も要る（不静定）</strong>かを見極める。
+      鍵はただ一つ、<strong>「未知力の数」と「使えるつり合い式の数」の差</strong>だ。
+      この章では支点や部材を足したり抜いたりして、
+      <span class="tag-r">反力数</span>・部材数・節点数から
+      <strong>安定/不安定・静定/不静定（次数）</strong>をその場で判定する。
+    </p>
+
+    <!-- ====================== 2) 理論: 外的判別 ====================== -->
+    <h2>外的判別 — 反力の数で見る（第一原理からの導出）</h2>
+
+    <p>
+      <strong>前提と符号規約：</strong>平面（2次元）構造を1つの剛体（自由体）とみなす。
+      座標は右向きを $+x$、上向きを $+y$、反時計回りモーメントを $+$ とする。
+      静止しているなら、この自由体には<strong>剛体運動（並進2 ＋ 回転1）＝3 自由度</strong>があり、
+      それぞれを止めるつり合い式が 1 本ずつ立つ。
+    </p>
+
+    <p>
+      <strong>ステップ1：使える式の数を数える。</strong>
+      静止の必要十分条件は「合力＝0」かつ「合モーメント＝0」。平面ではこれが
+    </p>
+    <div class="formula">
+      <span class="formula-label">(1)</span>
+      $$ \underbrace{\textstyle\sum H = 0}_{x\text{並進を止める}}, \qquad
+         \underbrace{\textstyle\sum V = 0}_{y\text{並進を止める}}, \qquad
+         \underbrace{\textstyle\sum M = 0}_{\text{回転を止める}}
+         \;\;\Longrightarrow\;\; \text{独立な式は } 3 \text{ 本} $$
+    </div>
+
+    <p>
+      <strong>ステップ2：未知力（反力）の数を数える。</strong>
+      支点は構造を地面につなぎ、動きを止める代わりに<span class="tag-r">反力</span>を生む。
+      「止める方向の数」＝「生む反力の数」だから、支点1個あたりの反力数は次のとおり。
+    </p>
+    <ul>
+      <li>ローラ支点 … <strong>1</strong>（面直の1方向のみ拘束）</li>
+      <li>ピン（回転）支点 … <strong>2</strong>（水平＋鉛直を拘束、回転は自由）</li>
+      <li>固定支点 … <strong>3</strong>（水平＋鉛直＋回転をすべて拘束）</li>
+    </ul>
+    <p>これらを合計した総反力数を <span class="tag-r">$r$</span> とおく。</p>
+
+    <p>
+      <strong>ステップ3：未知力 − 式 をとる。</strong>
+      解くべき未知数は反力 $r$ 個、立てられる方程式は 3 本。
+      その差が「余った未知力」＝<strong>外的不静定次数</strong> $n_\text{ext}$ である。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(2)</span>
+      $$ n_\text{ext} \;=\; \underbrace{r}_{\text{未知力}} \;-\; \underbrace{3}_{\text{つり合い式}} $$
+    </div>
+    <p>この符号で 3 つの状態に分かれる（式 (2) の値で判定）。</p>
+    <div class="formula">
+      <span class="formula-label">(3)</span>
+      $$ r-3\;\begin{cases}
+          <0 & \text{反力不足で式が余る}\Rightarrow\text{外的に不安定（機構）}\\[2pt]
+          =0 & \text{未知力と式が一致}\Rightarrow\text{外的静定（つり合いだけで反力が解ける）}\\[2pt]
+          >0 & \text{未知力が余る}\Rightarrow\text{外的不静定（次数}=r-3\text{、変形条件が追加で要る）}
+        \end{cases} $$
+    </div>
+    <p class="muted" style="font-size:0.9rem;">
+      なぜ「静定＝つり合いだけで解ける」か：$r=3$ なら未知数 3・式 3 の正方連立になり、
+      係数行列が正則である限り反力が一意に定まる。$r>3$ では式が足りず、
+      不足分を部材の変形（適合条件）で補ってはじめて解ける＝これが不静定。
+    </p>
+    <div class="callout warn">
+      <p class="callout-title">数だけでは足りない — 幾何条件</p>
+      <p>
+        $r\ge 3$ でも、<strong>全反力の作用線が1点で交わる</strong>か、
+        <strong>全反力が互いに平行</strong>だと、
+        その1点まわりの回転（または平行方向のずれ）を止められず
+        <strong>幾何学的に不安定</strong>になる。数を数えたあと配置も必ず確認する。
+      </p>
+    </div>
+
+    <!-- ====================== 3) 理論: トラスの内的判別 ====================== -->
+    <h2>トラスの判別式 <span class="sym-m">m</span> + <span class="sym-r">r</span> − 2<span class="sym-j">j</span> を導く</h2>
+
+    <p>
+      <strong>前提：</strong>トラスは「すべての節点がピン（回転自由）」「荷重は節点にのみ作用」
+      「部材は両端ピンで軸力（引張／圧縮）だけを伝える」という理想化を置く。
+      このとき解析の主役は<strong>各節点の位置</strong>であり、これを土台に数える。
+    </p>
+
+    <p>
+      <strong>ステップ1：全自由度を数える。</strong>
+      理想化により各<span class="sym-j">節点</span>は平面内で $x,y$ の 2 方向へ動きうる。
+      節点が <span class="sym-j">$j$</span> 個なら、系全体の運動自由度は
+    </p>
+    <div class="formula">
+      <span class="formula-label">(4)</span>
+      $$ (\text{自由度の総数}) = 2\,\textcolor{#7c3aed}{j} $$
+    </div>
+    <p>
+      これは同時に、<strong>各節点で立つつり合い式の総数</strong>でもある。
+      節点まわりには回転を伝える部材がないため、節点ごとのつり合いは
+      $\sum H=0,\ \sum V=0$ の <strong>2 本</strong>だけ（モーメント式は恒等的に満たされ独立でない）。
+      よって独立な式は全部で $2j$ 本。
+    </p>
+
+    <p>
+      <strong>ステップ2：拘束（未知力）を数える。</strong>
+      その自由度を止めるのは 2 種類の内部・外部拘束である。
+    </p>
+    <ul>
+      <li><span class="sym-m">部材 $m$ 本</span>：1 本は両端の距離を一定に保つ拘束＝<strong>軸力 1 つ</strong>の未知力。合計 <span class="sym-m">$m$</span> 個。</li>
+      <li><span class="sym-r">反力 $r$ 個</span>：支点が地面に対して節点を止める＝外部拘束。合計 <span class="sym-r">$r$</span> 個。</li>
+    </ul>
+    <div class="formula">
+      <span class="formula-label">(5)</span>
+      $$ (\text{未知力の総数}) = \textcolor{#2563eb}{m} + \textcolor{#0d9488}{r} $$
+    </div>
+
+    <p>
+      <strong>ステップ3：未知力 − 式。</strong>
+      式 (5) の未知力から式 (4) のつり合い式を引く。差が余った未知力＝不静定次数 $n$。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(6)</span>
+      $$ n \;=\; \underbrace{(\textcolor{#2563eb}{m}+\textcolor{#0d9488}{r})}_{\text{未知力}}
+              \;-\; \underbrace{2\,\textcolor{#7c3aed}{j}}_{\text{つり合い式}}
+              \;=\; \textcolor{#2563eb}{m}+\textcolor{#0d9488}{r}-2\textcolor{#7c3aed}{j} $$
+    </div>
+    <div class="formula">
+      <span class="formula-label">(7)</span>
+      $$ \textcolor{#2563eb}{m} + \textcolor{#0d9488}{r} - 2\textcolor{#7c3aed}{j} \;\begin{cases} <0 & \text{未知力不足＝機構（不安定）}\\[2pt] =0 & \text{静定}\\[2pt] >0 & \text{不静定（次数}=m+r-2j) \end{cases} $$
+    </div>
+    <div class="callout key">
+      <p class="callout-title">要点：未知力 − 式 の差＝次数</p>
+      <ul style="margin:0; padding-left:1.2em;">
+        <li>未知力 $= \textcolor{#2563eb}{m}+\textcolor{#0d9488}{r}$（部材軸力 <span class="sym-m">$m$</span> ＋ 反力 <span class="sym-r">$r$</span>）。</li>
+        <li>使える式 $= 2\textcolor{#7c3aed}{j}$（各<span class="sym-j">節点</span>の $\sum H=0,\ \sum V=0$）。</li>
+        <li>差 $m+r-2j$ が <strong>正なら不静定次数</strong>、<strong>ゼロで静定</strong>、<strong>負なら機構（不安定）</strong>。</li>
+        <li>ただし $m+r-2j\ge0$ でも配置が悪いと局所機構になりうる（数は必要条件）。</li>
+      </ul>
+    </div>
+    <div class="count-legend" aria-hidden="false">
+      <span class="ci"><span class="dot" style="background:var(--c-tension)"></span><span class="sym-m">m</span>＝部材（青）</span>
+      <span class="ci"><span class="dot" style="background:var(--c-reaction)"></span><span class="sym-r">r</span>＝反力（ティール）</span>
+      <span class="ci"><span class="dot" style="background:var(--c-moment)"></span><span class="sym-j">j</span>＝節点（紫）</span>
+    </div>
+
+    <!-- ====================== 4) 理論: ラーメン（剛節） ====================== -->
+    <h2>ラーメン（剛節骨組）の一般式</h2>
+    <p>
+      剛節（部材が角度を保って一体になる接合）では、切断面に
+      軸力 $N$・せん断 $Q$・曲げ $M$ の <strong>3 つの内力</strong>が現れる。
+      トラスと違い部材端はモーメントも伝えるので、数える対象が「2」から「3」に増える。
+      考え方の軸は同じ ——
+      <strong>「不静定次数 ＝ 未知力の総数 − つり合い式の総数」</strong>。
+    </p>
+    <p><strong>ステップ1：未知力を数える。</strong></p>
+    <ul>
+      <li>部材内力：任意の 1 断面で骨組を切ると $N,Q,M$ の 3 成分が現れる。1 部材あたり内力の未知数は 3。<span class="sym-m">$m$ 部材</span>で $3m$。</li>
+      <li>反力：外部拘束として <span class="sym-r">$r$</span> 個。</li>
+    </ul>
+    <div class="formula">
+      <span class="formula-label">(8)</span>
+      $$ (\text{未知力}) = 3\,\textcolor{#2563eb}{m} + \textcolor{#0d9488}{r} $$
+    </div>
+    <p><strong>ステップ2：つり合い式を数える。</strong>剛節点は回転も伝えるので、1 節点で $\sum H,\sum V,\sum M$ の <strong>3 本</strong>。<span class="sym-j">$j$ 節点</span>で $3j$ 本。さらに内部ヒンジ等は「そこでモーメントが 0」という<strong>付加条件式 $c$</strong>（内部ヒンジ 1 個で $+1$）を生む。</p>
+    <div class="formula">
+      <span class="formula-label">(9)</span>
+      $$ (\text{式}) = 3\,\textcolor{#7c3aed}{j} + c $$
+    </div>
+    <p><strong>ステップ3：差をとる。</strong></p>
+    <div class="formula">
+      <span class="formula-label">(10)</span>
+      $$ n = (3\textcolor{#2563eb}{m} + \textcolor{#0d9488}{r}) - (3\textcolor{#7c3aed}{j} + c) $$
+    </div>
+    <p>
+      $n<0$ 不安定、$n=0$ 静定、$n>0$ で $n$ 次不静定。
+      トラス式 (6) はこのラーメン式で「部材がモーメントを伝えない（3→軸力1）」
+      「全節点ピンでモーメント式が独立でない（3j→2j）」とした特別な場合に一致する
+      —— どちらも本質は式 (2) と同じ「未知力 − 式」である。
+    </p>
+    <div class="callout info">
+      <p class="callout-title">教科書によって式の形は違うが結論は同じ</p>
+      <p>
+        トラス式 $m+r-2j$ もラーメン式 $3m+r-3j-c$ も、
+        突き詰めれば<strong>「余った未知力の数」</strong>を数えているだけ。
+        式の丸暗記より、<strong>未知力と式を1つずつ数え上げる</strong>癖をつけよう。
+      </p>
+    </div>
+
+    <!-- ====================== 5) インタラクティブ①: 判別カウンタ ====================== -->
+    <h2>インタラクティブ①：判別カウンタ</h2>
+    <p>
+      1本の水平梁を題材に、<strong>両端の支点タイプ</strong>と
+      <strong>中間支点（ローラ）の有無</strong>を切り替える。
+      操作するたびに <span class="tag-r">反力数 $r$</span> を数え直し、
+      式 $r-3$ から <strong>安定/不安定・静定/不静定（次数）</strong>を即判定する。
+      幾何的な不安定（全反力平行・機構）も検出して警告する。
+    </p>
+
+    <figure class="figure-card">
+      <div class="sv-panel">
+        <svg id="cnt" viewBox="0 0 640 260" role="img"
+             aria-label="1本の水平梁と、両端および中間の支点を表示する図。支点タイプを変えると反力数と判定が更新される。"></svg>
+        <div id="cnt-fallback" class="sv-fallback" hidden>
+          図の描画ライブラリ（structviz.js）を読み込めませんでした。反力数と判定は下の数値表示に出ます。
+        </div>
+      </div>
+
+      <div class="sv-controls">
+        <div class="sv-control" style="flex-basis:100%;">
+          <label id="la-label">左端 A の支点</label>
+          <div class="seg" role="group" aria-labelledby="la-label">
+            <button type="button" data-side="A" data-type="roller" aria-pressed="false">ローラ(1)</button>
+            <button type="button" data-side="A" data-type="pin" aria-pressed="true">ピン(2)</button>
+            <button type="button" data-side="A" data-type="fixed" aria-pressed="false">固定(3)</button>
+          </div>
+        </div>
+        <div class="sv-control" style="flex-basis:100%;">
+          <label id="lb-label">右端 B の支点</label>
+          <div class="seg" role="group" aria-labelledby="lb-label">
+            <button type="button" data-side="B" data-type="none" aria-pressed="false">なし(0)</button>
+            <button type="button" data-side="B" data-type="roller" aria-pressed="true">ローラ(1)</button>
+            <button type="button" data-side="B" data-type="pin" aria-pressed="false">ピン(2)</button>
+            <button type="button" data-side="B" data-type="fixed" aria-pressed="false">固定(3)</button>
+          </div>
+        </div>
+        <button class="sv-btn ghost" id="cnt-mid" type="button" aria-pressed="false">中間ローラを追加 (+1)</button>
+        <button class="sv-btn ghost" id="cnt-reset" type="button">単純梁に戻す</button>
+      </div>
+
+      <div class="sv-readout">
+        <span class="rd"><span class="k">反力数 r =</span><span class="v num" id="cnt-r">—</span></span>
+        <span class="rd"><span class="k">式の数 =</span><span class="v num">3</span></span>
+        <span class="rd"><span class="k">次数 r−3 =</span><span class="v num" id="cnt-deg">—</span></span>
+        <span class="rd"><span class="verdict" id="cnt-verdict">—</span></span>
+      </div>
+
+      <div class="live-eq" aria-live="polite">
+        <div class="live-eq-cap">ライブ代入：式 (2) に現在の反力数を代入</div>
+        <div id="cnt-live"></div>
+      </div>
+
+      <div class="legend">
+        <span class="chip"><span class="swatch line" style="background:var(--text)"></span>梁</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-reaction)"></span>支点・反力</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-load)"></span>不安定（機構）の警告</span>
+      </div>
+
+      <figcaption class="fig-caption">
+        <span class="fig-label">図 1</span>
+        両端＋中間の支点タイプを変えると <span class="tag-r">r</span> と判定が即更新。
+        単純梁（ピン＋ローラ）で $r=3$→<strong>静定</strong>、
+        連続梁（＋中間ローラ）で $r=4$→<strong>1次不静定</strong>、
+        両端ローラだと $r=2$ かつ<strong>水平を止められず不安定</strong>。
+      </figcaption>
+    </figure>
+
+    <!-- ====================== 6) インタラクティブ②: トラス次数 ====================== -->
+    <h2>インタラクティブ②：トラス次数と機構</h2>
+    <p>
+      小さな平面トラス（<span class="sym-j">節点 $j$</span>、<span class="sym-m">部材 $m$</span>、<span class="sym-r">反力 $r$</span>）。
+      <strong>斜材や弦材を1本ずつ抜く</strong>と <span class="sym-m">$m$</span> が減り、
+      判別値 $m+r-2j$ が下がっていく。
+      値が負になった瞬間、トラスは<strong>機構</strong>となり、崩れる変形アニメで不安定を体感できる。
+      機構になったら<strong>上側の節点（藍色のドット）をドラッグ</strong>してみよう。
+      静定なら動かないが、機構では対角材が無いので指のとおりに横へ倒れる
+      ―― 「止める拘束が足りない」ことを手で確かめられる。
+      図では <span class="sym-m">部材＝青</span>・<span class="sym-r">反力＝ティール</span>・<span class="sym-j">節点＝紫</span>で、
+      式 (6) の $m,r,j$ と色を対応させている。
+    </p>
+
+    <figure class="figure-card">
+      <div class="sv-panel">
+        <svg id="truss" viewBox="0 0 640 300" role="img"
+             aria-label="平面トラス。部材を抜くと判別値が下がり、負になると機構として崩れる変形を表示する。"></svg>
+        <div id="truss-fallback" class="sv-fallback" hidden>
+          図の描画ライブラリを読み込めませんでした。m・r・j と判別値は下の数値表示に出ます。
+        </div>
+      </div>
+
+      <div class="sv-controls">
+        <button class="sv-btn ghost" id="tr-remove" type="button">部材を1本抜く</button>
+        <button class="sv-btn ghost" id="tr-add" type="button">部材を戻す</button>
+        <button class="sv-btn" id="tr-collapse" type="button">崩れをアニメ表示</button>
+        <button class="sv-btn ghost" id="tr-reset" type="button">初期形に戻す</button>
+      </div>
+
+      <div class="sv-readout">
+        <span class="rd"><span class="k" style="color:var(--c-tension)">m =</span><span class="v num" id="tr-m">—</span></span>
+        <span class="rd"><span class="k" style="color:var(--c-reaction)">r =</span><span class="v num" id="tr-r">—</span></span>
+        <span class="rd"><span class="k" style="color:var(--c-moment)">j =</span><span class="v num" id="tr-j">—</span></span>
+        <span class="rd"><span class="k">m+r−2j =</span><span class="v num" id="tr-val">—</span></span>
+        <span class="rd"><span class="verdict" id="tr-verdict">—</span></span>
+      </div>
+
+      <div class="live-eq" aria-live="polite">
+        <div class="live-eq-cap">ライブ代入：式 (6) に現在の m, r, j を代入</div>
+        <div id="tr-live"></div>
+      </div>
+
+      <div class="legend">
+        <span class="chip"><span class="swatch line" style="background:var(--c-tension)"></span>部材 m（青）</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-reaction)"></span>反力 r（ティール）</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-moment)"></span>節点 j（紫）</span>
+        <span class="chip"><span class="swatch line" style="background:var(--c-load)"></span>抜いた部材の跡</span>
+        <span class="chip"><span class="swatch line" style="background:var(--c-deformed)"></span>崩れた形（機構）</span>
+      </div>
+
+      <figcaption class="fig-caption">
+        <span class="fig-label">図 2</span>
+        初期は $j=4,\ m=5,\ r=3$ → $m+r-2j=0$ の<strong>静定トラス</strong>。
+        斜材を1本抜くと $m=4$ → 値 $-1$ となり<strong>機構</strong>化。
+        機構では<strong>上側の藍色ドットをドラッグ</strong>すると四辺形が平行四辺形へひしゃげ、
+        判別値・ライブ数式も追従する（静定に戻すとドットは消え、動かせない）。
+      </figcaption>
+    </figure>
+
+    <!-- ====================== 7) インタラクティブ③: 不安定デモ ====================== -->
+    <h2>インタラクティブ③：反力配置と不安定</h2>
+    <p>
+      反力の<strong>数</strong>が $r=3$ でも、<strong>配置</strong>が悪ければ不安定になる。
+      3本の支点反力の向きを「鉛直3本（平行）」と
+      「うち1本を斜め/水平にする（非平行）」で切り替え、
+      平行配置では<strong>水平方向のつり合い（$\sum H=0$）を誰も担えず</strong>
+      梁が滑り出す＝不安定になることを図で確かめる。
+    </p>
+
+    <figure class="figure-card">
+      <div class="sv-panel">
+        <svg id="par" viewBox="0 0 640 240" role="img"
+             aria-label="3つの反力の向きを平行/非平行で切り替え、平行のとき水平方向を拘束できず不安定になる様子を示す図。"></svg>
+        <div id="par-fallback" class="sv-fallback" hidden>
+          図の描画ライブラリを読み込めませんでした。判定は下の表示に出ます。
+        </div>
+      </div>
+
+      <div class="sv-controls">
+        <div class="sv-control" style="flex-basis:100%;">
+          <label id="par-label">反力の配置</label>
+          <div class="seg" role="group" aria-labelledby="par-label">
+            <button type="button" id="par-parallel" aria-pressed="true">鉛直3本（平行）</button>
+            <button type="button" id="par-general" aria-pressed="false">1本を水平化（非平行）</button>
+          </div>
+        </div>
+        <button class="sv-btn" id="par-push" type="button">水平力を加えてみる</button>
+      </div>
+
+      <div class="sv-readout">
+        <span class="rd"><span class="k">反力数 r =</span><span class="v num">3</span></span>
+        <span class="rd"><span class="k">水平拘束（∑H）：</span><span class="v" id="par-h">—</span></span>
+        <span class="rd"><span class="verdict" id="par-verdict">—</span></span>
+      </div>
+
+      <div class="legend">
+        <span class="chip"><span class="swatch" style="background:var(--c-reaction)"></span>反力</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-load)"></span>試験の水平力</span>
+        <span class="chip"><span class="swatch line" style="background:var(--c-undeformed)"></span>元の位置</span>
+        <span class="chip"><span class="swatch line" style="background:var(--c-deformed)"></span>滑った位置（不安定）</span>
+      </div>
+
+      <figcaption class="fig-caption">
+        <span class="fig-label">図 3</span>
+        平行配置では水平力に抵抗できず、「水平力を加えてみる」で梁が横滑りする。
+        1本を水平化すると $\sum H=0$ を担え、水平力にも耐えて安定になる。
+      </figcaption>
+    </figure>
+
+    <!-- ====================== 8) 解き方の手順 ====================== -->
+    <h2>判別の手順</h2>
+    <ol class="steps">
+      <li class="step">
+        <p class="step-title">未知力を数える</p>
+        <p>反力 $r$（ローラ1・ピン2・固定3）と、部材の内力（トラスは軸力で $m$、ラーメンは各部材 $3m$）を足す。</p>
+      </li>
+      <li class="step">
+        <p class="step-title">つり合い式を数える</p>
+        <p>各節点のつり合い式（トラス $2j$、ラーメン $3j$）に、内部ヒンジ等の条件式 $c$ を足す。</p>
+      </li>
+      <li class="step">
+        <p class="step-title">差をとって次数を判定</p>
+        <p>$n=$（未知力）$-$（式）。$n<0$ 不安定、$n=0$ 静定、$n>0$ で $n$ 次不静定。</p>
+      </li>
+      <li class="step">
+        <p class="step-title">幾何配置を確認</p>
+        <p>$n\ge0$ でも、<strong>全反力が平行/1点集中</strong>や局所的な部材不足がないかを図で確かめる（数は必要条件にすぎない）。</p>
+      </li>
+    </ol>
+
+    <!-- ====================== 9) 演習（quiz） ====================== -->
+    <div class="quiz" id="quiz1">
+      <p class="quiz-q">
+        支点が3か所あり、いずれも<strong>ローラ</strong>の連続梁（水平梁）。反力数と判定は？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">$r=3$ で静定</button>
+        <button class="quiz-opt" type="button" data-correct>$r=3$ だが全反力が鉛直平行なので不安定</button>
+        <button class="quiz-opt" type="button">$r=4$ で1次不静定</button>
+      </div>
+      <p class="quiz-feedback" id="quiz1-fb"></p>
+    </div>
+
+    <div class="quiz" id="quiz2">
+      <p class="quiz-q">
+        平面トラスで $j=6,\ m=9,\ r=3$。判別式 $m+r-2j$ の値と判定は？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button" data-correct>$0$ → 静定</button>
+        <button class="quiz-opt" type="button">$+1$ → 1次不静定</button>
+        <button class="quiz-opt" type="button">$-1$ → 不安定（機構）</button>
+      </div>
+      <p class="quiz-feedback" id="quiz2-fb"></p>
+    </div>
+
+    <div class="quiz" id="quiz3">
+      <p class="quiz-q">
+        両端<strong>固定</strong>の1スパン梁（水平梁、内部ヒンジなし）の外的不静定次数は？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">1次</button>
+        <button class="quiz-opt" type="button">2次</button>
+        <button class="quiz-opt" type="button" data-correct>3次</button>
+      </div>
+      <p class="quiz-feedback" id="quiz3-fb"></p>
+    </div>
+
+    <!-- ====================== 10) まとめ ====================== -->
+    <h2>まとめ</h2>
+    <ul>
+      <li>判別の核心は<strong>「未知力の数 − つり合い式の数」＝不静定次数 $n$</strong>。$n<0$ 不安定・$n=0$ 静定・$n>0$ 不静定。</li>
+      <li>外的判別：反力 $r$ に対し $r-3$。ローラ1・ピン2・固定3で数える。</li>
+      <li>トラス：$m+r-2j$。各節点2自由度 $2j$ を部材 $m$＋反力 $r$ で埋める。</li>
+      <li>ラーメン：$3m+r-3j-c$（$c$ は内部ヒンジ等の条件式）。式の形は違えど「余った未知力」を数えるだけ。</li>
+      <li><strong>数は必要条件</strong>。$n\ge0$ でも全反力が平行/1点集中、部材の局所不足があれば不安定（機構）になる。</li>
+      <li>検算：単純梁 $r=3$→静定。連続梁（支点3）$r=4$→1次不静定。両端固定 $r=6$→3次不静定。</li>
+      <li>次章（第4章 断面力）では、こうして「静定」と確認した梁の $N,Q,M$ を実際に求めていく。</li>
+    </ul>
+
+  </main>
+
+  <!-- ==========================================================================
+       章スクリプト
+       - 判別ロジックは純粋関数に分離（ライブラリ非依存で検算可能）。
+       - 描画は SV 契約に忠実。未読込・例外でも本文/数式/数値は生かす。
+       ========================================================================== -->
+  <script>
+  (function () {
+    "use strict";
+
+    /* =====================================================================
+       0. 共通ユーティリティ
+       ===================================================================== */
+    function svReady() {
+      return (typeof window.SV !== "undefined") && (typeof window.SV.Frame === "function");
+    }
+    var hasSV = svReady();
+
+    function showFallback(svgEl, fbEl) {
+      if (svgEl) svgEl.style.display = "none";
+      if (fbEl) fbEl.hidden = false;
+    }
+    // 1支点タイプ→反力数
+    var TYPE_R = { none: 0, roller: 1, pin: 2, fixed: 3 };
+
+    // 判定バッジを設定（class と文言）
+    function setVerdict(el, kind, text) {
+      if (!el) return;
+      el.className = "verdict " + kind;   // ok | warn | bad
+      el.textContent = text;
+    }
+
+    // 意味色（式の代入で使う 16進。common.css の変数と一致）
+    var COL = { m: "#2563eb", r: "#0d9488", j: "#7c3aed", res: "#2563eb", bad: "#b91c1c" };
+    // 代入値の強調ラッパ（\textcolor）
+    function cM(v) { return "\\textcolor{" + COL.m + "}{" + v + "}"; }
+    function cR(v) { return "\\textcolor{" + COL.r + "}{" + v + "}"; }
+    function cJ(v) { return "\\textcolor{" + COL.j + "}{" + v + "}"; }
+    // 結果の強調（正常＝藍、機構/不安定＝濃赤）
+    function cRes(v, bad) { return "\\textcolor{" + (bad ? COL.bad : COL.res) + "}{" + v + "}"; }
+    // ライブ数式を描く（未読込なら SV.tex/生テキストにフォールバック）
+    function liveMath(el, latex) {
+      if (!el) return;
+      if (hasSV && typeof SV.mathLive === "function") { SV.mathLive(el, latex); return; }
+      if (typeof window.katex !== "undefined" && window.katex.render) {
+        try { window.katex.render(latex, el, { displayMode: true, throwOnError: false }); return; } catch (e) {}
+      }
+      el.textContent = "$$" + latex + "$$";
+    }
+
+    /* =====================================================================
+       1. インタラクティブ①：判別カウンタ（純粋判定＋描画）
+       ===================================================================== */
+    var cntSvg = document.getElementById("cnt");
+    var cntFb  = document.getElementById("cnt-fallback");
+    var cntR   = document.getElementById("cnt-r");
+    var cntDeg = document.getElementById("cnt-deg");
+    var cntVer = document.getElementById("cnt-verdict");
+    var cntLive = document.getElementById("cnt-live");
+    var midBtn = document.getElementById("cnt-mid");
+    var cntResetBtn = document.getElementById("cnt-reset");
+
+    // 状態: A/B の支点タイプ、中間ローラの有無
+    var cntState = { A: "pin", B: "roller", mid: false };
+
+    // --- 純粋判定関数（ライブラリ非依存・検算可能）---
+    // 返り値 {r, deg, verdict:{kind,text}}
+    function judgeCounter(s) {
+      var rA = TYPE_R[s.A] || 0;
+      var rB = TYPE_R[s.B] || 0;
+      var rMid = s.mid ? 1 : 0;      // 中間ローラ（鉛直1）
+      var r = rA + rB + rMid;
+      var deg = r - 3;
+
+      // 水平拘束の有無：ピンか固定が1つでもあれば ∑H を担える。
+      var hasH = (s.A === "pin" || s.A === "fixed" || s.B === "pin" || s.B === "fixed");
+      // 鉛直拘束の数（ローラ/ピン/固定はいずれも鉛直成分1以上を持つ）
+      var vCount = (rA > 0 ? 1 : 0) + (rB > 0 ? 1 : 0) + rMid;
+
+      var verdict;
+      if (r < 3) {
+        verdict = { kind: "bad", text: "不安定（反力不足 r<3）" };
+      } else if (!hasH) {
+        // r>=3 でも全反力が鉛直平行 → 水平を止められず不安定
+        verdict = { kind: "bad", text: "不安定（全反力が鉛直平行・∑H を担えない）" };
+      } else if (vCount < 2 && r >= 3) {
+        // 固定1つのみ（片持ち）などは安定だが、鉛直支持が1点で回転が心配な構成を注記
+        // ここでは固定支点があれば回転も拘束するので安定扱い
+        verdict = (deg === 0)
+          ? { kind: "ok", text: "静定（安定）" }
+          : { kind: "warn", text: deg + "次 不静定（安定）" };
+      } else if (deg === 0) {
+        verdict = { kind: "ok", text: "静定（安定）" };
+      } else if (deg > 0) {
+        verdict = { kind: "warn", text: deg + "次 不静定（安定）" };
+      } else {
+        verdict = { kind: "bad", text: "不安定" };
+      }
+      return { r: r, deg: deg, verdict: verdict, unstable: (verdict.kind === "bad") };
+    }
+
+    function drawCounter() {
+      var j = judgeCounter(cntState);
+
+      // --- 数値・判定は常に更新（ライブラリ非依存）---
+      cntR.textContent   = String(j.r);
+      cntDeg.textContent = (j.deg > 0 ? "+" : "") + j.deg;
+      setVerdict(cntVer, j.verdict.kind, j.verdict.text);
+
+      // --- ライブ代入数式：n_ext = r − 3 に現在の r を代入 ---
+      var bad = (j.verdict.kind === "bad");
+      var concl = bad
+        ? "\\;\\Rightarrow\\;\\text{不安定}"
+        : (j.deg === 0 ? "\\;\\Rightarrow\\;\\text{静定}" : "\\;\\Rightarrow\\;" + j.deg + "\\,\\text{次不静定}");
+      liveMath(cntLive,
+        "n_{\\text{ext}} = r - 3 = " + cR(j.r) + " - 3 = " + cRes((j.deg > 0 ? "+" : "") + j.deg, bad) + concl);
+
+      // トグルの aria-pressed 反映
+      var segBtns = document.querySelectorAll('[data-side]');
+      segBtns.forEach(function (b) {
+        var side = b.getAttribute("data-side");
+        var type = b.getAttribute("data-type");
+        b.setAttribute("aria-pressed", (cntState[side] === type) ? "true" : "false");
+      });
+      midBtn.setAttribute("aria-pressed", cntState.mid ? "true" : "false");
+      midBtn.textContent = cntState.mid ? "中間ローラを外す (−1)" : "中間ローラを追加 (+1)";
+
+      if (!hasSV) return;
+      try {
+        SV.clear(cntSvg);
+        var L = 8;
+        var f = SV.Frame(cntSvg, {
+          xDomain: [-0.8, L + 0.8], yDomain: [-1.6, 1.8],
+          padding: { top: 30, right: 30, bottom: 40, left: 30 },
+          width: 640, height: 260, flipY: true
+        });
+        // 梁（不安定なら赤破線で警告色）
+        SV.member(f, 0, 0, L, 0, j.unstable ? { color: "--c-load", dashed: true } : {});
+        // 支点描画（none は描かない）
+        drawSupport(f, 0, cntState.A, "A");
+        drawSupport(f, L, cntState.B, "B");
+        if (cntState.mid) {
+          SV.support(f, L / 2, 0, "roller");
+          SV.reaction(f, L / 2, 0, { comp: "V", dir: 1, label: "R_C", mag: null });
+        }
+        // 反力矢印（各支点の成分を象徴表示。式の r と同色ティール＋R_A/R_B ラベル）
+        drawReactions(f, 0, cntState.A, "R_A");
+        drawReactions(f, L, cntState.B, "R_B");
+        if (cntState.mid) {
+          // 中間反力ラベルを引出線で（R_C）
+          SV.leader(f, L / 2, 0.55, L / 2 + 0.6, 1.25, { label: "R_C（+1）", color: "reaction" });
+        }
+        SV.dimension(f, 0, L, -1.15, "L");
+        // 記号↔図の対応：反力群を r として引き出し
+        SV.leader(f, 0, 0.55, 1.1, 1.25, { label: "反力 r を数える", color: "reaction" });
+
+        if (j.unstable) {
+          SV.text(f.g, f.sx(L / 2), f.sy(1.5), "⚠ 不安定（機構）",
+            { anchor: "middle", size: 13, color: "--c-load", weight: 700, bg: true });
+        } else {
+          SV.text(f.g, f.sx(L / 2), f.sy(1.5),
+            j.deg === 0 ? "静定" : (j.deg + "次不静定"),
+            { anchor: "middle", size: 13, color: "--c-reaction", weight: 700, bg: true });
+        }
+        if (SV.renderMath) SV.renderMath(cntSvg);
+      } catch (e) {
+        if (window.console) console.warn("[cnt] 描画失敗:", e);
+        hasSV = false; showFallback(cntSvg, cntFb);
+      }
+    }
+    // 支点記号（none はスキップ）
+    function drawSupport(f, x, type, tag) {
+      if (type === "none") {
+        SV.text(f.g, f.sx(x), f.sy(0) + 30, "支点なし", { anchor: "middle", size: 10, color: "--text-faint" });
+        return;
+      }
+      if (type === "fixed") {
+        // 端部の固定支点は縦壁として描く（angleDeg=90で壁化）
+        SV.support(f, x, 0, "fixed", { angleDeg: (x < 0.5 ? 90 : -90) });
+      } else {
+        SV.support(f, x, 0, type);
+      }
+    }
+    // 反力成分の象徴的矢印（label は代表成分に付す）
+    function drawReactions(f, x, type, label) {
+      if (type === "none") return;
+      // 鉛直反力（roller/pin/fixed 共通）。ローラはこれが代表成分。
+      SV.reaction(f, x, 0, { comp: "V", dir: 1, label: (type === "roller" ? label : null), mag: null });
+      if (type === "pin" || type === "fixed") {
+        SV.reaction(f, x, 0, { comp: "H", dir: (x < 0.5 ? 1 : -1), label: label, mag: null });
+      }
+      if (type === "fixed") {
+        SV.reaction(f, x, 0.15, { comp: "M", dir: 1, label: null, mag: null });
+      }
+    }
+
+    // トグル配線
+    document.querySelectorAll('[data-side]').forEach(function (b) {
+      b.addEventListener("click", function () {
+        var side = b.getAttribute("data-side");
+        cntState[side] = b.getAttribute("data-type");
+        drawCounter();
+      });
+    });
+    if (midBtn) midBtn.addEventListener("click", function () {
+      cntState.mid = !cntState.mid; drawCounter();
+    });
+    if (cntResetBtn) cntResetBtn.addEventListener("click", function () {
+      cntState = { A: "pin", B: "roller", mid: false }; drawCounter();
+    });
+
+    /* =====================================================================
+       2. インタラクティブ②：トラス次数と機構
+       ===================================================================== */
+    var trSvg = document.getElementById("truss");
+    var trFb  = document.getElementById("truss-fallback");
+    var trM = document.getElementById("tr-m");
+    var trR = document.getElementById("tr-r");
+    var trJ = document.getElementById("tr-j");
+    var trVal = document.getElementById("tr-val");
+    var trVer = document.getElementById("tr-verdict");
+    var trLive = document.getElementById("tr-live");
+    var trRemove = document.getElementById("tr-remove");
+    var trAdd = document.getElementById("tr-add");
+    var trCollapse = document.getElementById("tr-collapse");
+    var trReset = document.getElementById("tr-reset");
+
+    // 節点（初期形）: 単位パネル2枚の Warren 風トラス（j=4）
+    // 座標（モデル）
+    var TR_NODES = [
+      { x: 0, y: 0 },   // 0: 左下（支点ピン）
+      { x: 4, y: 0 },   // 1: 右下（支点ローラ）
+      { x: 0, y: 3 },   // 2: 左上
+      { x: 4, y: 3 }    // 3: 右上
+    ];
+    // 部材（初期 m=5）: 下弦・上弦・左右縦・対角。抜く順に並べる。
+    var TR_MEMBERS_FULL = [
+      { a: 0, b: 1, kind: "chord" },  // 下弦
+      { a: 2, b: 3, kind: "chord" },  // 上弦
+      { a: 0, b: 2, kind: "vert" },   // 左縦
+      { a: 1, b: 3, kind: "vert" },   // 右縦
+      { a: 0, b: 3, kind: "diag" }    // 対角（これが機構を止める要）
+    ];
+    var TR_R = 3;                       // 反力: ピン2 + ローラ1
+    var trMemberCount = TR_MEMBERS_FULL.length; // 現在有効な部材数（末尾から抜く）
+
+    // 純粋判定
+    function judgeTruss(m) {
+      var j = TR_NODES.length;
+      var val = m + TR_R - 2 * j;
+      var verdict;
+      if (val < 0) verdict = { kind: "bad", text: "不安定（機構）" };
+      else if (val === 0) verdict = { kind: "ok", text: "静定" };
+      else verdict = { kind: "warn", text: val + "次 不静定" };
+      return { j: j, m: m, r: TR_R, val: val, verdict: verdict };
+    }
+
+    // 崩れた形（対角を失った四辺形を平行四辺形にせん断）した節点座標。
+    // shear = 上側を右へずらす量（モデル座標）。ドラッグ／アニメ双方から与える。
+    function shearedNodes(shear) {
+      var out = [];
+      for (var i = 0; i < TR_NODES.length; i++) {
+        var n = TR_NODES[i];
+        // 上側の節点(y>0)だけ右へ倒す（対角材が無いと止まらない挙動を表現）
+        var dx = (n.y > 0.1) ? shear : 0;
+        out.push({ x: n.x + dx, y: n.y });
+      }
+      return out;
+    }
+    var TR_SHEAR_MAX = 1.6;                 // 崩れの上限せん断量（モデル座標）
+    function collapsedNodes(t) { return shearedNodes(TR_SHEAR_MAX * t); }
+
+    var trAnim = null;      // 進行中アニメ
+    var trCollapseT = 0;    // 崩れ進捗（0..1）。アニメ・ドラッグとも共有
+    var trHandles = [];     // ドラッグハンドル（機構時の上側節点）
+
+    // 永続フレーム／グループ。ドラッグ中はハンドルを壊さず本体だけ描き直す。
+    var trFrame = null;     // SV.Frame（1度だけ作る）
+    var trBodyG = null;     // 本体（部材・節点・反力・引出線）を入れる <g>。毎回中身を差し替え
+    var trHandleG = null;   // ドラッグハンドル専用 <g>。topology 変化時のみ作り直す
+    var trTopoKey = "";     // ハンドル再構築の要否判定（機構か・部材数）
+
+    // 本体（handle 以外）だけを trBodyG に描く。frame は永続。
+    function renderTrussBody(f, jd, isMechanism, t) {
+      SV.clear(trBodyG);
+      var gPrev = f.g;
+      f.g = trBodyG;   // 一時的に本体グループへ描画先を差し替え
+      try {
+        var shearNow = (isMechanism ? TR_SHEAR_MAX * t : 0);
+        var nodesNow = (isMechanism && t > 0) ? shearedNodes(shearNow) : TR_NODES;
+
+        // 抜いた部材の跡（薄い赤破線）
+        for (var k = trMemberCount; k < TR_MEMBERS_FULL.length; k++) {
+          var mm = TR_MEMBERS_FULL[k];
+          SV.member(f, TR_NODES[mm.a].x, TR_NODES[mm.a].y, TR_NODES[mm.b].x, TR_NODES[mm.b].y,
+            { color: "--c-load", dashed: true, width: 1.5 });
+        }
+        // 元の外形（崩れ中は灰の破線で参照表示）
+        if (isMechanism && t > 0) {
+          for (var g = 0; g < trMemberCount; g++) {
+            var eg = TR_MEMBERS_FULL[g];
+            SV.member(f, TR_NODES[eg.a].x, TR_NODES[eg.a].y, TR_NODES[eg.b].x, TR_NODES[eg.b].y,
+              { color: "--c-undeformed", dashed: true, width: 1 });
+          }
+        }
+        // 有効な部材：健全時は m と同色の青、崩れ時は deformed 藍。
+        for (var i = 0; i < trMemberCount; i++) {
+          var e = TR_MEMBERS_FULL[i];
+          var col = (isMechanism && t > 0) ? { color: "--c-deformed", width: 4 } : { color: "--c-tension", width: 4 };
+          SV.member(f, nodesNow[e.a].x, nodesNow[e.a].y, nodesNow[e.b].x, nodesNow[e.b].y, col);
+        }
+        // 節点（j と同色の紫縁の白丸）
+        for (var p = 0; p < nodesNow.length; p++) {
+          var hg = SV.hinge(f, nodesNow[p].x, nodesNow[p].y, { r: 5 });
+          var circ = hg.querySelector("circle");
+          if (circ) circ.setAttribute("stroke", "var(--c-moment)");
+        }
+        // 支点（左下ピン・右下ローラ）と反力（r と同色ティール）
+        SV.support(f, 0, 0, "pin");
+        SV.support(f, 4, 0, "roller");
+        SV.reaction(f, 0, 0, { comp: "V", dir: 1, label: null, mag: null });
+        SV.reaction(f, 0, 0, { comp: "H", dir: 1, label: null, mag: null });
+        SV.reaction(f, 4, 0, { comp: "V", dir: 1, label: null, mag: null });
+
+        // 記号↔図の対応（引出線）：m,r,j をそれぞれの色でラベル
+        var midMem = TR_MEMBERS_FULL[0];
+        SV.leader(f, (nodesNow[midMem.a].x + nodesNow[midMem.b].x) / 2, 0.0,
+                     5.4, 0.6, { label: "部材 m=" + jd.m, color: "tension" });
+        SV.leader(f, 0, 0.5, -0.9, 1.6, { label: "反力 r=" + jd.r, color: "reaction" });
+        SV.leader(f, nodesNow[2].x, nodesNow[2].y, -0.9, 3.6, { label: "節点 j=" + jd.j, color: "moment" });
+
+        // 見出し
+        var msg = isMechanism ? "⚠ 機構（不安定）" : (jd.val === 0 ? "静定トラス" : jd.val + "次不静定");
+        SV.text(f.g, f.sx(2.2), f.sy(4.0), msg,
+          { anchor: "middle", size: 13, color: isMechanism ? "--c-load" : "--c-reaction", weight: 700, bg: true });
+      } finally {
+        f.g = gPrev;   // 描画先を戻す
+      }
+      return nodesNow;
+    }
+
+    /**
+     * drawTruss(collapseT, dragging)
+     *  dragging=true のときはドラッグ中：ハンドルを破棄・再生成せず、
+     *  本体だけ描き直して既存ハンドルは setPos で位置更新する
+     *  （＝ドラッグ中に SV.draggable の window リスナが外れる問題を回避）。
+     */
+    function drawTruss(collapseT, dragging) {
+      var m = trMemberCount;
+      var jd = judgeTruss(m);
+      var isMechanism = (jd.val < 0);
+      var t = (typeof collapseT === "number") ? collapseT : (isMechanism ? trCollapseT : 0);
+
+      // --- 数値・判定は常に更新 ---
+      trM.textContent = String(jd.m);
+      trR.textContent = String(jd.r);
+      trJ.textContent = String(jd.j);
+      trVal.textContent = (jd.val > 0 ? "+" : "") + jd.val;
+      setVerdict(trVer, jd.verdict.kind, jd.verdict.text);
+
+      // --- ライブ代入数式：m+r−2j に現在値を代入 ---
+      var badT = (jd.val < 0);
+      var conclT = badT ? "\\;\\Rightarrow\\;\\text{機構（不安定）}"
+        : (jd.val === 0 ? "\\;\\Rightarrow\\;\\text{静定}" : "\\;\\Rightarrow\\;" + jd.val + "\\,\\text{次不静定}");
+      liveMath(trLive,
+        "m + r - 2j = " + cM(jd.m) + " + " + cR(jd.r) + " - 2\\cdot " + cJ(jd.j)
+        + " = " + cRes((jd.val > 0 ? "+" : "") + jd.val, badT) + conclT);
+
+      // ボタンの有効/無効
+      trRemove.disabled = (trMemberCount <= 1);
+      trAdd.disabled = (trMemberCount >= TR_MEMBERS_FULL.length);
+      trCollapse.disabled = !isMechanism;
+
+      if (!hasSV) return;
+      try {
+        // フレーム／グループを1度だけ用意。
+        if (!trFrame) {
+          SV.clear(trSvg);
+          trFrame = SV.Frame(trSvg, {
+            xDomain: [-1.2, 6.2], yDomain: [-1.4, 4.2],
+            padding: { top: 24, right: 30, bottom: 34, left: 30 },
+            width: 640, height: 300, flipY: true
+          });
+          trBodyG = SV.el("g", { "class": "sv-truss-body" }, trSvg);
+          trHandleG = SV.el("g", { "class": "sv-truss-handles" }, trSvg);
+        }
+        var f = trFrame;
+
+        // 本体を描く（ハンドルは触らない）。
+        var nodesNow = renderTrussBody(f, jd, isMechanism, t);
+
+        // --- ハンドル管理 ---
+        var topoKey = (isMechanism ? "mech" : "ok") + ":" + trMemberCount;
+        var topoChanged = (topoKey !== trTopoKey);
+
+        if (dragging) {
+          // ドラッグ中：既存ハンドルを壊さず位置だけ更新（藍ドットが節点に追従）。
+          for (var d = 0; d < trHandles.length; d++) {
+            var meta = trHandles[d];
+            if (meta && meta.h && meta.h.setPos) meta.h.setPos(nodesNow[meta.ni].x, nodesNow[meta.ni].y);
+          }
+        } else if (topoChanged || trHandles.length === 0) {
+          // 非ドラッグかつトポロジ変化：ハンドルを作り直す。
+          for (var hh = 0; hh < trHandles.length; hh++) {
+            if (trHandles[hh] && trHandles[hh].h && trHandles[hh].h.destroy) trHandles[hh].h.destroy();
+          }
+          trHandles = [];
+          SV.clear(trHandleG);
+          if (isMechanism) {
+            var topIdx = [2, 3];
+            for (var ti = 0; ti < topIdx.length; ti++) {
+              (function (ni) {
+                var n = nodesNow[ni];
+                var h = SV.dragHandle(f, n.x, n.y, {
+                  color: "deformed", r: 6, hitR: 22, axis: "x",
+                  parent: trHandleG,
+                  bounds: { xMin: TR_NODES[ni].x, xMax: TR_NODES[ni].x + TR_SHEAR_MAX },
+                  onDrag: function (mx) {
+                    var shear = clampNum(mx - TR_NODES[ni].x, 0, TR_SHEAR_MAX);
+                    trCollapseT = shear / TR_SHEAR_MAX;
+                    if (trAnim) { trAnim.cancel(); trAnim = null; }
+                    drawTruss(trCollapseT, true);   // ドラッグ中フラグ
+                  }
+                });
+                trHandles.push({ h: h, ni: ni });
+              })(topIdx[ti]);
+            }
+          }
+          trTopoKey = topoKey;
+        } else {
+          // 非ドラッグでトポロジ不変（アニメ中など）：位置だけ追従。
+          for (var d2 = 0; d2 < trHandles.length; d2++) {
+            var m2 = trHandles[d2];
+            if (m2 && m2.h && m2.h.setPos) m2.h.setPos(nodesNow[m2.ni].x, nodesNow[m2.ni].y);
+          }
+        }
+
+        if (SV.renderMath) SV.renderMath(trSvg);
+      } catch (e2) {
+        if (window.console) console.warn("[truss] 描画失敗:", e2);
+        hasSV = false; showFallback(trSvg, trFb);
+      }
+    }
+    // 章ローカルの clamp（SV内部の clamp は非公開なので自前で用意）
+    function clampNum(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
+
+    function trussCollapseAnim() {
+      if (trAnim) trAnim.cancel();
+      trCollapseT = 0;
+      if (!hasSV || typeof SV.animate !== "function") { trCollapseT = 1; drawTruss(1); return; }
+      trAnim = SV.animate({
+        duration: 700, ease: "outCubic",
+        onUpdate: function (t, e) { trCollapseT = e; drawTruss(e); },
+        onDone: function () { trCollapseT = 1; drawTruss(1); }
+      });
+    }
+
+    if (trRemove) trRemove.addEventListener("click", function () {
+      if (trMemberCount > 1) trMemberCount--;
+      trCollapseT = 0;
+      var jd = judgeTruss(trMemberCount);
+      // 機構になったら自動でカクッと崩す（因果を見せる）
+      if (jd.val < 0) trussCollapseAnim(); else drawTruss(0);
+    });
+    if (trAdd) trAdd.addEventListener("click", function () {
+      if (trMemberCount < TR_MEMBERS_FULL.length) trMemberCount++;
+      trCollapseT = 0; if (trAnim) trAnim.cancel();
+      drawTruss(0);
+    });
+    if (trCollapse) trCollapse.addEventListener("click", function () { trussCollapseAnim(); });
+    if (trReset) trReset.addEventListener("click", function () {
+      if (trAnim) trAnim.cancel();
+      trMemberCount = TR_MEMBERS_FULL.length; trCollapseT = 0; drawTruss(0);
+    });
+
+    /* =====================================================================
+       3. インタラクティブ③：反力配置と不安定
+       ===================================================================== */
+    var parSvg = document.getElementById("par");
+    var parFb  = document.getElementById("par-fallback");
+    var parH   = document.getElementById("par-h");
+    var parVer = document.getElementById("par-verdict");
+    var parParallel = document.getElementById("par-parallel");
+    var parGeneral  = document.getElementById("par-general");
+    var parPush = document.getElementById("par-push");
+
+    var parState = { parallel: true };   // true: 鉛直3本（平行・不安定）
+    var parAnim = null;
+    var parSlideT = 0;   // 水平力デモの横滑り進捗
+
+    function judgePar(s) {
+      if (s.parallel) {
+        return { kind: "bad", h: "誰も担えない（不安定）",
+          text: "不安定（全反力平行・∑H≠0 を止められない）" };
+      }
+      return { kind: "ok", h: "水平反力が担う（安定）", text: "静定（安定）" };
+    }
+
+    function drawPar(slideT) {
+      var jd = judgePar(parState);
+      var t = (typeof slideT === "number") ? slideT : (parState.parallel ? parSlideT : 0);
+
+      parH.textContent = jd.h;
+      setVerdict(parVer, jd.kind, jd.text);
+      parParallel.setAttribute("aria-pressed", parState.parallel ? "true" : "false");
+      parGeneral.setAttribute("aria-pressed", parState.parallel ? "false" : "true");
+
+      if (!hasSV) return;
+      try {
+        SV.clear(parSvg);
+        var L = 8;
+        var f = SV.Frame(parSvg, {
+          xDomain: [-0.8, L + 1.2], yDomain: [-1.8, 2.0],
+          padding: { top: 30, right: 30, bottom: 36, left: 30 },
+          width: 640, height: 240, flipY: true
+        });
+        var dx = parState.parallel ? (1.6 * t) : 0;   // 平行時のみ横滑り
+
+        // 元位置（灰の参照）
+        if (dx > 0.01) SV.member(f, 0, 0, L, 0, { color: "--c-undeformed", dashed: true, width: 2 });
+        // 現在の梁
+        SV.member(f, dx, 0, L + dx, 0, { color: dx > 0.01 ? "--c-deformed" : "--text" });
+
+        // 3つの支点（ローラで表現）：左・中・右
+        var xs = [0, L / 2, L];
+        for (var i = 0; i < xs.length; i++) {
+          SV.support(f, xs[i] + dx, 0, "roller");
+        }
+        // 反力矢印（式の r と同色ティール。代表成分にラベル）
+        if (parState.parallel) {
+          // 3本とも鉛直上向き（全て平行）
+          var plbl = ["R_1", "R_2", "R_3"];
+          for (var k = 0; k < xs.length; k++) {
+            SV.reaction(f, xs[k] + dx, 0, { comp: "V", dir: 1, label: plbl[k], mag: null });
+          }
+        } else {
+          // 左右は鉛直、中央支点を水平反力にする（非平行）
+          SV.reaction(f, xs[0], 0, { comp: "V", dir: 1, label: "R_1", mag: null });
+          SV.reaction(f, xs[2], 0, { comp: "V", dir: 1, label: "R_3", mag: null });
+          SV.reaction(f, xs[1], 0, { comp: "H", dir: 1, label: "R_H", mag: null });
+          SV.reaction(f, xs[1], 0, { comp: "V", dir: 1, label: null, mag: null });
+        }
+
+        // 試験の水平力（右向き）
+        SV.pointLoad(f, (L / 2) + dx, 0.9, { angleDeg: 0, label: "H", len: 46, color: "--c-load" });
+
+        var msg = parState.parallel
+          ? (t > 0.05 ? "→ 横滑り（不安定）" : "平行配置：∑H を担えない")
+          : "非平行：∑H=0 を満たせる（安定）";
+        SV.text(f.g, f.sx(L / 2), f.sy(1.7), msg,
+          { anchor: "middle", size: 13, color: parState.parallel ? "--c-load" : "--c-reaction", weight: 700, bg: true });
+
+        if (SV.renderMath) SV.renderMath(parSvg);
+      } catch (e) {
+        if (window.console) console.warn("[par] 描画失敗:", e);
+        hasSV = false; showFallback(parSvg, parFb);
+      }
+    }
+
+    function parPushAnim() {
+      if (parAnim) parAnim.cancel();
+      parSlideT = 0;
+      if (!parState.parallel) {
+        // 安定側：滑らないが、力を加えたことを可視化するため一瞬だけ揺らして戻す
+        // ここでは静止のまま再描画（安定を示す）
+        drawPar(0);
+        return;
+      }
+      if (!hasSV || typeof SV.animate !== "function") { parSlideT = 1; drawPar(1); return; }
+      parAnim = SV.animate({
+        duration: 700, ease: "outCubic",
+        onUpdate: function (tt, e) { parSlideT = e; drawPar(e); },
+        onDone: function () { parSlideT = 1; drawPar(1); }
+      });
+    }
+
+    if (parParallel) parParallel.addEventListener("click", function () {
+      if (parAnim) parAnim.cancel();
+      parState.parallel = true; parSlideT = 0; drawPar(0);
+    });
+    if (parGeneral) parGeneral.addEventListener("click", function () {
+      if (parAnim) parAnim.cancel();
+      parState.parallel = false; parSlideT = 0; drawPar(0);
+    });
+    if (parPush) parPush.addEventListener("click", function () { parPushAnim(); });
+
+    /* =====================================================================
+       4. 初期化
+       ===================================================================== */
+    function init() {
+      hasSV = svReady();
+      if (!hasSV) {
+        showFallback(cntSvg, cntFb);
+        showFallback(trSvg, trFb);
+        showFallback(parSvg, parFb);
+      }
+      drawCounter();
+      drawTruss(0);
+      drawPar(0);
+    }
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", init, { once: true });
+    } else {
+      init();
+    }
+
+    /* =====================================================================
+       5. 演習の採点
+       ===================================================================== */
+    function wireQuiz(quizId, fbId, feedbackCorrect, feedbackWrong) {
+      var quiz = document.getElementById(quizId);
+      if (!quiz) return;
+      var fb = document.getElementById(fbId);
+      quiz.querySelectorAll(".quiz-opt").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          quiz.querySelectorAll(".quiz-opt").forEach(function (b) { b.classList.remove("correct", "wrong"); });
+          var correct = btn.hasAttribute("data-correct");
+          btn.classList.add(correct ? "correct" : "wrong");
+          if (correct) quiz.querySelector(".quiz-opt[data-correct]").classList.add("correct");
+          if (fb) fb.textContent = correct ? feedbackCorrect : feedbackWrong;
+        });
+      });
+    }
+    wireQuiz("quiz1", "quiz1-fb",
+      "正解。3か所すべてローラだと反力は鉛直3本＝すべて平行。数は r=3 でも ∑H=0 を担う水平反力が無く、水平力で滑るため不安定。",
+      "違う。反力の数は r=3 でも、全部ローラ＝全反力が鉛直平行なので水平方向を止められず不安定。数だけでは判定できない好例。");
+    wireQuiz("quiz2", "quiz2-fb",
+      "正解。m+r−2j = 9+3−12 = 0。過不足なしで静定トラス。",
+      "違う。m+r−2j = 9+3−2×6 = 9+3−12 = 0。ちょうどゼロなので静定。");
+    wireQuiz("quiz3", "quiz3-fb",
+      "正解。両端固定は r=3+3=6。外的次数 = r−3 = 3 で3次不静定。",
+      "違う。固定支点は反力3つ。両端で r=6、r−3=3 なので3次不静定。");
+  })();
+  </script>
+
+</body>
+</html>

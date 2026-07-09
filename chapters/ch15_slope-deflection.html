@@ -1,0 +1,988 @@
+<!DOCTYPE html>
+<!-- ============================================================================
+     第15章 たわみ角法（slope-deflection method）
+     材端モーメント式 M = 2EK(2θ_i + θ_j - 3ψ) + C から、節点回転・部材角を
+     未知数に不静定骨組を解く。共通基盤 common.css / structviz.js / katex-setup.js
+     の上に構築。符号規約: モーメントは反時計回り(ccw)を正で統一する。
+     ============================================================================ -->
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>15章 たわみ角法 | 構造力学ビジュアル教科書</title>
+
+  <!-- KaTeX（数式）: CSS → JS本体 → auto-render の順で読む -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+
+  <!-- 自作アセット（相対パスは ../assets/） -->
+  <link rel="stylesheet" href="../assets/common.css">
+  <script defer src="../assets/structviz.js"></script>
+  <script defer src="../assets/katex-setup.js"></script>
+
+  <!-- デモ固有の微調整のみ（新デザインは作らない） -->
+  <style>
+    .sv-panel svg text { font-family: var(--font-sans); }
+    /* ライブラリ未読込時のフォールバック表示 */
+    .sv-fallback {
+      margin: var(--sp-3); padding: var(--sp-4);
+      border: 1px dashed var(--border-strong); border-radius: var(--r-md);
+      color: var(--text-muted); font-size: 0.9rem; background: var(--bg-subtle);
+    }
+    /* トグル（セグメント）ボタン群 */
+    .seg { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px;
+      border-radius: var(--r-sm); background: var(--bg-subtle); border: 1px solid var(--border); }
+    .seg button {
+      appearance: none; border: none; cursor: pointer;
+      padding: 6px 12px; border-radius: 4px; min-height: 34px;
+      font: inherit; font-size: 0.85rem; color: var(--text-muted);
+      background: transparent; line-height: 1;
+    }
+    .seg button[aria-pressed="true"] {
+      background: var(--bg-elevated); color: var(--accent);
+      font-weight: 700; box-shadow: var(--shadow-sm);
+    }
+    .seg button:hover:not([aria-pressed="true"]) { color: var(--text); }
+    .seg-label { font-size: 0.8rem; color: var(--text-muted); margin-bottom: 4px; display: block; }
+    @media (pointer: coarse) { .seg button { min-height: 44px; } }
+    /* 早見表 */
+    table.ref { width: 100%; border-collapse: collapse; margin: var(--sp-4) 0; font-size: 0.92rem; }
+    table.ref th, table.ref td { border: 1px solid var(--border); padding: var(--sp-2) var(--sp-3); text-align: left; }
+    table.ref thead th { background: var(--bg-subtle); font-size: 0.85rem; }
+    table.ref td.c { text-align: center; }
+    table.ref tbody th { background: var(--bg-elevated); font-weight: 700; white-space: nowrap; }
+    /* 導出の式表示（等号そろえ） */
+    .derive { font-size: 0.92rem; color: var(--text-muted);
+      padding: var(--sp-2) var(--sp-4); background: var(--bg-subtle); border-top: 1px solid var(--border); }
+    .derive b { color: var(--accent); }
+    .tag-m { color: var(--c-moment); font-weight: 700; }
+    /* (3) ライブ代入数式（記号式＝代入＝結果）。KaTeX を毎回描き直す枠。 */
+    .livemath {
+      margin: var(--sp-2) var(--sp-3); padding: var(--sp-2) var(--sp-3);
+      background: var(--bg-subtle); border: 1px solid var(--border);
+      border-radius: var(--r-sm); overflow-x: auto; font-size: 0.95rem;
+    }
+    .livemath .katex { font-size: 1.02em; }
+  </style>
+</head>
+
+<!-- data-katex-auto: 読み込み完了後に本文の $...$ を自動描画（katex-setup.js） -->
+<body data-katex-auto>
+
+  <!-- ==========================================================================
+       サイトヘッダ（固定）
+       ========================================================================== -->
+  <header class="site-header">
+    <div class="brand"><span class="ch-no">15章</span>たわみ角法</div>
+    <nav>
+      <a class="nav-btn" href="../index.html">ホーム</a>
+      <a class="nav-btn" href="ch14_force-method.html">← 前章</a>
+      <a class="nav-btn" href="ch16_moment-distribution.html">次章 →</a>
+    </nav>
+  </header>
+
+  <main class="content">
+
+    <!-- ====================== 1) 導入 ====================== -->
+    <h1>たわみ角法 — 節点の回転を未知数に不静定骨組を解く</h1>
+    <p class="lead">
+      応力法（第14章）は「余分な反力・断面力」を未知数にした。たわみ角法は発想を逆にし、
+      <strong>節点の回転角 $\theta$</strong> と <strong>部材の傾き（部材角）$\psi$</strong> を未知数にとる
+      <strong>変位法</strong>だ。各部材の両端モーメントを $\theta,\psi$ の一次式で書き（<strong>材端モーメント式</strong>）、
+      剛節点まわりのモーメントつり合い（<strong>節点方程式</strong>）を連立して $\theta$ を求めれば、
+      材端モーメントが一気に決まる。次章の固定法（モーメント分配法）の土台にもなる、実務直結の手法である。
+    </p>
+
+    <!-- ====================== 2) 理論①: 材端モーメント式 ====================== -->
+    <h2>理論①：材端モーメント式を第一原理から導く</h2>
+    <p>
+      部材 $AB$（長さ $L$、断面二次モーメント $I$、ヤング係数 $E$）の両端に生じる曲げモーメントを、
+      両端の回転角 $\theta_A,\theta_B$、部材角 $\psi$ の一次式で表したい。結果 $(1)(2)$ を丸暗記せず、
+      <strong>共役ばり（モールの定理）</strong>から段階的に導く。まず前提を固定する。
+      ① 材は等断面・線形弾性で $EI$ 一定、② 微小変形（$\theta,\psi\ll1$）、
+      ③ モーメントは<strong>反時計回り（ccw）を正</strong>。まずは<strong>荷重なし（$C=0$）</strong>の純変位モードを導き、
+      荷重の寄与 $C$ は理論②で重ね合わせる。
+    </p>
+
+    <p><strong>ステップ1：たわみ角の符号と部材角 $\psi$。</strong>
+      部材軸に沿う座標を $x$（$A$ で $x=0$、$B$ で $x=L$）、たわみ $y$ を取る。端の接線が材軸となす角を
+      $\theta_A,\theta_B$（ccw 正）とする。両端が相対的に $\delta$ だけ食い違う（$B$ が $A$ に対して沈む）と、
+      材軸そのものが $\psi$ だけ傾く。これが<strong>部材角</strong>である。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(0)</span>
+      $$ K=\frac{I}{L}\ \text{（剛度）},\qquad \psi=\frac{\delta}{L}\ \text{（部材角）} $$
+    </div>
+
+    <p><strong>ステップ2：曲率＝M/EI を「弾性荷重」とみなす（モールの定理）。</strong>
+      弾性曲線の基礎式 $\dfrac{d^2y}{dx^2}=-\dfrac{M}{EI}$ より、$M/EI$ 図を分布荷重（弾性荷重）と見た仮想ばり
+      （共役ばり）では、<strong>実ばりのたわみ角＝弾性荷重によるせん断力、たわみ＝弾性曲げモーメント</strong>になる。
+      $C=0$（荷重なし）のとき、材端モーメント $M_{AB},M_{BA}$ だけが曲げを作るので、$M(x)$ は両端値を結ぶ直線
+    </p>
+    <div class="formula">
+      <span class="formula-label">(a)</span>
+      $$ M(x)=M_{AB}\Bigl(1-\frac{x}{L}\Bigr)\cdot(-1)+\;\cdots
+         \quad\Rightarrow\quad
+         \frac{M}{EI}\ \text{図は左端} \tfrac{M_{AB}}{EI},\ \text{右端} \tfrac{M_{BA}}{EI}\ \text{の台形} $$
+    </div>
+    <p>
+      弾性荷重（三角形2つ）を共役ばり上で積分し、両端の弾性反力（＝実ばりの端たわみ角）を取る。標準結果として、
+      端相対たわみ $\delta$（部材角 $\psi=\delta/L$）を差し引いた「材軸に対する」端回転は
+    </p>
+    <div class="formula">
+      <span class="formula-label">(b)</span>
+      $$ \theta_A-\psi=\frac{L}{6EI}\bigl(2M_{AB}-M_{BA}\bigr),\qquad
+         \theta_B-\psi=\frac{L}{6EI}\bigl(2M_{BA}-M_{AB}\bigr) $$
+    </div>
+    <p>
+      これは「$M/EI$ 台形を弾性荷重とした共役ばりの端せん断」を整理したもの（自端の $M$ が係数 $2$、相手端が $-1$）。
+      式(b)は $M$ について解ける2元連立である。
+    </p>
+
+    <p><strong>ステップ3：$M$ について解く。</strong>
+      $(b)$ を $M_{AB},M_{BA}$ について解く。$\alpha=\theta_A-\psi,\ \beta=\theta_B-\psi$ と置くと
+      $2M_{AB}-M_{BA}=\frac{6EI}{L}\alpha,\ \ 2M_{BA}-M_{AB}=\frac{6EI}{L}\beta$。
+      辺々を足し引きして
+    </p>
+    <div class="formula">
+      <span class="formula-label">(c)</span>
+      $$ M_{AB}=\frac{2EI}{L}\bigl(2\alpha+\beta\bigr)
+         =\frac{2EI}{L}\Bigl(2(\theta_A-\psi)+(\theta_B-\psi)\Bigr)
+         =\frac{2EI}{L}\bigl(2\theta_A+\theta_B-3\psi\bigr) $$
+    </div>
+    <p>
+      $K=I/L$ を使い $\dfrac{2EI}{L}=2EK$ と書けば、これが求める材端モーメント式である。$B$ 端も対称に得られる。
+      最後に荷重の寄与 $C$（理論②）を重ね合わせて完成。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(1)</span>
+      $$ M_{AB} = 2EK\,(2\theta_A + \theta_B - 3\psi) + C_{AB} $$
+    </div>
+    <div class="formula">
+      <span class="formula-label">(2)</span>
+      $$ M_{BA} = 2EK\,(2\theta_B + \theta_A - 3\psi) + C_{BA} $$
+    </div>
+    <p>
+      $K=\dfrac{I}{L}$ が<strong>剛度</strong>（曲げにくさ）、$\psi=\dfrac{\delta}{L}$ が<strong>部材角</strong>
+      （両端の相対たわみ／長さ、支点沈下や層間水平変位で生じる）。導出のとおり、$2EK(\cdots)$ 項は
+      <strong>変位</strong>の寄与、$C$ 項は<strong>荷重</strong>の寄与。荷重が無く $\theta,\psi=0$ なら材端モーメントは $0$。
+    </p>
+    <div class="callout key">
+      <p class="callout-title">要点：自端 $\theta_A$ は相手端 $\theta_B$ の「2倍」効く</p>
+      <p>
+        式(1)の $M_{AB}$ を見ると、<strong>自端 $\theta_A$ の係数は $2$、相手端 $\theta_B$ の係数は $1$</strong>。
+        つまり $A$ 端を単位回転させたとき、その端 $A$ には相手端 $B$ を回したときの<strong>2倍</strong>のモーメントが立つ。
+        $\theta_A$ だけ与える（$\theta_B=\psi=0$、荷重なし）と
+        $M_{AB}=2EK\cdot 2\theta_A=4EK\theta_A$、$M_{BA}=2EK\cdot\theta_A$ となり、
+        比は $M_{AB}:M_{BA}=2:1$。この「4EK と 2EK」が固定法の分配率・到達率の正体である。
+      </p>
+    </div>
+
+    <!-- ====================== 3) 理論②: 固定端モーメント C ====================== -->
+    <h2>理論②：固定端モーメント $C$</h2>
+    <p>
+      $C_{AB},C_{BA}$ は「<strong>両端を固定した（$\theta=\psi=0$）はりに荷重だけ載せたときの材端モーメント</strong>」。
+      材端モーメント式(1)(2)の $2EK(\cdots)$ 項は<strong>変位</strong>の寄与、$C$ 項は<strong>荷重</strong>の寄与、と分けて考えるとよい。
+      代表2ケースの大きさは丸暗記しておく。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(3)</span>
+      $$ \text{中央集中 } P:\quad C=\pm\frac{PL}{8}, \qquad
+         \text{等分布 } w:\quad C=\pm\frac{wL^2}{12} $$
+    </div>
+
+    <p><strong>導出（中央集中 $P$）。</strong>
+      両端固定なので $\theta_A=\theta_B=\psi=0$。固定端モーメント $C_{AB},C_{BA}$ を未知反力とみなし、
+      対称性から大きさ $|C_{AB}|=|C_{BA}|=M_0$ とおく。共役ばり（$M/EI$ を弾性荷重）で「両端のたわみ角＝0」を課す。
+      重ね合わせ：<strong>①</strong> 単純ばりに中央 $P$ が載ると中央曲げ $\frac{PL}{4}$ の三角形 $M$ 図、
+      <strong>②</strong> 端モーメント $M_0$ による一様（矩形）$M$ 図。端たわみ角がゼロになる条件は、
+      共役ばり上の弾性荷重の総和（＝端せん断＝端たわみ角）が①と②で打ち消し合うこと：
+    </p>
+    <div class="formula">
+      <span class="formula-label">(3a)</span>
+      $$ \underbrace{\frac{1}{2}\cdot L\cdot\frac{PL}{4EI}}_{\text{三角形の面積}}
+         \;=\;\underbrace{L\cdot\frac{M_0}{EI}}_{\text{矩形の面積}}
+         \;\Rightarrow\; M_0=\frac{PL}{8} $$
+    </div>
+    <p><strong>導出（等分布 $w$）。</strong>
+      同様に、単純ばり＋等分布の $M$ 図は放物線（中央値 $\frac{wL^2}{8}$、面積 $\frac{2}{3}L\cdot\frac{wL^2}{8}=\frac{wL^3}{12}$）。
+      端モーメント $M_0$ の矩形面積 $L\,M_0/EI$ と弾性荷重総和を釣り合わせる：
+    </p>
+    <div class="formula">
+      <span class="formula-label">(3b)</span>
+      $$ \frac{1}{EI}\cdot\frac{wL^3}{12}\;=\;\frac{1}{EI}\cdot L\,M_0
+         \;\Rightarrow\; M_0=\frac{wL^2}{12} $$
+    </div>
+
+    <div class="callout info">
+      <p class="callout-title">符号（ccw 正の約束で）</p>
+      <p>
+        下向き荷重を載せると、両端固定ばりは両端で「梁を持ち上げ返す」向きにモーメントが立つ。
+        ccw 正の規約では<strong>左端 $C_{AB}$ が負、右端 $C_{BA}$ が正</strong>になる。
+        例：等分布 $w$ なら $C_{AB}=-\dfrac{wL^2}{12}$、$C_{BA}=+\dfrac{wL^2}{12}$。
+        大きさだけ覚え、符号は「左端マイナス・右端プラス」で機械的に付ければよい。
+      </p>
+    </div>
+
+    <!-- ====================== 4) インタラクティブ①: 材端モーメント ====================== -->
+    <h2>インタラクティブ①：材端モーメント・インタラクティブ</h2>
+    <p>
+      1本の部材 $AB$ の両端回転 $\theta_A,\theta_B$ と部材角 $\psi$ をスライダーで、
+      あるいは<strong>図中の節点ドット（$A,B$）を上下にドラッグ</strong>して与え、
+      式(1)(2)で $M_{AB},M_{BA}$ を計算・表示する。節点を回す・部材を傾ける変形、
+      そして<strong>材端モーメントの円弧の大きさ</strong>が値に比例して図に即反映される
+      （$2EK$ を上げれば同じ回転でもモーメント弧が大きくなる）。
+      まず「$\theta_A$ だけ」ボタンで、$M_{AB}:M_{BA}=2:1$ の<strong>自端2倍</strong>を確かめよう
+      （荷重なし $C=0$ の純変位モード）。
+    </p>
+
+    <figure class="figure-card">
+      <div class="sv-panel">
+        <svg id="fig1" viewBox="0 0 720 340" role="img"
+             aria-label="部材ABの両端回転と部材角を与え、材端モーメントMAB・MBAと変形形状を表示する図"></svg>
+        <div id="fig1-fallback" class="sv-fallback" hidden>
+          図の描画ライブラリ（structviz.js）を読み込めませんでした。数式・本文・数値は表示されます。
+        </div>
+      </div>
+
+      <div class="sv-controls">
+        <div class="sv-control">
+          <label for="thA">節点回転 θ_A <span class="val" id="thA-val">+0.010 rad</span></label>
+          <input class="sv-slider" type="range" id="thA" min="-20" max="20" step="1" value="10">
+        </div>
+        <div class="sv-control">
+          <label for="thB">節点回転 θ_B <span class="val" id="thB-val">0.000 rad</span></label>
+          <input class="sv-slider" type="range" id="thB" min="-20" max="20" step="1" value="0">
+        </div>
+        <div class="sv-control">
+          <label for="psi">部材角 ψ <span class="val" id="psi-val">0.000 rad</span></label>
+          <input class="sv-slider" type="range" id="psi" min="-20" max="20" step="1" value="0">
+        </div>
+        <div class="sv-control">
+          <label for="ek">剛度項 2EK <span class="val" id="ek-val">2000 kN·m</span></label>
+          <input class="sv-slider" type="range" id="ek" min="500" max="5000" step="100" value="2000">
+        </div>
+        <button class="sv-btn" id="btn-selfA" type="button">θ_A だけ（自端2倍を見る）</button>
+        <button class="sv-btn ghost" id="btn-reset1" type="button">リセット</button>
+      </div>
+
+      <div class="sv-readout">
+        <span class="rd"><span class="k">θ_A =</span><span class="v num" id="rd-thA">—</span></span>
+        <span class="rd"><span class="k">θ_B =</span><span class="v num" id="rd-thB">—</span></span>
+        <span class="rd"><span class="k">ψ =</span><span class="v num" id="rd-psi">—</span></span>
+        <span class="rd"><span class="k">M_AB =</span><span class="v num" id="rd-mab">—</span></span>
+        <span class="rd"><span class="k">M_BA =</span><span class="v num" id="rd-mba">—</span></span>
+        <span class="rd"><span class="k">比 M_AB:M_BA =</span><span class="v num" id="rd-ratio">—</span></span>
+      </div>
+
+      <!-- (3) ライブ代入数式：記号式＝現在値代入＝結果 を毎回描き直す -->
+      <div class="livemath" id="live-mab" aria-live="polite">M_{AB} = 2EK(2θ_A+θ_B−3ψ)</div>
+      <div class="livemath" id="live-mba" aria-live="polite">M_{BA} = 2EK(2θ_B+θ_A−3ψ)</div>
+
+      <div class="legend">
+        <span class="chip"><span class="swatch line" style="background:var(--c-undeformed)"></span>変形前（直線）</span>
+        <span class="chip"><span class="swatch line" style="background:var(--c-deformed)"></span>変形後（弾性曲線）</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-moment)"></span>材端モーメント M（弧の大きさ＝値）</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-load)"></span>ドラッグ節点（θを回す）</span>
+      </div>
+
+      <figcaption class="fig-caption">
+        <span class="fig-label">図 1</span>
+        $\theta_A,\theta_B,\psi$ を動かすと弾性曲線と材端モーメント（紫の円弧、ccw 正）が即更新される。
+        紫円弧の向き＝符号、大きさラベル＝値。$\theta_A$ だけのとき $M_{AB}:M_{BA}=2:1$。
+      </figcaption>
+    </figure>
+
+    <!-- ====================== 5) 理論③: 解法の流れ ====================== -->
+    <h2>理論③：解き方の手順</h2>
+    <p>
+      未知数は各剛節点の回転 $\theta$（と、節点移動があれば部材角 $\psi$）。これらを決める方程式は次の2種類。
+    </p>
+    <ol class="steps">
+      <li class="step">
+        <p class="step-title">固定端モーメント $C$ を求め、材端モーメントを $\theta,\psi$ で表す</p>
+        <p>各部材について式(3)で $C$ を計算し、式(1)(2)に代入。材端モーメントを未知数 $\theta,\psi$ の一次式にする。</p>
+      </li>
+      <li class="step">
+        <p class="step-title">節点方程式：各剛節で $\sum M=0$（自由物体図から導く）</p>
+        <p>
+          剛節点 $O$ を微小な自由物体として切り出す。$O$ に集まる各部材の材端モーメント $M_{Oi}$ と、
+          $O$ に直接作用する外力モーメント $M_O^{\text{ext}}$ の和は、節点まわりの回転のつり合いより $0$：
+        </p>
+        <div class="formula">
+          <span class="formula-label">(4)</span>
+          $$ \sum_i M_{Oi} \;=\; M_O^{\text{ext}}\quad(\text{外力モーメントが無ければ }=0) $$
+        </div>
+        <p>
+          各 $M_{Oi}$ を式(1)で $\theta,\psi$ の一次式に置き換えると、$\theta_O$ を含む一次方程式になる。
+          剛節点の数だけ式(4)が立ち、未知の $\theta$ と同数の連立方程式が得られる。
+          自由に回れる<strong>ピン端では $M=0$</strong> がそのまま1本の方程式（例：$M_{BA}=0$）になる。
+        </p>
+      </li>
+      <li class="step">
+        <p class="step-title">節点移動があれば層方程式（水平力つり合い）を追加</p>
+        <p>
+          ラーメンで柱が横に振れる場合、$\psi$ が未知数になる。各層で<strong>水平力のつり合い</strong>
+          （柱のせん断力＝材端モーメントから算出）を立て、節点方程式と連立して解く。
+        </p>
+      </li>
+    </ol>
+
+    <!-- ====================== 6) インタラクティブ②: 節点方程式ソルバー ====================== -->
+    <h2>インタラクティブ②：節点方程式ソルバー（不静定はり）</h2>
+    <p>
+      <strong>プロップドカンチレバー</strong>（左端 $A$ 固定・右端 $B$ 単純支持）に荷重を載せ、
+      たわみ角法で解いてみよう。未知数は右端の回転 $\theta_B$ ただ1つ。荷重スライダーを動かすと、
+      $C\to$ 節点方程式 $\to\theta_B\to$ 材端モーメント $\to$ M図が丸ごと再計算される。
+      $B$ は単純支持なので節点方程式は $M_{BA}=0$、既知の $M_A=\pm wL^2/8$（等分布）や $-3PL/16$（中央集中）が出る。
+    </p>
+
+    <figure class="figure-card">
+      <div class="sv-panel">
+        <svg id="fig2" viewBox="0 0 720 360" role="img"
+             aria-label="プロップドカンチレバーを対象に、たわみ角法で解いた材端モーメントとM図を表示する図"></svg>
+        <div id="fig2-fallback" class="sv-fallback" hidden>
+          図の描画ライブラリ（structviz.js）を読み込めませんでした。数式・本文・数値は表示されます。
+        </div>
+      </div>
+
+      <div class="sv-controls">
+        <div class="sv-control" style="flex-basis:100%;">
+          <span class="seg-label">荷重の種類</span>
+          <div class="seg" id="seg-load2" role="group" aria-label="荷重の選択">
+            <button type="button" data-val="udl" aria-pressed="true">等分布荷重 w</button>
+            <button type="button" data-val="point" aria-pressed="false">中央集中 P</button>
+          </div>
+        </div>
+        <div class="sv-control">
+          <label for="mag2">荷重の大きさ <span class="val" id="mag2-val">12 kN/m</span></label>
+          <input class="sv-slider" type="range" id="mag2" min="2" max="30" step="1" value="12">
+        </div>
+        <div class="sv-control">
+          <label for="len2">スパン L <span class="val" id="len2-val">6.0 m</span></label>
+          <input class="sv-slider" type="range" id="len2" min="3" max="9" step="0.5" value="6">
+        </div>
+      </div>
+
+      <div class="sv-readout">
+        <span class="rd"><span class="k" id="mag2-k">w =</span><span class="v num" id="rd-mag2">12 kN/m</span></span>
+        <span class="rd"><span class="k">C_AB =</span><span class="v num" id="rd-cab">—</span></span>
+        <span class="rd"><span class="k">C_BA =</span><span class="v num" id="rd-cba">—</span></span>
+        <span class="rd"><span class="k">θ_B·EK =</span><span class="v num" id="rd-thb2">—</span></span>
+        <span class="rd"><span class="k">M_AB（固定端）=</span><span class="v num" id="rd-mab2">—</span></span>
+        <span class="rd"><span class="k">M_BA（ピン）=</span><span class="v num" id="rd-mba2">—</span></span>
+      </div>
+
+      <div class="derive" id="derive2">導出：…</div>
+
+      <!-- (3) ライブ代入数式：節点方程式で θ_B を解き M_AB へ代入する過程を毎回描画 -->
+      <div class="livemath" id="live-node" aria-live="polite">M_{BA} = 4EK\,θ_B + C_{BA} = 0</div>
+      <div class="livemath" id="live-mab-solve" aria-live="polite">M_{AB} = C_{AB} - C_{BA}/2</div>
+
+      <div class="legend">
+        <span class="chip"><span class="swatch" style="background:var(--c-load)"></span>荷重（矢印長＝大きさ）</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-reaction)"></span>反力</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-moment)"></span>M図（曲げモーメント）</span>
+      </div>
+
+      <figcaption class="fig-caption">
+        <span class="fig-label">図 2</span>
+        荷重・スパンを変えると、固定端モーメント $C$・節点方程式・$\theta_B$・材端モーメント・M図が即再計算される。
+        M図は建築慣習で引張側（下側）に描く。固定端 $A$ にだけモーメントが残り、ピン端 $B$ は $0$。
+      </figcaption>
+    </figure>
+
+    <div class="callout info">
+      <p class="callout-title">この問題の手計算（数値検算に使用）</p>
+      <p>
+        左端固定なので $\theta_A=0$、部材角 $\psi=0$。よって
+        $M_{AB}=2EK\,\theta_B+C_{AB}$、$M_{BA}=2EK\cdot 2\theta_B+C_{BA}=4EK\,\theta_B+C_{BA}$。
+      </p>
+      <p>
+        $B$ はピン支持で外力モーメントなし → 節点方程式 $M_{BA}=0$：
+        $\;4EK\,\theta_B+C_{BA}=0\;\Rightarrow\; EK\,\theta_B=-\dfrac{C_{BA}}{4}$。
+      </p>
+      <p>
+        これを $M_{AB}$ に戻すと $\;M_{AB}=2\!\left(-\dfrac{C_{BA}}{4}\right)+C_{AB}=C_{AB}-\dfrac{C_{BA}}{2}$。
+        <br>等分布 $w$：$C_{AB}=-\dfrac{wL^2}{12},\,C_{BA}=+\dfrac{wL^2}{12}$ →
+        $M_{AB}=-\dfrac{wL^2}{12}-\dfrac{wL^2}{24}=-\dfrac{wL^2}{8}$（プロップドの固定端モーメント）。
+        <br>中央集中 $P$：$C_{AB}=-\dfrac{PL}{8},\,C_{BA}=+\dfrac{PL}{8}$ →
+        $M_{AB}=-\dfrac{PL}{8}-\dfrac{PL}{16}=-\dfrac{3PL}{16}$。
+      </p>
+    </div>
+
+    <!-- ====================== 7) 早見表 ====================== -->
+    <h2>固定端モーメント $C$ の早見表</h2>
+    <p>両端固定ばりの材端モーメント（大きさ）。左端 $C_{AB}$ は負、右端 $C_{BA}$ は正（ccw 正・下向き荷重）。</p>
+    <table class="ref">
+      <thead>
+        <tr><th>荷重</th><th>$|C_{AB}|=|C_{BA}|$</th><th>備考</th></tr>
+      </thead>
+      <tbody>
+        <tr><th>中央集中 $P$</th><td class="c">$\dfrac{PL}{8}$</td><td>左右対称</td></tr>
+        <tr><th>等分布 $w$（全長）</th><td class="c">$\dfrac{wL^2}{12}$</td><td>左右対称</td></tr>
+        <tr><th>任意位置集中 $P$（$a,b$）</th><td class="c">$\dfrac{Pab^2}{L^2},\ \dfrac{Pa^2b}{L^2}$</td><td>左右で大きさが異なる</td></tr>
+      </tbody>
+    </table>
+
+    <!-- ====================== 8) 演習（quiz） ====================== -->
+    <h2>演習</h2>
+
+    <div class="quiz" id="quiz1">
+      <p class="quiz-q">
+        材端モーメント式 $M_{AB}=2EK(2\theta_A+\theta_B-3\psi)+C_{AB}$ で、
+        $\theta_A$ だけを与える（$\theta_B=\psi=0$、荷重なし）と $M_{AB}:M_{BA}$ は？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">$1:1$</button>
+        <button class="quiz-opt" type="button" data-correct>$2:1$</button>
+        <button class="quiz-opt" type="button">$1:2$</button>
+        <button class="quiz-opt" type="button">$4:1$</button>
+      </div>
+      <p class="quiz-feedback" id="quiz1-fb"></p>
+    </div>
+
+    <div class="quiz" id="quiz2">
+      <p class="quiz-q">
+        全長にわたる等分布荷重 $w$ を受ける両端固定ばりの固定端モーメントの大きさ $|C|$ は？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">$\dfrac{wL^2}{8}$</button>
+        <button class="quiz-opt" type="button" data-correct>$\dfrac{wL^2}{12}$</button>
+        <button class="quiz-opt" type="button">$\dfrac{wL^2}{24}$</button>
+        <button class="quiz-opt" type="button">$\dfrac{wL}{8}$</button>
+      </div>
+      <p class="quiz-feedback" id="quiz2-fb"></p>
+    </div>
+
+    <div class="quiz" id="quiz3">
+      <p class="quiz-q">
+        剛節点まわりで立てる「節点方程式」の中身は？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">集まる軸力の和 $=0$</button>
+        <button class="quiz-opt" type="button" data-correct>集まる材端モーメントの和 $=$ 外力モーメント（無ければ $0$）</button>
+        <button class="quiz-opt" type="button">たわみ $y=0$</button>
+        <button class="quiz-opt" type="button">せん断力の和 $=0$</button>
+      </div>
+      <p class="quiz-feedback" id="quiz3-fb"></p>
+    </div>
+
+    <!-- ====================== 9) まとめ ====================== -->
+    <h2>まとめ</h2>
+    <ul>
+      <li>たわみ角法は<strong>変位法</strong>。未知数は節点回転 $\theta$ と部材角 $\psi$。</li>
+      <li>材端モーメント式：$M_{AB}=2EK(2\theta_A+\theta_B-3\psi)+C_{AB}$、$M_{BA}=2EK(2\theta_B+\theta_A-3\psi)+C_{BA}$。$K=I/L$。</li>
+      <li><strong>自端 $\theta$ は相手端の2倍効く</strong>（係数 $2$ と $1$）。$\theta_A$ のみで $M_{AB}:M_{BA}=2:1$、これが $4EK,\,2EK$。</li>
+      <li>固定端モーメント：中央集中 $C=\pm PL/8$、等分布 $C=\pm wL^2/12$（左端負・右端正）。</li>
+      <li>各剛節で節点方程式 $\sum M=0$、ピン端は $M=0$。節点移動があれば層方程式（水平力つり合い）を連立。</li>
+      <li><strong>次章（第16章・固定法）への橋渡し</strong>：$4EK/2EK$ の比が分配率・到達率を生む。
+          連立を解かず反復で材端モーメントを求めるのが固定法（モーメント分配法）だ。</li>
+    </ul>
+
+  </main>
+
+  <!-- ==========================================================================
+       章スクリプト。structviz.js 未読込でも本文・数式・数値が壊れない安全設計。
+       力学計算は純粋関数に分離し、描画は try/catch。モーメントは ccw 正で統一。
+       ========================================================================== -->
+  <script>
+  (function () {
+    "use strict";
+
+    /* SV の存在判定 */
+    function svReady() {
+      return (typeof window.SV !== "undefined") && (typeof window.SV.Frame === "function");
+    }
+    function showFallback(svg, fb) {
+      if (svg) svg.style.display = "none";
+      if (fb) fb.hidden = false;
+    }
+    function ready(fn) {
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", fn, { once: true });
+      } else { fn(); }
+    }
+    function fmt(v, d) {
+      if (!isFinite(v)) return "0";
+      var s = (+v).toFixed(d == null ? 1 : d);
+      if (s === "-0" || s === "-0.0" || s === "-0.00") s = s.replace("-", "");
+      return s;
+    }
+
+    /* =========================================================================
+       純粋関数：材端モーメント式（ccw 正）。返り値 [MAB, MBA]。
+         M_AB = 2EK(2θA + θB - 3ψ) + C_AB
+         M_BA = 2EK(2θB + θA - 3ψ) + C_BA
+       twoEK = 2EK[kN·m], θ,ψ[rad], C[kN·m]。
+       ========================================================================= */
+    function endMoments(twoEK, thA, thB, psi, cAB, cBA) {
+      var mAB = twoEK * (2 * thA + thB - 3 * psi) + cAB;
+      var mBA = twoEK * (2 * thB + thA - 3 * psi) + cBA;
+      return [mAB, mBA];
+    }
+
+    /* =========================================================================
+       図1：材端モーメント・インタラクティブ（1部材、荷重なし C=0）
+       ========================================================================= */
+    (function fig1() {
+      var svg = document.getElementById("fig1");
+      var fb = document.getElementById("fig1-fallback");
+      var sThA = document.getElementById("thA"), sThB = document.getElementById("thB");
+      var sPsi = document.getElementById("psi"), sEk = document.getElementById("ek");
+      var vThA = document.getElementById("thA-val"), vThB = document.getElementById("thB-val");
+      var vPsi = document.getElementById("psi-val"), vEk = document.getElementById("ek-val");
+      var rThA = document.getElementById("rd-thA"), rThB = document.getElementById("rd-thB");
+      var rPsi = document.getElementById("rd-psi"), rMab = document.getElementById("rd-mab");
+      var rMba = document.getElementById("rd-mba"), rRatio = document.getElementById("rd-ratio");
+      var btnSelfA = document.getElementById("btn-selfA"), btnReset = document.getElementById("btn-reset1");
+      var liveMab = document.getElementById("live-mab"), liveMba = document.getElementById("live-mba");
+
+      // スライダー整数値 → rad（step 1 = 0.001 rad）
+      function toRad(v) { return v / 1000; }
+      function toSlider(rad) { return Math.round(rad * 1000); } // rad → スライダー値
+      var hasSV = svReady();
+      var VAL_HEX = "#b91c1c";  // 代入値の強調色（--c-load）
+      var RES_HEX = "#2563eb";  // 結果の強調色（--c-tension）
+      var L = 6;                // 部材長 [m]
+
+      // ★(2)比例化：材端モーメント円弧の半径を |M| に比例（値に応じ弧が大小）。
+      // 基準 |M|=REFM で半径 REFR px。視認のため [RMIN,RMAX] にクランプ（比例は保つ）。
+      // 基準 |M|=REFM で半径 REFR px。典型 M（数十〜数百 kN·m）が可視域に入るよう校正。
+      var REFM = 300, REFR = 26, RMIN = 6, RMAX = 52;
+      function momentRadius(val) {
+        var r = REFR * Math.abs(val) / REFM;
+        return Math.max(RMIN, Math.min(RMAX, r));
+      }
+
+      // (3) ライブ代入数式：記号式＝現在値代入＝結果 を毎回描き直す。
+      function updateLiveMath(twoEK, thA, thB, psi, m) {
+        var col = "\\textcolor{" + VAL_HEX + "}{";
+        function subTex(name, sub, selfTh, otherSub, otherTh) {
+          return "M_{" + name + "} = 2EK\\,(2\\theta_{" + sub + "} + \\theta_{" + otherSub + "} - 3\\psi)"
+            + " = " + col + fmt(twoEK, 0) + "}\\,(2\\!\\cdot\\!" + col + fmt(selfTh, 3) + "}"
+            + (otherTh >= 0 ? " + " : " - ") + col + fmt(Math.abs(otherTh), 3) + "}"
+            + " - 3\\!\\cdot\\!" + col + fmt(psi, 3) + "})"
+            + " = \\textcolor{" + RES_HEX + "}{" + fmt(name === "AB" ? m[0] : m[1], 1) + "}\\ \\mathrm{kN{\\cdot}m}";
+        }
+        var mabTex = subTex("AB", "A", thA, "B", thB);
+        var mbaTex = subTex("BA", "B", thB, "A", thA);
+        if (window.SV && SV.mathLive) {
+          SV.mathLive(liveMab, mabTex);
+          SV.mathLive(liveMba, mbaTex);
+        } else if (liveMab && liveMba) {
+          liveMab.textContent = "M_AB = " + fmt(m[0], 1) + " kN·m";
+          liveMba.textContent = "M_BA = " + fmt(m[1], 1) + " kN·m";
+        }
+      }
+
+      // 弾性曲線（両端傾き thA,thB と部材角 psi を反映した3次エルミート補間の形状用）
+      // 描画専用の誇張形状：材軸に沿う横たわみ v(s) を作る（s∈[0,1]）。
+      // 節点回転で端の傾きを、部材角で全体傾き（剛体回転）を表現。
+      function shapePoints(thA, thB, psi, n) {
+        // 誇張倍率（見やすさ用、力学値には無関係）。
+        // 端傾き thA,thB は「材軸に対する端接線角(rad)」で、部材長 L=6 に対する
+        // 横たわみに換算し、可視化のため大きく誇張する。
+        var EXG = 240; // rad → モデルy の誇張倍率
+        var pts = [];
+        for (var i = 0; i <= n; i++) {
+          var s = i / n;
+          // 端傾きを満たす3次エルミート（両端変位0、端傾き thA(左), thB(右)）
+          var h = (thA * (s - 2 * s * s + s * s * s) + thB * (-s * s + s * s * s)) * EXG;
+          // 部材角による剛体傾き（右端が下がる向きを psi>0 に）。全長にわたる回転なので
+          // 端たわみが枠内に収まるよう別倍率で控えめに。
+          var rigid = -psi * s * 55;
+          pts.push({ s: s, v: h + rigid });
+        }
+        return pts;
+      }
+
+      function draw() {
+        var thA = toRad(parseFloat(sThA.value));
+        var thB = toRad(parseFloat(sThB.value));
+        var psi = toRad(parseFloat(sPsi.value));
+        var twoEK = parseFloat(sEk.value); // 2EK [kN·m]
+
+        // 読み出し（ライブラリ非依存で常時更新）
+        var m = endMoments(twoEK, thA, thB, psi, 0, 0);
+        vThA.textContent = (thA >= 0 ? "+" : "") + fmt(thA, 3) + " rad";
+        vThB.textContent = (thB >= 0 ? "+" : "") + fmt(thB, 3) + " rad";
+        vPsi.textContent = (psi >= 0 ? "+" : "") + fmt(psi, 3) + " rad";
+        vEk.textContent = twoEK.toLocaleString("en-US") + " kN·m";
+        rThA.textContent = fmt(thA, 3) + " rad";
+        rThB.textContent = fmt(thB, 3) + " rad";
+        rPsi.textContent = fmt(psi, 3) + " rad";
+        rMab.textContent = fmt(m[0], 1) + " kN·m";
+        rMba.textContent = fmt(m[1], 1) + " kN·m";
+        // 比表示（|MBA|>eps のときだけ）
+        if (Math.abs(m[1]) > 1e-6) {
+          rRatio.textContent = fmt(m[0] / m[1], 2) + " : 1";
+        } else if (Math.abs(m[0]) > 1e-6) {
+          rRatio.textContent = "∞ : 1";
+        } else {
+          rRatio.textContent = "0 : 0";
+        }
+        updateLiveMath(twoEK, thA, thB, psi, m); // (3) ライブ数式
+
+        if (!hasSV) return;
+        try {
+          SV.clear(svg);
+          var f = SV.Frame(svg, {
+            xDomain: [-0.8, L + 0.8], yDomain: [-2.4, 2.4],
+            padding: { top: 34, right: 44, bottom: 46, left: 44 },
+            flipY: true, width: 720, height: 340
+          });
+
+          // 変形前（灰の直線）
+          SV.member(f, 0, 0, L, 0, { color: "undeformed", width: 3, dashed: true });
+
+          // 変形後（藍の弾性曲線）
+          var sp = shapePoints(thA, thB, psi, 40);
+          var cpts = sp.map(function (p) { return { x: p.s * L, y: p.v }; });
+          SV.curve(f, cpts, { stroke: "deformed", width: 3 });
+          var yA = cpts[0].y, yB = cpts[cpts.length - 1].y;
+
+          // 端ラベル A / B
+          SV.text(f.g, f.sx(0), f.sy(0) + 30, "A", { anchor: "middle", size: 13, weight: 700 });
+          SV.text(f.g, f.sx(L), f.sy(0) + 30, "B", { anchor: "middle", size: 13, weight: 700 });
+
+          // 材端モーメント円弧：★半径∝|M|（2EK・θ・ψ に比例して弧が大小）
+          drawEndMoment(f, 0, m[0], "M_AB");
+          drawEndMoment(f, L, m[1], "M_BA");
+
+          // (4) 対応：leader で θ_A, θ_B, ψ を図に結ぶ（式と同じ記号・色）
+          SV.leader(f, 0, yA, 1.2, yA + (yA >= 0 ? 0.95 : -0.95),
+            { label: "θ_A = " + fmt(thA, 3), color: "deformed", labelAnchor: "start" });
+          SV.leader(f, L, yB, L - 1.2, yB + (yB >= 0 ? 0.95 : -0.95),
+            { label: "θ_B = " + fmt(thB, 3), color: "deformed", labelAnchor: "end" });
+          if (Math.abs(psi) > 1e-6) {
+            var yMid = (yA + yB) / 2;
+            SV.leader(f, L / 2, yMid, L / 2, yMid - 1.05,
+              { label: "ψ = " + fmt(psi, 3), color: "reaction", labelAnchor: "middle" });
+          }
+
+          // (5) ドラッグ：節点 A,B を上下ドラッグ→端たわみ→θ を変える（M も比例して動く）。
+          // 端たわみ y（モデル）→ θ（rad）: shapePoints の端値 ≈ θ·EXG(=240)。
+          SV.dragHandle(f, 0, yA, {
+            color: "load", label: "", axis: "y", r: 7, hitR: 22,
+            bounds: { yMin: -2.3, yMax: 2.3 },
+            onDrag: function (mx, my) {
+              sThA.value = String(Math.max(-20, Math.min(20, toSlider(my / 240))));
+              draw();
+            }
+          });
+          SV.dragHandle(f, L, yB, {
+            color: "load", label: "", axis: "y", r: 7, hitR: 22,
+            bounds: { yMin: -2.3, yMax: 2.3 },
+            onDrag: function (mx, my) {
+              sThB.value = String(Math.max(-20, Math.min(20, toSlider(my / 240))));
+              draw();
+            }
+          });
+
+          if (SV.renderMath) SV.renderMath(svg);
+        } catch (e) {
+          if (window.console) console.warn("[fig1] 描画失敗:", e);
+          hasSV = false; showFallback(svg, fb);
+        }
+      }
+
+      // 材端モーメント円弧を端 x に描く。val>0=ccw。半径∝|val|、ラベルは値付き。
+      function drawEndMoment(f, x, val, name) {
+        if (Math.abs(val) < 1e-6) return;
+        var dir = (val >= 0) ? "ccw" : "cw";
+        SV.momentLoad(f, x, 0, {
+          dir: dir, r: momentRadius(val), color: "moment",
+          label: name + "=" + fmt(val, 0)
+        });
+      }
+
+      // 配線：全スライダー input で draw()
+      [sThA, sThB, sPsi, sEk].forEach(function (el) {
+        if (el) el.addEventListener("input", draw);
+      });
+      if (btnSelfA) btnSelfA.addEventListener("click", function () {
+        sThA.value = "12"; sThB.value = "0"; sPsi.value = "0"; draw();
+      });
+      if (btnReset) btnReset.addEventListener("click", function () {
+        sThA.value = "10"; sThB.value = "0"; sPsi.value = "0"; sEk.value = "2000"; draw();
+      });
+
+      ready(function () {
+        hasSV = svReady();
+        if (!hasSV) showFallback(svg, fb);
+        draw();
+      });
+    })();
+
+    /* =========================================================================
+       図2：節点方程式ソルバー（プロップドカンチレバー A固定・B単純支持）
+         θA=0, ψ=0。M_AB = 2EK θB + C_AB, M_BA = 4EK θB + C_BA。
+         節点方程式 M_BA=0 → EKθB = -C_BA/4 → M_AB = C_AB - C_BA/2。
+       ========================================================================= */
+    (function fig2() {
+      var svg = document.getElementById("fig2");
+      var fb = document.getElementById("fig2-fallback");
+      var seg = document.getElementById("seg-load2");
+      var sMag = document.getElementById("mag2"), sLen = document.getElementById("len2");
+      var vMag = document.getElementById("mag2-val"), vLen = document.getElementById("len2-val");
+      var kMag = document.getElementById("mag2-k");
+      var rMag = document.getElementById("rd-mag2"), rCab = document.getElementById("rd-cab");
+      var rCba = document.getElementById("rd-cba"), rThb = document.getElementById("rd-thb2");
+      var rMab = document.getElementById("rd-mab2"), rMba = document.getElementById("rd-mba2");
+      var deriveEl = document.getElementById("derive2");
+      var liveNode = document.getElementById("live-node"), liveMabS = document.getElementById("live-mab-solve");
+
+      var state = { load: "udl", mag: 12, L: 6 };
+      var hasSV = svReady();
+      var VAL_HEX2 = "#b91c1c", RES_HEX2 = "#2563eb";
+
+      // ★(2)比例化の基準：M図は毎回オートフィットせず固定 refMax で描く。
+      // これで荷重2倍→M図高さ約2倍に見える。基準はスライダー上限付近の代表 |M_A|。
+      // udl: |M_A|=wL²/8、代表 w=30,L=9 → 303.75。point: |M_A|=3PL/16、代表 P=30,L=9 → 50.6。
+      // 種類ごとの上限を1つにまとめ、両モードで一貫スケール（大きい方=udl基準）に固定。
+      var DIAG_REFMAX = 320; // kN·m（この値を「M図の最大振幅」に対応させる固定基準）
+
+      // ★(2)荷重矢印長も大きさに比例（視認クランプ付き）。
+      function loadArrowLen() {
+        return Math.max(24, Math.min(70, 14 + state.mag * 1.7)); // mag=2→~17→24, mag=30→~65
+      }
+      // ★(2)固定端モーメント弧の半径も |M_A| に比例（値に応じ弧が大小）。
+      function momentRadius2(val) {
+        var r = 22 * Math.abs(val) / 200;
+        return Math.max(8, Math.min(46, r));
+      }
+
+      // (3) ライブ代入数式：節点方程式 → θ_B → M_AB の代入過程を毎回描き直す。
+      function updateLiveMath2(sol) {
+        var col = "\\textcolor{" + VAL_HEX2 + "}{", res = "\\textcolor{" + RES_HEX2 + "}{";
+        // 節点方程式：M_BA = 4EK θ_B + C_BA = 0 → EKθ_B = −C_BA/4
+        var nodeTex = "M_{BA} = 4EK\\theta_B + C_{BA} = 0"
+          + "\\;\\Rightarrow\\; EK\\theta_B = -\\dfrac{C_{BA}}{4}"
+          + " = -\\dfrac{" + col + fmt(sol.cBA, 1) + "}}{4}"
+          + " = " + res + fmt(sol.ekThB, 2) + "}\\ \\mathrm{kN{\\cdot}m}";
+        // 代入：M_AB = C_AB − C_BA/2
+        var mabTex = "M_{AB} = C_{AB} - \\dfrac{C_{BA}}{2}"
+          + " = " + col + fmt(sol.cAB, 1) + "} - \\dfrac{" + col + fmt(sol.cBA, 1) + "}}{2}"
+          + " = " + res + fmt(sol.mAB, 1) + "}\\ \\mathrm{kN{\\cdot}m}"
+          + (state.load === "udl" ? "\\ \\left(=-\\dfrac{wL^2}{8}\\right)" : "\\ \\left(=-\\dfrac{3PL}{16}\\right)");
+        if (window.SV && SV.mathLive) {
+          SV.mathLive(liveNode, nodeTex);
+          SV.mathLive(liveMabS, mabTex);
+        } else if (liveNode && liveMabS) {
+          liveNode.textContent = "EKθ_B = " + fmt(sol.ekThB, 2) + " kN·m";
+          liveMabS.textContent = "M_AB = " + fmt(sol.mAB, 1) + " kN·m";
+        }
+      }
+
+      // 固定端モーメント（ccw 正・左端負/右端正）。返り値 {cAB,cBA}
+      function fixedEndMoments() {
+        var w = state.mag, L = state.L;
+        if (state.load === "udl") {
+          var c = w * L * L / 12;
+          return { cAB: -c, cBA: +c };
+        } else { // 中央集中 P
+          var cP = w * L / 8;
+          return { cAB: -cP, cBA: +cP };
+        }
+      }
+
+      // 解く：θA=0,ψ=0。M_BA=0 → EKθB=-cBA/4, M_AB=cAB-cBA/2。返り値 {ekThB,mAB,mBA,cAB,cBA}
+      function solve() {
+        var C = fixedEndMoments();
+        var ekThB = -C.cBA / 4;            // EK·θB
+        var mAB = C.cAB - C.cBA / 2;        // = 2EK θB + cAB
+        var mBA = 0;                        // ピン端（節点方程式で 0）
+        return { ekThB: ekThB, mAB: mAB, mBA: mBA, cAB: C.cAB, cBA: C.cBA };
+      }
+
+      // M(x) を返す関数（kN·m, 下側引張=正で建築慣習）。
+      // 反力はモーメントつり合いから：M_AB は A の材端モーメント（ccw正）。
+      // 支点反力 R_A, R_B を静定的に求める。M_AB(部材端モーメント, ccw)=A点の梁の曲げM(下正)= -M_AB。
+      // ここでは「梁のたわみで使う下側引張正の曲げモーメント図」を数値積分せず解析で作る。
+      function bendingM(x, sol) {
+        var L = state.L, w = state.mag;
+        // 部材端モーメント(ccw正) M_AB を、A点の「下側引張正の断面曲げモーメント」に変換。
+        // ccw正の材端モーメント M_AB は A断面で梁を上に凸(=下側引張負)にする → 断面M(A) = M_AB。
+        // 実務式：プロップド梁の A固定端曲げ = M_AB（下正）。以下、静定+固定端Mで重ね合わせ。
+        // 反力：ΣM_A=0 で R_B を求める。固定端モーメント M_A(=sol.mAB, 下正) を含める。
+        var MA = sol.mAB; // 下側引張正での固定端曲げモーメント（負値）
+        var RB, load_moment_about_A, P;
+        if (state.load === "udl") {
+          load_moment_about_A = w * L * (L / 2); // 分布合力 wL が L/2
+          RB = (load_moment_about_A + MA) / L;   // ΣM_A=0: RB*L - wL*(L/2) - MA... 符号整理
+          // ΣM_A=0（下正・反時計基準を統一）: R_B*L + M_A - wL*(L/2)=0 → R_B=(wL²/2 - M_A)/L
+          RB = (w * L * L / 2 + MA) / L;
+          // 断面曲げ（Aから x, 下正）: M(x)= R_A*x - w x²/2 + M_A ... but easier from right:
+          // 右側から: M(x)=RB*(L-x) - w*(L-x)²/2
+          return RB * (L - x) - w * (L - x) * (L - x) / 2;
+        } else {
+          P = w; var a = L / 2;
+          // 右側自由体から M(0)=R_B*L - P*a = M_A（下側引張正の断面曲げ, UDL枝と同一規約）
+          // → R_B = (M_A + P*a)/L。中央集中プロップドでは R_B = 5P/16 になる。
+          RB = (MA + P * a) / L;
+          // 右側から: x>=a: M= RB*(L-x); x<a: M= RB*(L-x) - P*(a-x)
+          if (x >= a) return RB * (L - x);
+          return RB * (L - x) - P * (a - x);
+        }
+      }
+
+      function draw() {
+        var sol = solve();
+        // 読み出し
+        kMag.textContent = state.load === "udl" ? "w =" : "P =";
+        vMag.textContent = state.mag + (state.load === "udl" ? " kN/m" : " kN");
+        vLen.textContent = fmt(state.L, 1) + " m";
+        rMag.textContent = state.mag + (state.load === "udl" ? " kN/m" : " kN");
+        rCab.textContent = fmt(sol.cAB, 1) + " kN·m";
+        rCba.textContent = fmt(sol.cBA, 1) + " kN·m";
+        rThb.textContent = fmt(sol.ekThB, 2) + " kN·m";
+        rMab.textContent = fmt(sol.mAB, 1) + " kN·m";
+        rMba.textContent = fmt(sol.mBA, 1) + " kN·m";
+
+        // 導出テキスト
+        var sym = state.load === "udl" ? "wL²" : "PL";
+        if (deriveEl) {
+          deriveEl.innerHTML =
+            "導出：θ_A=0, ψ=0。<b>M_BA = 4EK·θ_B + C_BA = 0</b> → " +
+            "EK·θ_B = −C_BA/4 = " + fmt(sol.ekThB, 2) + " kN·m。" +
+            " 代入して <b>M_AB = C_AB − C_BA/2 = " + fmt(sol.mAB, 1) + " kN·m</b>" +
+            (state.load === "udl" ? "（= −wL²/8）" : "（= −3PL/16）") + "。";
+        }
+        updateLiveMath2(sol); // (3) ライブ数式
+
+        if (!hasSV) return;
+        try {
+          SV.clear(svg);
+          var L = state.L;
+          var f = SV.Frame(svg, {
+            xDomain: [-0.8, L + 0.8], yDomain: [-3.6, 2.4],
+            padding: { top: 26, right: 40, bottom: 30, left: 44 },
+            flipY: true, width: 720, height: 360
+          });
+
+          // --- 上段：骨組（梁）y=1.3 基準に描く ---
+          var YB = 1.3;
+          SV.member(f, 0, YB, L, YB, { width: 4 });
+          SV.support(f, 0, YB, "fixed", { angleDeg: -90 }); // 左端固定（鉛直壁）
+          SV.support(f, L, YB, "roller");                    // 右端ローラー
+
+          // 荷重（★矢印長を大きさに比例）
+          if (state.load === "udl") {
+            SV.udl(f, 0, L, YB, { w: state.mag, label: "w=" + state.mag });
+          } else {
+            SV.pointLoad(f, L / 2, YB, { mag: state.mag, angleDeg: 90, label: "P=" + state.mag, len: loadArrowLen() });
+          }
+          // 固定端モーメント（残る M_AB＝M_A）を A に円弧で（★半径∝|M_A|）
+          if (Math.abs(sol.mAB) > 1e-6) {
+            SV.momentLoad(f, 0, YB, {
+              dir: sol.mAB >= 0 ? "ccw" : "cw", r: momentRadius2(sol.mAB), color: "reaction",
+              label: "M_A=" + fmt(sol.mAB, 0)
+            });
+          }
+          SV.text(f.g, f.sx(0), f.sy(YB) + 30, "A", { anchor: "middle", size: 12, weight: 700 });
+          SV.text(f.g, f.sx(L), f.sy(YB) + 22, "B", { anchor: "middle", size: 12, weight: 700 });
+          // (4) 反力 R_A, R_B（式・図の対応。ティール色・記号を式と一致）。
+          //   R_B は M図の bendingM と同規約で導出済み。R_A は鉛直つり合いから。
+          var Wtot = (state.load === "udl") ? state.mag * L : state.mag;
+          var RB2 = (state.load === "udl") ? (state.mag * L * L / 2 + sol.mAB) / L
+                                           : (sol.mAB + state.mag * (L / 2)) / L;
+          var RA2 = Wtot - RB2;
+          SV.reaction(f, 0, YB, { comp: "V", dir: 1, label: "R_A=" + fmt(RA2, 1) });
+          SV.reaction(f, L, YB, { comp: "V", dir: 1, label: "R_B=" + fmt(RB2, 1) });
+          SV.dimension(f, 0, L, YB - 0.7, "L = " + fmt(L, 1) + " m");
+
+          // --- 下段：M図（下側引張正 → flip して下に描く）---
+          // 点列をスキャン
+          var N = 60, pts = [];
+          for (var i = 0; i <= N; i++) {
+            var x = L * i / N;
+            pts.push({ x: x, val: bendingM(x, sol) });
+          }
+          // ★(2)固定 refMax で正規化（毎回オートフィットしない）。
+          //   高さ = (val / DIAG_REFMAX) × AMP。荷重2倍→M図高さ約2倍に見える。
+          //   極端値のみ枠内クランプ（比例は保つ）。基線 y=-1.4。
+          var BASE = -1.4, AMP = 1.7, HCLAMP = 2.0;
+          function hOf(val) {
+            var h = (val / DIAG_REFMAX) * AMP;
+            return Math.max(-HCLAMP, Math.min(HCLAMP, h)); // クランプ（比例保持）
+          }
+          var scaled = pts.map(function (p) { return { x: p.x, val: BASE + hOf(p.val) }; });
+          // 基線
+          SV.el("line", { x1: f.sx(0), y1: f.sy(BASE), x2: f.sx(L), y2: f.sy(BASE),
+            stroke: "var(--text-muted)", "stroke-width": 1 }, f.g);
+          SV.diagram(f, scaled, { type: "M", baseline: BASE, fill: "--c-moment-fill", stroke: "moment" });
+
+          // M図の主要値ラベル（固定端 A と 最大正曲げ）
+          SV.text(f.g, f.sx(0), f.sy(BASE + hOf(pts[0].val)) + (pts[0].val >= 0 ? -6 : 14),
+            "M_A=" + fmt(pts[0].val, 0), { anchor: "start", size: 11, color: "moment", weight: 700, bg: true });
+          // 最大正（スパン内）モーメント位置
+          var mxIdx = 0, mxVal = -1e9;
+          for (var k = 0; k < pts.length; k++) { if (pts[k].val > mxVal) { mxVal = pts[k].val; mxIdx = k; } }
+          if (mxVal > 1e-6) {
+            SV.text(f.g, f.sx(pts[mxIdx].x), f.sy(BASE + hOf(mxVal)) + 16,
+              "M_max=" + fmt(mxVal, 0), { anchor: "middle", size: 11, color: "moment", weight: 700, bg: true });
+          }
+          SV.text(f.g, f.sx(L), f.sy(BASE) - 6, "M図（下側引張正）",
+            { anchor: "end", size: 11, color: "moment", weight: 600 });
+
+          if (SV.renderMath) SV.renderMath(svg);
+        } catch (e) {
+          if (window.console) console.warn("[fig2] 描画失敗:", e);
+          hasSV = false; showFallback(svg, fb);
+        }
+      }
+
+      // 荷重種類トグル
+      if (seg) seg.querySelectorAll("button").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          seg.querySelectorAll("button").forEach(function (b) {
+            b.setAttribute("aria-pressed", b === btn ? "true" : "false");
+          });
+          state.load = btn.getAttribute("data-val");
+          draw();
+        });
+      });
+      if (sMag) sMag.addEventListener("input", function () { state.mag = parseFloat(sMag.value); draw(); });
+      if (sLen) sLen.addEventListener("input", function () { state.L = parseFloat(sLen.value); draw(); });
+
+      ready(function () {
+        hasSV = svReady();
+        if (!hasSV) showFallback(svg, fb);
+        draw();
+      });
+    })();
+
+    /* =========================================================================
+       演習の採点
+       ========================================================================= */
+    function wireQuiz(id, fbId, okMsg, ngMsg) {
+      var quiz = document.getElementById(id);
+      if (!quiz) return;
+      var fb = document.getElementById(fbId);
+      quiz.querySelectorAll(".quiz-opt").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var correct = btn.hasAttribute("data-correct");
+          btn.classList.add(correct ? "correct" : "wrong");
+          if (fb) fb.textContent = correct ? okMsg : ngMsg;
+        });
+      });
+    }
+    ready(function () {
+      wireQuiz("quiz1", "quiz1-fb",
+        "正解。自端 θ_A の係数は 2、相手端 θ_B の係数は 1。M_AB=4EKθ_A, M_BA=2EKθ_A で比 2:1。",
+        "自端 θ_A の係数が 2、相手端が 1 なので M_AB:M_BA = 2:1。");
+      wireQuiz("quiz2", "quiz2-fb",
+        "正解。等分布の固定端モーメントは wL²/12。中央集中は PL/8。",
+        "等分布は wL²/12（wL²/8 は単純支持ばりの最大曲げ）。");
+      wireQuiz("quiz3", "quiz3-fb",
+        "正解。剛節に集まる材端モーメントの総和が外力モーメント（無ければ0）に等しい。",
+        "節点方程式は「集まる材端モーメントの和＝外力モーメント（無ければ0）」。ピン端は M=0。");
+    });
+
+  })();
+  </script>
+
+</body>
+</html>

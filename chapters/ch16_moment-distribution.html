@@ -1,0 +1,1129 @@
+<!DOCTYPE html>
+<!-- ============================================================================
+     第16章 固定モーメント法（Cross法 / モーメント分配法）
+     不静定連続梁の材端モーメントを、固定端モーメント(FEM)→分配→到達の反復で求める。
+     共通基盤（common.css / structviz.js / katex-setup.js）の上に構築。
+     符号規約: 材端モーメントは「材端が節点に及ぼすモーメントの時計回りを正」で統一。
+       この規約では 両端固定梁の左端 FEM は負、右端 FEM は正になる
+       （等分布: 左 -wL²/12, 右 +wL²/12）。
+     ============================================================================ -->
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>16章 固定モーメント法（Cross法） | 構造力学ビジュアル教科書</title>
+
+  <!-- KaTeX（数式）: CSS → JS本体 → auto-render の順で読む -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+
+  <!-- 自作アセット（相対パスは ../assets/） -->
+  <link rel="stylesheet" href="../assets/common.css">
+  <script defer src="../assets/structviz.js"></script>
+  <script defer src="../assets/katex-setup.js"></script>
+
+  <!-- デモ固有の微調整のみ（新デザインは作らない） -->
+  <style>
+    .sv-panel svg text { font-family: var(--font-sans); }
+    /* ライブラリ未読込時のフォールバック表示 */
+    .sv-fallback {
+      margin: var(--sp-3); padding: var(--sp-4);
+      border: 1px dashed var(--border-strong); border-radius: var(--r-md);
+      color: var(--text-muted); font-size: 0.9rem; background: var(--bg-subtle);
+    }
+    /* 早見表 */
+    table.ref { width: 100%; border-collapse: collapse; margin: var(--sp-4) 0; font-size: 0.92rem; }
+    table.ref th, table.ref td {
+      border: 1px solid var(--border); padding: var(--sp-2) var(--sp-3); text-align: left;
+    }
+    table.ref thead th { background: var(--bg-subtle); font-size: 0.85rem; }
+    table.ref td.c { text-align: center; }
+    table.ref tbody th { background: var(--bg-elevated); font-weight: 700; white-space: nowrap; }
+    /* 狭幅（スマホ）で早見表がページ幅を押し広げないよう横スクロールに収める */
+    @media (max-width: 520px) {
+      table.ref { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    }
+    @media (max-width: 400px) {
+      table.ref { font-size: 0.82rem; }
+      table.ref th, table.ref td { padding: 4px 6px; }
+    }
+
+    /* Cross法の計算表 */
+    .cross-wrap { overflow-x: auto; padding: var(--sp-2) var(--sp-4) var(--sp-3); }
+    table.cross {
+      width: 100%; border-collapse: collapse; font-size: 0.86rem;
+      font-variant-numeric: tabular-nums; min-width: 460px;
+    }
+    table.cross th, table.cross td {
+      border: 1px solid var(--border); padding: 5px 8px; text-align: center; white-space: nowrap;
+    }
+    table.cross thead th { background: var(--bg-subtle); font-size: 0.8rem; }
+    table.cross .node-head { background: var(--bg-subtle); font-weight: 700; }
+    table.cross .rowlab { text-align: left; font-weight: 600; color: var(--text-muted); background: var(--bg-elevated); }
+    table.cross td.df { color: var(--accent); font-weight: 700; background: var(--bg-subtle); }
+    table.cross td.fem { color: var(--c-load); }
+    table.cross tr.total td { font-weight: 800; border-top: 2px solid var(--text-muted); }
+    table.cross td.dist { color: var(--c-moment); }
+    table.cross td.carry { color: var(--c-reaction); }
+    /* いま更新されたセルを一瞬ハイライト */
+    table.cross td.flash { animation: cellflash 0.9s ease-out; }
+    @keyframes cellflash {
+      0% { background: var(--accent-soft, #dbeafe); }
+      100% { background: transparent; }
+    }
+    .cross-status {
+      font-size: 0.9rem; color: var(--text-muted);
+      padding: var(--sp-2) var(--sp-4); background: var(--bg-subtle);
+      border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
+    }
+    .cross-status b { color: var(--accent); }
+    .phase-pill {
+      display: inline-block; padding: 2px 10px; border-radius: 999px;
+      font-size: 0.78rem; font-weight: 700; margin-left: 6px;
+      background: var(--bg-elevated); border: 1px solid var(--border);
+    }
+    .mini-note { font-size: 0.82rem; color: var(--text-muted); margin-top: 4px; }
+  </style>
+</head>
+
+<!-- data-katex-auto: 読み込み完了後に本文の $...$ を自動描画（katex-setup.js） -->
+<body data-katex-auto>
+
+  <!-- ==========================================================================
+       サイトヘッダ（固定）
+       ========================================================================== -->
+  <header class="site-header">
+    <div class="brand"><span class="ch-no">16章</span>固定モーメント法（Cross法）</div>
+    <nav>
+      <a class="nav-btn" href="../index.html">ホーム</a>
+      <a class="nav-btn" href="ch15_slope-deflection.html">← 前章</a>
+      <a class="nav-btn" href="ch17_matrix-stiffness.html">次章 →</a>
+    </nav>
+  </header>
+
+  <main class="content">
+
+    <!-- ====================== 1) 導入 ====================== -->
+    <h1>固定モーメント法（モーメント分配法・Cross法）</h1>
+    <p class="lead">
+      前章のたわみ角法では、節点回転角 $\theta$ を未知数として連立方程式を解いた。
+      不静定次数が上がると連立方程式が大きくなり手計算がつらい。
+      <strong>Cross法（H. Cross, 1930）</strong>は、その連立を「解かず」に、
+      <strong>全節点をいったん固定 → 不釣合モーメントを剛比に応じて分け合う（分配） →
+      分けた分の半分が相手の端へ伝わる（到達）</strong> を繰り返すだけで、
+      材端モーメントへ<strong>収束</strong>させる反復解法だ。
+      各ステップは足し算だけ。下の「ステップ実行」で、表の数値が本当に既知解へ収束していく様子を体感しよう。
+    </p>
+
+    <!-- ====================== 2) 理論①: FEM ====================== -->
+    <h2>理論①：固定端モーメント FEM を導出する</h2>
+    <p>
+      まず全節点を回転しないよう「固定」する。すると各スパンは<strong>両端固定梁</strong>になり、
+      荷重によって両材端に生じるモーメントが<strong>固定端モーメント（FEM: Fixed-End Moment）</strong>だ。
+      公式を丸暗記せず、<strong>たわみ角法の材端モーメント式から第一原理で導く</strong>。
+      本教材の符号規約は<strong>材端が節点に及ぼすモーメントの時計回りを正</strong>にとる。
+    </p>
+
+    <div class="callout info">
+      <p class="callout-title">前提・記号・境界条件</p>
+      <p>
+        部材 $AB$（長さ $L$、曲げ剛性 $EI$）。材端回転角 $\theta_A,\theta_B$、部材角 $R=0$（支点沈下なし）。
+        たわみ角法の材端モーメント（時計回り正）は、荷重項 $C_{AB},C_{BA}$（＝固定端モーメント）を用いて
+        $M_{AB}=\dfrac{2EI}{L}(2\theta_A+\theta_B)+C_{AB}$、$M_{BA}=\dfrac{2EI}{L}(\theta_A+2\theta_B)+C_{BA}$。
+        <strong>両端固定</strong>は境界条件 $\theta_A=\theta_B=0$。よって $M_{AB}=C_{AB},\ M_{BA}=C_{BA}$、
+        すなわち<strong>固定端モーメントとは「両端固定梁の材端モーメントそのもの」</strong>だ。以下 $C$ を求める。
+      </p>
+    </div>
+
+    <p><strong>導出①-a：等分布 $w$ の FEM。</strong>
+      両端固定梁を「単純梁＋端モーメント $M_A,M_B$」に分解する（重ね合わせ）。単純梁に $w$ 満載のとき、
+      共役梁法（弾性荷重＝$M/EI$ 図）で両端の回転角を求めると</p>
+    <div class="formula">
+      <span class="formula-label">(1a) 単純梁の端回転角（$w$ 満載）</span>
+      $$ \theta_{A}^{(0)} = -\,\theta_{B}^{(0)} = \frac{wL^{3}}{24EI} $$
+    </div>
+    <p>次に端モーメント $M_A$（左端に作用）だけを単独で載せると、その左端・右端回転角は
+      $\theta_A=\dfrac{M_A L}{3EI},\ \theta_B=-\dfrac{M_A L}{6EI}$（同様に $M_B$ も寄与）。
+      両端が固定＝全回転角ゼロという条件を左右で立てると</p>
+    <div class="formula">
+      <span class="formula-label">(1b) 固定条件（左端・右端）</span>
+      $$ \frac{wL^{3}}{24EI}+\frac{M_A L}{3EI}-\frac{M_B L}{6EI}=0,\qquad
+         -\frac{wL^{3}}{24EI}-\frac{M_A L}{6EI}+\frac{M_B L}{3EI}=0 $$
+    </div>
+    <p>この2式を解くと $M_A=-\dfrac{wL^2}{12},\ M_B=+\dfrac{wL^2}{12}$。対称荷重なので大きさは等しく符号が反転する。</p>
+    <div class="formula">
+      <span class="formula-label">(1) 等分布荷重 $w$ の固定端モーメント</span>
+      $$ \boxed{\;M^{F}_{\text{左}} = -\frac{wL^{2}}{12},\qquad M^{F}_{\text{右}} = +\frac{wL^{2}}{12}\;} $$
+    </div>
+
+    <p><strong>導出①-b：中央集中 $P$ の FEM。</strong>
+      同じ手順。単純梁に中央集中 $P$ を載せた端回転角は $\theta_{A}^{(0)}=-\theta_{B}^{(0)}=\dfrac{PL^{2}}{16EI}$。
+      これを端モーメントで打ち消す（$\theta_A=\theta_B=0$）と</p>
+    <div class="formula">
+      <span class="formula-label">(2) 中央集中荷重 $P$ の固定端モーメント</span>
+      $$ \boxed{\;M^{F}_{\text{左}} = -\frac{PL}{8},\qquad M^{F}_{\text{右}} = +\frac{PL}{8}\;} $$
+    </div>
+    <p class="mini-note">
+      一般位置（左端から $a$、右端から $b=L-a$）の集中では
+      $M^{F}_{\text{左}}=-\dfrac{Pab^{2}}{L^{2}},\ M^{F}_{\text{右}}=+\dfrac{Pa^{2}b}{L^{2}}$（下のドラッグ実演で確認できる）。
+      $a=b=L/2$ を代入すると $\mp PL/8$ に戻る。
+    </p>
+
+    <div class="callout key">
+      <p class="callout-title">要点：固定した瞬間は「節点が不釣合」</p>
+      <p>
+        中間節点には左右スパンの FEM が集まる。これらは一般に打ち消し合わず、
+        節点まわりに<strong>不釣合モーメント</strong> $\sum M^{F} \ne 0$ が残る。
+        実際には節点は回れるので、この不釣合を「解放して」ゼロにしていくのが分配・到達だ。
+      </p>
+    </div>
+
+    <!-- ====================== 3) 理論②: 剛比・分配率 ====================== -->
+    <h2>理論②：剛度・剛比・分配率 DF を導出する</h2>
+    <p>
+      節点を解放すると回転し、不釣合モーメントを打ち消す向きに材端モーメントが発生する。
+      <strong>剛度 $K$ を第一原理から</strong>導く。部材 $i$ の近端だけに回転 $\theta$ を与え、遠端は固定（$\theta_{\text{遠}}=0$）とすると、
+      たわみ角法の材端モーメント式（$R=0$）から近端モーメントは
+    </p>
+    <div class="formula">
+      <span class="formula-label">(3a) 近端モーメントと剛度の定義</span>
+      $$ M = \frac{2EI}{L}\,(2\theta+0) = \frac{4EI}{L}\,\theta \;\equiv\; K'\theta,
+         \qquad K' = \frac{4EI}{L} $$
+    </div>
+    <p>
+      同じ節点に集まる各部材は同一の回転 $\theta$ を共有するから、各部材が受け持つモーメントは
+      $M_i=K'_i\theta$ に比例する。共通因子 $4E$ を約分できるので、<strong>相対的な回りにくさは $I/L$ だけで決まる</strong>。
+      これを<strong>剛度</strong>と呼び、基準剛度 $K_0$ に対する比を<strong>剛比</strong> $k$ とする。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(3) 剛度・剛比</span>
+      $$ K = \frac{I}{L}\quad\Bigl(\text{分配では}\ 4E\ \text{が約分}\Bigr),
+         \qquad k=\frac{K}{K_{0}} $$
+    </div>
+    <p>
+      <strong>導出②：分配率。</strong>節点に不釣合 $\sum M$ が残るとき、節点は $\theta$ だけ回って釣り合う。
+      各部材端に生じる戻しモーメントの総和が不釣合を打ち消すので $\sum_j K'_j\theta = -\sum M$、
+      よって $\theta=-\dfrac{\sum M}{\sum_j K'_j}$。これを部材 $i$ に戻すと
+      $ \Delta M_i = K'_i\theta = -\dfrac{K'_i}{\sum_j K'_j}\sum M = -\dfrac{K_i}{\sum_j K_j}\sum M$。
+      係数を<strong>分配率 DF</strong>と定義する。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(4) 分配率（節点まわりの和は 1）</span>
+      $$ \mathrm{DF}_i = \frac{K_i}{\sum_j K_j},\qquad \sum_i \mathrm{DF}_i = 1,
+         \qquad \Delta M_i = -\,\mathrm{DF}_i\cdot\textstyle\sum M $$
+    </div>
+    <p>
+      つまり解放した節点の不釣合 $\sum M$ を、<strong>逆符号で</strong> $-\mathrm{DF}_i\cdot\sum M$ ずつ各材端へ配る。
+      配った後の節点まわりの合計は $\sum_i(-\mathrm{DF}_i\sum M)=-\sum M$ となり、元の不釣合を相殺してゼロ＝釣り合う。
+    </p>
+    <div class="callout info">
+      <p class="callout-title">支持端の扱い（単純支持端の DF＝1）</p>
+      <p>
+        梁の<strong>単純支持の端節点</strong>には1本の部材しか付かないので $\mathrm{DF}=1$。
+        つまり端モーメントは常に $0$ に解放される（自由に回れる端はモーメントを持てない）。
+        一方<strong>完全固定端</strong>は回らないので解放せず、$\mathrm{DF}=0$（不釣合をそのまま受け止める）。
+      </p>
+    </div>
+
+    <!-- ====================== 4) 理論③: 到達率 ====================== -->
+    <h2>理論③：到達率（伝達率）$= \tfrac{1}{2}$ を導出する</h2>
+    <p>
+      節点を回して一方の材端にモーメントを与えると、<strong>同じ部材の遠端（反対側）</strong>にも
+      モーメントが誘発される。これも(3a)で使った<strong>たわみ角法の2式から直接出る</strong>。
+      近端 $A$ に回転 $\theta$、遠端 $B$ は固定 $\theta_B=0$ とすると
+    </p>
+    <div class="formula">
+      <span class="formula-label">(5a) 近端・遠端モーメント</span>
+      $$ M_{AB}=\frac{2EI}{L}(2\theta)=\frac{4EI}{L}\theta,\qquad
+         M_{BA}=\frac{2EI}{L}(\theta)=\frac{2EI}{L}\theta $$
+    </div>
+    <p>
+      両者の比をとると $\dfrac{M_{BA}}{M_{AB}}=\dfrac{2EI/L}{4EI/L}=\dfrac12$。
+      すなわち近端に配った分配モーメントの<strong>ちょうど半分・同符号</strong>が遠端へ伝わる。これが<strong>到達率 COF</strong>だ。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(5) 到達率</span>
+      $$ \mathrm{COF}=\frac{M_{BA}}{M_{AB}}=\frac{1}{2}\quad(\text{遠端が固定}),\qquad
+         \mathrm{COF}=0\quad(\text{遠端がピン}) $$
+    </div>
+    <div class="callout key">
+      <p class="callout-title">1サイクル＝「分配」＋「到達」</p>
+      <p>
+        ある節点を解放 → 不釣合を DF で<strong>分配</strong>（その節点は釣り合う）→ 分配分の $\tfrac{1}{2}$ が
+        各部材の<strong>他端へ到達</strong>（そこに新たな不釣合が生まれる）。次はその節点を解放…と繰り返す。
+        到達で持ち込まれる不釣合はサイクルごとに小さくなり（公比 &lt;1 の等比的減衰）、
+        材端モーメントは<strong>一意な収束値</strong>へ近づく。
+      </p>
+    </div>
+
+    <p>
+      <strong>収束の証明（等比減衰）。</strong>1本の中間節点 $B$ を考える。解放して分配すると $B$ は釣り合うが、
+      到達で隣接節点へ運ばれた不釣合を次に解放すると、その半分が再び $B$ へ戻ってくる。
+      $B$ に持ち込まれる不釣合を $U^{(n)}$ とすると、1往復あたり「到達 $\tfrac12$ ×（相手節点で相手側に分配される割合 $\le 1$）×到達 $\tfrac12$」で
+    </p>
+    <div class="formula">
+      <span class="formula-label">(6) 反復の減衰</span>
+      $$ U^{(n+1)} = \rho\,U^{(n)},\qquad
+         \rho = \tfrac12\cdot\mathrm{DF}_{\text{相手}}\cdot\tfrac12 \le \tfrac14 < 1 $$
+    </div>
+    <p>
+      公比 $\rho<1$ の等比数列だから $U^{(n)}\to 0$。材端モーメントの補正総和は
+      $\sum_n \Delta M^{(n)} = \dfrac{\Delta M^{(0)}}{1-\rho}$（初項×等比和）に収束し、
+      <strong>反復回数によらない一意の値</strong>に近づく。下の実演で不釣合が幾何級数的に小さくなる様子を数値で確認できる。
+    </p>
+
+    <!-- ====================== 5) 手順 ====================== -->
+    <h2>解き方の手順</h2>
+    <ol class="steps">
+      <li class="step">
+        <p class="step-title">全節点を固定し FEM を計算する</p>
+        <p>各スパンを両端固定梁とみなし、式(1)(2)で固定端モーメントを求めて表の初期行に入れる。</p>
+      </li>
+      <li class="step">
+        <p class="step-title">剛比から分配率 DF を求める</p>
+        <p>各部材の $K=I/L$ を出し、節点ごとに $\mathrm{DF}=K/\sum K$。端の単純支持は $\mathrm{DF}=1$。</p>
+      </li>
+      <li class="step">
+        <p class="step-title">分配 → 到達を反復する</p>
+        <p>
+          各節点で不釣合 $\sum M$ を $-\mathrm{DF}\cdot\sum M$ として配り（分配）、
+          その $\tfrac{1}{2}$ を他端へ送る（到達）。不釣合が十分小さくなるまで繰り返す。
+        </p>
+      </li>
+      <li class="step">
+        <p class="step-title">列ごとに合計＝最終材端モーメント</p>
+        <p>FEM＋（分配・到達の全項）を各材端で足し合わせると、確定した材端モーメントが得られる。</p>
+      </li>
+    </ol>
+
+    <!-- ====================== 6) インタラクティブ: Cross法ステップ実行 ====================== -->
+    <h2>インタラクティブ①：Cross法「ステップ実行」</h2>
+    <p>
+      2スパン連続梁 $A\text{–}B\text{–}C$（両端は単純支持、中間 $B$ で連続）。
+      スライダーで各スパンの荷重・スパン長 $L$・断面二次モーメント $I$ を変えると、
+      <strong>FEM・分配率 DF・荷重矢印・曲げモーメント図(M図)がすべて値に比例して</strong>再描画される。
+      荷重を2倍にすれば荷重矢印もM図の高さもFEM弧もおよそ2倍に見える。
+      剛比 $I/L$ を変えれば $B$ の分配率バーの割合と配分が視覚的に動く。
+      「次のサイクル →」で <strong>①FEM → ②分配 → ③到達（矢印が半分飛ぶ）</strong>が1サイクルずつ進み、表と弧が収束していく。
+      <strong>スパン2の集中荷重 $P_2$ は図中の赤ドットを左右にドラッグ</strong>して作用位置 $a_2$ を動かせ、
+      FEM が一般式 $-Pab^2/L^2,\,+Pa^2b/L^2$ に従って変わる。
+    </p>
+
+    <figure class="figure-card">
+      <div class="sv-panel">
+        <svg id="fig1" viewBox="0 0 760 300" role="img"
+             aria-label="2スパン連続梁のモーメント分配法。荷重矢印・分配率バー・材端モーメント弧・曲げモーメント図が値に比例して変化し、集中荷重はドラッグで位置を変えられる図"></svg>
+        <div id="fig1-fallback" class="sv-fallback" hidden>
+          図の描画ライブラリ（structviz.js）を読み込めませんでした。数式・本文・数値・計算表は表示されます。
+        </div>
+      </div>
+
+      <!-- (3) ライブ代入数式：現在のスライダー値を代入した DF と FEM を毎回描き直す -->
+      <div class="mathlive-wrap" style="padding:var(--sp-3) var(--sp-4); border-top:1px solid var(--border); background:var(--bg-subtle); overflow-x:auto;">
+        <div class="mini-note" style="margin-bottom:4px;">現在値を代入したライブ数式（スライダー/ドラッグに追従）</div>
+        <div id="live-df" style="min-height:2.0em;">DF = k/Σk = …</div>
+        <div id="live-fem" style="min-height:2.0em; margin-top:6px;">FEM = wL²/12 = …</div>
+      </div>
+
+      <div class="cross-status" id="cross-status">
+        現在：<b id="cross-phase">初期状態（全節点固定）</b>
+        <span class="phase-pill" id="cross-pill">サイクル 0</span>
+        <div class="mini-note" id="cross-unbal">最大不釣合モーメント：—</div>
+      </div>
+
+      <!-- 計算表（材端モーメント収束の可視化） -->
+      <div class="cross-wrap">
+        <table class="cross" id="cross-table" aria-label="Cross法の材端モーメント計算表">
+          <!-- JSで生成 -->
+        </table>
+      </div>
+
+      <div class="sv-controls">
+        <div class="sv-control">
+          <label for="w1">スパン1 荷重 w₁ <span class="val" id="w1-val">10 kN/m</span></label>
+          <input class="sv-slider" type="range" id="w1" min="0" max="20" step="1" value="10">
+        </div>
+        <div class="sv-control">
+          <label for="P2">スパン2 中央集中 P₂ <span class="val" id="P2-val">20 kN</span></label>
+          <input class="sv-slider" type="range" id="P2" min="0" max="40" step="2" value="20">
+        </div>
+        <div class="sv-control">
+          <label for="L1">スパン1 長さ L₁ <span class="val" id="L1-val">6.0 m</span></label>
+          <input class="sv-slider" type="range" id="L1" min="3" max="8" step="0.5" value="6">
+        </div>
+        <div class="sv-control">
+          <label for="L2">スパン2 長さ L₂ <span class="val" id="L2-val">4.0 m</span></label>
+          <input class="sv-slider" type="range" id="L2" min="3" max="8" step="0.5" value="4">
+        </div>
+        <div class="sv-control">
+          <label for="I1">スパン1 断面 I₁ <span class="val" id="I1-val">1.0</span></label>
+          <input class="sv-slider" type="range" id="I1" min="0.5" max="3" step="0.25" value="1">
+        </div>
+        <div class="sv-control">
+          <label for="I2">スパン2 断面 I₂ <span class="val" id="I2-val">1.0</span></label>
+          <input class="sv-slider" type="range" id="I2" min="0.5" max="3" step="0.25" value="1">
+        </div>
+        <button class="sv-btn" id="cross-next" type="button">次のサイクル →</button>
+        <button class="sv-btn ghost" id="cross-solve" type="button">一気に収束 ⏩</button>
+        <button class="sv-btn ghost" id="cross-reset" type="button">最初から（FEM）</button>
+      </div>
+
+      <div class="sv-readout">
+        <span class="rd"><span class="k">FEM (B, 左) =</span><span class="v num" id="rd-femBL">—</span></span>
+        <span class="rd"><span class="k">FEM (B, 右) =</span><span class="v num" id="rd-femBR">—</span></span>
+        <span class="rd"><span class="k">DF (B, 左) =</span><span class="v num" id="rd-dfBL">—</span></span>
+        <span class="rd"><span class="k">DF (B, 右) =</span><span class="v num" id="rd-dfBR">—</span></span>
+        <span class="rd"><span class="k">M_B（収束）=</span><span class="v num" id="rd-MB">—</span></span>
+      </div>
+
+      <div class="legend">
+        <span class="chip"><span class="swatch" style="background:var(--c-load)"></span>荷重 $w,P$ / FEM</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-moment)"></span>材端モーメント弧 / M図</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-reaction)"></span>到達モーメント（½）</span>
+        <span class="chip"><span class="swatch" style="background:var(--accent)"></span>分配率 DF バー</span>
+        <span class="chip"><span class="swatch line" style="background:var(--c-undeformed)"></span>連続梁</span>
+      </div>
+
+      <figcaption class="fig-caption">
+        <span class="fig-label">図 1</span>
+        「次のサイクル」で 分配→到達 が1回進む。表の各材端列の<strong>合計行</strong>が現時点の材端モーメント。
+        不釣合（最大値）が小さくなるほど収束が近い。荷重・$L$・$I$ を変えると FEM/DF が変わり、自動で最初から計算し直す。
+      </figcaption>
+    </figure>
+
+    <div class="callout info">
+      <p class="callout-title">この2スパン梁の既知解（数値検算に使用）</p>
+      <p>
+        両端ピンの2スパン連続梁では端モーメント $M_A=M_C=0$、未知は中間支点モーメント $M_B$ のみ。
+        <strong>三連モーメントの定理</strong>で $2M_B(L_1+L_2) = -(6A_1\bar a_1/L_1 + 6A_2\bar b_2/L_2)$。
+        既定値（$w_1=10,\ L_1=6,\ P_2=20,\ L_2=4,\ I_1=I_2$）では
+      </p>
+      <p>
+        $\;6A_1\bar a_1/L_1 = \dfrac{w_1 L_1^{3}}{4}=540$、
+        $\;6A_2\bar b_2/L_2 = \dfrac{3P_2 L_2^{2}}{8}=120$、
+        $\;M_B = -\dfrac{540+120}{2(6+4)} = -33\ \mathrm{kN\cdot m}$（大きさ $33$）。
+      </p>
+      <p>
+        参考：左右対称ケース（$w_1=w_2=w,\ L_1=L_2=L,\ I$ 等しい）では
+        $|M_B| = \dfrac{wL^{2}}{8}$（$w=10,\,L=6$ で $45\ \mathrm{kN\cdot m}$）。
+        Cross法の収束値がこれらに一致することを表で確かめよう。
+      </p>
+    </div>
+
+    <!-- ====================== 7) 早見表 ====================== -->
+    <h2>FEM・DF・到達率の早見表</h2>
+    <table class="ref">
+      <thead>
+        <tr><th>項目</th><th>式・値</th><th>備考</th></tr>
+      </thead>
+      <tbody>
+        <tr><th>FEM 等分布 $w$</th><td class="c">$\mp\dfrac{wL^{2}}{12}$</td><td>両端固定梁の材端（左−／右＋）</td></tr>
+        <tr><th>FEM 中央集中 $P$</th><td class="c">$\mp\dfrac{PL}{8}$</td><td>荷重が中央のとき</td></tr>
+        <tr><th>FEM 任意位置集中 $P$（$a,b$）</th><td class="c">$-\dfrac{Pab^{2}}{L^{2}},\ +\dfrac{Pa^{2}b}{L^{2}}$</td><td>左端から $a$、右端から $b$</td></tr>
+        <tr><th>剛度 $K$</th><td class="c">$\dfrac{I}{L}$</td><td>遠端固定。遠端ピンは $\tfrac{3}{4}\cdot\tfrac{I}{L}$（修正剛度）</td></tr>
+        <tr><th>分配率 DF</th><td class="c">$\dfrac{K_i}{\sum K}$</td><td>節点まわりの和は $1$</td></tr>
+        <tr><th>到達率 COF</th><td class="c">$\dfrac{1}{2}$</td><td>遠端固定。遠端ピンは $0$</td></tr>
+      </tbody>
+    </table>
+
+    <!-- ====================== 8) 演習 ====================== -->
+    <h2>演習</h2>
+
+    <div class="quiz" id="quiz1">
+      <p class="quiz-q">
+        両端固定梁（スパン $L$）に等分布荷重 $w$ が満載のとき、材端の固定端モーメント（大きさ）は？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">$\dfrac{wL^2}{8}$</button>
+        <button class="quiz-opt" type="button" data-correct>$\dfrac{wL^2}{12}$</button>
+        <button class="quiz-opt" type="button">$\dfrac{wL^2}{24}$</button>
+        <button class="quiz-opt" type="button">$\dfrac{PL}{8}$</button>
+      </div>
+      <p class="quiz-feedback" id="quiz1-fb"></p>
+    </div>
+
+    <div class="quiz" id="quiz2">
+      <p class="quiz-q">
+        ある節点に部材①（$K=2$）と部材②（$K=3$）が付く。部材①の分配率 $\mathrm{DF}_1$ は？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">$\dfrac{3}{5}$</button>
+        <button class="quiz-opt" type="button" data-correct>$\dfrac{2}{5}$</button>
+        <button class="quiz-opt" type="button">$\dfrac{2}{3}$</button>
+        <button class="quiz-opt" type="button">$1$</button>
+      </div>
+      <p class="quiz-feedback" id="quiz2-fb"></p>
+    </div>
+
+    <div class="quiz" id="quiz3">
+      <p class="quiz-q">
+        遠端が固定のとき、ある材端に分配モーメント $+8$ を与えた。遠端（反対側）へ到達するモーメントは？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">$-8$</button>
+        <button class="quiz-opt" type="button">$+8$</button>
+        <button class="quiz-opt" type="button" data-correct>$+4$</button>
+        <button class="quiz-opt" type="button">$0$</button>
+      </div>
+      <p class="quiz-feedback" id="quiz3-fb"></p>
+    </div>
+
+    <!-- ====================== 9) まとめ ====================== -->
+    <h2>まとめ</h2>
+    <ul>
+      <li>Cross法＝<strong>全節点固定でFEM</strong>を出し、不釣合を<strong>分配→到達</strong>で反復して材端モーメントへ収束させる解法。連立を解かない。</li>
+      <li>FEM：等分布 $\mp wL^2/12$、中央集中 $\mp PL/8$（材端の時計回り正）。固定した瞬間、中間節点に不釣合が残る。</li>
+      <li>剛度 $K=I/L$、分配率 $\mathrm{DF}=K/\sum K$（節点まわりの和は $1$）。単純支持端は $\mathrm{DF}=1$、固定端は $\mathrm{DF}=0$。</li>
+      <li>到達率 $=\tfrac12$（遠端固定）／$0$（遠端ピン）。分配分の半分が他端へ伝わり、新たな不釣合を作る。</li>
+      <li>反復ごとに不釣合が等比的に減衰し、材端モーメントは一意の値へ収束。2スパン梁では三連モーメント解と一致する。</li>
+      <li><strong>次章（第17章・マトリクス法）への橋渡し</strong>：Cross法は「手で解く反復法」。同じ剛度の考え方を行列でまとめ、
+          計算機で一括に解くのがマトリクス（剛性）法だ。</li>
+    </ul>
+
+  </main>
+
+  <!-- ==========================================================================
+       章スクリプト。structviz.js 未読込でも本文・数式・数値・計算表が壊れない安全設計。
+       Cross法の反復エンジンは純粋関数で描画から分離。表は常時更新（ライブラリ非依存）。
+       ========================================================================== -->
+  <script>
+  (function () {
+    "use strict";
+
+    /* =========================================================================
+       純粋計算：2スパン連続梁 A-B-C の Cross 法エンジン
+       -------------------------------------------------------------------------
+       符号規約：材端モーメント＝材端が節点に及ぼす時計回りを正。
+         等分布 FEM  : 左 -wL²/12, 右 +wL²/12
+         中央集中 FEM: 左 -PL/8,   右 +PL/8
+       部材端の識別： 0:AB左(A端)  1:AB右(B端-左側)  2:BC左(B端-右側)  3:BC右(C端)
+       節点： A={0}, B={1,2}, C={3}。 端節点 A,C は単純支持→DF=1（常に0へ解放）。
+       到達：同一部材の他端へ 1/2（遠端固定とみなして反復し、端は毎回解放して吸収）。
+       ========================================================================= */
+
+    // FEM（材端モーメント時計回り正）を返す。
+    //   w: 等分布 → 左 -wL²/12, 右 +wL²/12
+    //   P: 集中（左端から a の位置。a 省略時は中央）
+    //      → 左 -Pab²/L², 右 +Pa²b/L²（a=b=L/2 で ∓PL/8 に一致）
+    function femSpan(L, w, P, a) {
+      var mL = 0, mR = 0;
+      if (w) { mL += -w * L * L / 12; mR += +w * L * L / 12; }
+      if (P) {
+        if (a == null) a = L / 2;
+        var b = L - a;
+        mL += -P * a * b * b / (L * L);
+        mR += +P * a * a * b / (L * L);
+      }
+      return { left: mL, right: mR };
+    }
+    // 単純梁 M0(x)（サグ正）。等分布と集中(位置a)の重ね合わせ。M図描画に使う。
+    function ssMoment(x, L, w, P, a) {
+      var m = 0;
+      if (w) m += w * x * (L - x) / 2;                 // 等分布満載
+      if (P) {
+        if (a == null) a = L / 2;
+        var b = L - a;
+        m += (x <= a) ? (P * b * x / L) : (P * a * (L - x) / L); // 集中
+      }
+      return m;
+    }
+
+    // 分配率 DF を返す。ends: 各節点の材端インデックス配列。K: 端ごとの剛度。
+    // 端節点（1材端のみ）は DF=1。
+    function distFactors(nodes, K) {
+      var DF = [0, 0, 0, 0];
+      nodes.forEach(function (ends) {
+        var sumK = 0, i;
+        for (i = 0; i < ends.length; i++) sumK += K[ends[i]];
+        for (i = 0; i < ends.length; i++) DF[ends[i]] = (sumK > 0) ? K[ends[i]] / sumK : 0;
+      });
+      return DF;
+    }
+
+    // 各端の「相手端」（到達先）。AB: 0<->1, BC: 2<->3。
+    var OTHER = [1, 0, 3, 2];
+    // 節点構成
+    var NODES = [[0], [1, 2], [3]];
+
+    /* 状態から完全解（収束後の材端モーメント）を求める純粋関数（検算・読み出し用）。*/
+    function solveFull(st) {
+      var K = [st.I1 / st.L1, st.I1 / st.L1, st.I2 / st.L2, st.I2 / st.L2];
+      var DF = distFactors(NODES, K);
+      var f1 = femSpan(st.L1, st.w1, 0);
+      var f2 = femSpan(st.L2, 0, st.P2, st.a2);
+      var M = [f1.left, f1.right, f2.left, f2.right];
+      for (var it = 0; it < 200; it++) {
+        var maxUnb = 0;
+        for (var n = 0; n < NODES.length; n++) {
+          var ends = NODES[n], unb = 0, e;
+          for (e = 0; e < ends.length; e++) unb += M[ends[e]];
+          if (Math.abs(unb) > maxUnb) maxUnb = Math.abs(unb);
+          for (e = 0; e < ends.length; e++) {
+            var idx = ends[e];
+            var d = -unb * DF[idx];
+            M[idx] += d;
+            M[OTHER[idx]] += d * 0.5;
+          }
+        }
+        if (maxUnb < 1e-11) break;
+      }
+      return { M: M, DF: DF, K: K, fem: [f1.left, f1.right, f2.left, f2.right] };
+    }
+
+    /* SV の存在判定 */
+    function svReady() {
+      return (typeof window.SV !== "undefined") && (typeof window.SV.Frame === "function");
+    }
+    function fmt(v, d) {
+      if (typeof v !== "number" || !isFinite(v)) return "0";
+      d = (d == null) ? 2 : d;
+      var s = v.toFixed(d);
+      if (s === "-0.00" || s === "-0.0" || s === "-0") s = (0).toFixed(d);
+      return s;
+    }
+
+    /* =========================================================================
+       図1＋計算表：Cross法ステップ実行
+       ========================================================================= */
+    (function fig1() {
+      var svg = document.getElementById("fig1");
+      var fb = document.getElementById("fig1-fallback");
+      var table = document.getElementById("cross-table");
+      var phaseEl = document.getElementById("cross-phase");
+      var pillEl = document.getElementById("cross-pill");
+      var unbalEl = document.getElementById("cross-unbal");
+      // sliders
+      var ctrls = {
+        w1: document.getElementById("w1"), P2: document.getElementById("P2"),
+        L1: document.getElementById("L1"), L2: document.getElementById("L2"),
+        I1: document.getElementById("I1"), I2: document.getElementById("I2")
+      };
+      var vals = {
+        w1: document.getElementById("w1-val"), P2: document.getElementById("P2-val"),
+        L1: document.getElementById("L1-val"), L2: document.getElementById("L2-val"),
+        I1: document.getElementById("I1-val"), I2: document.getElementById("I2-val")
+      };
+      var rd = {
+        femBL: document.getElementById("rd-femBL"), femBR: document.getElementById("rd-femBR"),
+        dfBL: document.getElementById("rd-dfBL"), dfBR: document.getElementById("rd-dfBR"),
+        MB: document.getElementById("rd-MB")
+      };
+      var nextBtn = document.getElementById("cross-next");
+      var solveBtn = document.getElementById("cross-solve");
+      var resetBtn = document.getElementById("cross-reset");
+
+      var st = { w1: 10, P2: 20, L1: 6, L2: 4, I1: 1, I2: 1, a2: 2 };
+      var hasSV = svReady();
+      // ライブ数式の描画先
+      var liveDF = document.getElementById("live-df");
+      var liveFEM = document.getElementById("live-fem");
+
+      // 反復の履歴。engine.M=現在の材端M, rows=表の行データ, cycle=進んだサイクル数
+      var engine = null;
+      var lastCarry = null; // 直近に到達した端（矢印描画用）
+
+      // エンジン初期化：FEM 行を作る。
+      function initEngine() {
+        var K = [st.I1 / st.L1, st.I1 / st.L1, st.I2 / st.L2, st.I2 / st.L2];
+        var DF = distFactors(NODES, K);
+        var f1 = femSpan(st.L1, st.w1, 0);
+        var f2 = femSpan(st.L2, 0, st.P2, st.a2);
+        var fem = [f1.left, f1.right, f2.left, f2.right];
+        engine = {
+          K: K, DF: DF, fem: fem.slice(),
+          M: fem.slice(),
+          rows: [{ label: "FEM", type: "fem", vals: fem.slice() }],
+          cycle: 0, done: false
+        };
+        lastCarry = null;
+      }
+
+      // 現時点の最大不釣合。
+      function maxUnbalance() {
+        var mx = 0;
+        for (var n = 0; n < NODES.length; n++) {
+          var ends = NODES[n], u = 0;
+          for (var e = 0; e < ends.length; e++) u += engine.M[ends[e]];
+          if (Math.abs(u) > mx) mx = Math.abs(u);
+        }
+        return mx;
+      }
+
+      // 1サイクル進める：全節点を分配→到達。表に「分配」「到達」行を追加。
+      function stepCycle() {
+        if (!engine || engine.done) return;
+        var distRow = [0, 0, 0, 0];
+        var carryRow = [0, 0, 0, 0];
+        var carries = [];
+        for (var n = 0; n < NODES.length; n++) {
+          var ends = NODES[n], unb = 0, e;
+          for (e = 0; e < ends.length; e++) unb += engine.M[ends[e]];
+          for (e = 0; e < ends.length; e++) {
+            var idx = ends[e];
+            var d = -unb * engine.DF[idx];
+            distRow[idx] += d;
+            engine.M[idx] += d;
+          }
+        }
+        // 到達（分配分の半分を他端へ）。分配確定後に一括で送る。
+        for (var i = 0; i < 4; i++) {
+          if (Math.abs(distRow[i]) > 1e-12) {
+            var c = distRow[i] * 0.5;
+            carryRow[OTHER[i]] += c;
+            engine.M[OTHER[i]] += c;
+            carries.push({ from: i, to: OTHER[i], val: c });
+          }
+        }
+        engine.rows.push({ label: "分配 " + (engine.cycle + 1), type: "dist", vals: distRow });
+        engine.rows.push({ label: "到達 " + (engine.cycle + 1), type: "carry", vals: carryRow });
+        engine.cycle += 1;
+        lastCarry = carries;
+        if (maxUnbalance() < 0.05) engine.done = true;
+        return { distRow: distRow, carryRow: carryRow };
+      }
+
+      // ---- 表描画 ----
+      var END_HEAD = ["A｜AB", "AB｜B", "B｜BC", "BC｜C"];
+      function renderTable(flashType) {
+        if (!table) return;
+        var html = "";
+        // ヘッダ：節点グルーピング
+        html += "<thead>";
+        html += "<tr><th rowspan='2' class='rowlab'>手順＼材端</th>"
+              + "<th class='node-head'>節点 A</th>"
+              + "<th class='node-head' colspan='2'>節点 B</th>"
+              + "<th class='node-head'>節点 C</th></tr>";
+        html += "<tr>";
+        for (var h = 0; h < 4; h++) html += "<th>" + END_HEAD[h] + "</th>";
+        html += "</tr></thead>";
+        html += "<tbody>";
+        // DF 行
+        html += "<tr><td class='rowlab'>DF（分配率）</td>";
+        for (var d = 0; d < 4; d++) html += "<td class='df'>" + fmt(engine.DF[d], 3) + "</td>";
+        html += "</tr>";
+        // 各手順行
+        for (var r = 0; r < engine.rows.length; r++) {
+          var row = engine.rows[r];
+          var cls = (row.type === "fem") ? "fem" : (row.type === "dist" ? "dist" : "carry");
+          var isLast = (r === engine.rows.length - 1);
+          html += "<tr><td class='rowlab'>" + row.label + "</td>";
+          for (var k = 0; k < 4; k++) {
+            var v = row.vals[k];
+            var show = (row.type !== "fem" && Math.abs(v) < 1e-9) ? "" : fmt(v, 2);
+            var flash = (isLast && flashType && row.type === flashType) ? " flash" : "";
+            html += "<td class='" + cls + flash + "'>" + show + "</td>";
+          }
+          html += "</tr>";
+        }
+        // 合計行（現在の材端モーメント）
+        html += "<tr class='total'><td class='rowlab'>Σ 材端 M</td>";
+        for (var t = 0; t < 4; t++) html += "<td>" + fmt(engine.M[t], 2) + "</td>";
+        html += "</tr>";
+        html += "</tbody>";
+        table.innerHTML = html;
+      }
+
+      // ---- 読み出し・ラベル更新（ライブラリ非依存で常時） ----
+      function updateReadout() {
+        vals.w1.textContent = st.w1 + " kN/m";
+        vals.P2.textContent = st.P2 + " kN";
+        vals.L1.textContent = st.L1.toFixed(1) + " m";
+        vals.L2.textContent = st.L2.toFixed(1) + " m";
+        vals.I1.textContent = st.I1.toFixed(2);
+        vals.I2.textContent = st.I2.toFixed(2);
+        rd.femBL.textContent = fmt(engine.fem[1], 2) + " kN·m";
+        rd.femBR.textContent = fmt(engine.fem[2], 2) + " kN·m";
+        rd.dfBL.textContent = fmt(engine.DF[1], 3);
+        rd.dfBR.textContent = fmt(engine.DF[2], 3);
+        // 収束後の M_B（B端の左右は釣り合うので大きさで表示）
+        var full = solveFull(st);
+        rd.MB.textContent = fmt(Math.abs(full.M[1]), 2) + " kN·m";
+        // 状態表示
+        pillEl.textContent = "サイクル " + engine.cycle;
+        var mu = maxUnbalance();
+        unbalEl.textContent = "最大不釣合モーメント：" + fmt(mu, 3) + " kN·m"
+          + (engine.done ? "（収束）" : "");
+        updateLiveMath();
+      }
+
+      // (3) ライブ代入数式：記号式＝現在値代入＝計算過程＝結果 を毎回描き直す。
+      //   DF（節点B, 左材端 BA）= k_BA / (k_BA + k_BC), k=I/L
+      //   FEM（スパン1 右端 = wL²/12）
+      var RED = "#b91c1c", BLU = "#2563eb";
+      function tc(col, s) { return "\\textcolor{" + col + "}{" + s + "}"; }
+      function updateLiveMath() {
+        if (!liveDF && !liveFEM) return;
+        var kBA = st.I1 / st.L1, kBC = st.I2 / st.L2;
+        var dfBA = kBA / (kBA + kBC);
+        // DF ライブ式（B節点・左材端）
+        var dfLatex =
+          "\\mathrm{DF}_{B,\\text{左}} = \\dfrac{k_{BA}}{k_{BA}+k_{BC}}"
+          + " = \\dfrac{I_1/L_1}{I_1/L_1 + I_2/L_2}"
+          + " = \\dfrac{" + tc(RED, fmt(st.I1, 2)) + "/" + tc(RED, fmt(st.L1, 1)) + "}"
+          + "{" + tc(RED, fmt(st.I1, 2)) + "/" + tc(RED, fmt(st.L1, 1))
+          + " + " + tc(RED, fmt(st.I2, 2)) + "/" + tc(RED, fmt(st.L2, 1)) + "}"
+          + " = \\dfrac{" + fmt(kBA, 3) + "}{" + fmt(kBA + kBC, 3) + "}"
+          + " = " + tc(BLU, fmt(dfBA, 3));
+        // FEM ライブ式（スパン1 等分布・右端 +wL²/12）
+        var femR = st.w1 * st.L1 * st.L1 / 12;
+        var femLatex =
+          "M^{F}_{1,\\text{右}} = +\\dfrac{w_1 L_1^{2}}{12}"
+          + " = +\\dfrac{" + tc(RED, fmt(st.w1, 0)) + "\\cdot " + tc(RED, fmt(st.L1, 1)) + "^{2}}{12}"
+          + " = " + tc(BLU, fmt(femR, 2)) + "\\ \\text{kN}\\cdot\\text{m}";
+        if (window.SV && SV.mathLive) {
+          SV.mathLive(liveDF, dfLatex);
+          SV.mathLive(liveFEM, femLatex);
+        } else {
+          if (liveDF) liveDF.textContent = "DF(B,左) = " + fmt(dfBA, 3);
+          if (liveFEM) liveFEM.textContent = "FEM(1,右) = " + fmt(st.w1 * st.L1 * st.L1 / 12, 2) + " kN·m";
+        }
+      }
+
+      /* ---- 比例化のための固定基準（★オートフィット禁止）----
+         荷重矢印長・M図高さ・弧半径を「固定の基準」に対する比で描く。
+         これで値が2倍→見た目も約2倍。基準は代表値（スライダー中央付近）で決め打ち。 */
+      var UDL_REF_W = 12;     // w の基準（この値で矢印高さ = UDL_ARROW_MODEL）
+      var P_REF = 24;         // P の基準
+      var ARC_REF_M = 45;     // 弧半径の基準となる材端モーメント大きさ [kN·m]
+      var BMD_REF = 90;       // M図の refMax（サグ側最大の基準 [kN·m]）
+      var UDL_ARROW_MODEL = 0.9;   // 基準時のUDL矢印高さ（モデル座標）
+      var P_ARROW_MODEL = 1.15;    // 基準時のP矢印長（モデル座標）
+      function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
+
+      // 収束後の M_B（サグ正でのB支点モーメント。両端ピンなので M_A=M_C=0）。
+      // engine.M は「材端が節点に及ぼす時計回り正」。B左端(idx1)のサグ換算符号は
+      // このケースでは M_sagB = -|M_B|（ホギング）。検算に一致するよう大きさで扱う。
+      function supportMomentB() {
+        var full = solveFull(st);
+        // B の左右材端は釣り合い、大きさ |full.M[1]|。連続梁中間支点はホギング(サグ負)。
+        return -Math.abs(full.M[1]);
+      }
+      // サグ正の M(x)。区間ごとに単純梁モーメント＋端モーメント直線補間。
+      function bmdPoints() {
+        var Mb = supportMomentB();     // B支点サグ値（負）
+        var pts = [], i, x, N = 22;
+        // スパン1：左端0, 右端 Mb
+        for (i = 0; i <= N; i++) {
+          x = st.L1 * i / N;
+          var m1 = ssMoment(x, st.L1, st.w1, 0, null) + Mb * (x / st.L1);
+          pts.push({ x: x, val: m1 });
+        }
+        // スパン2：左端 Mb, 右端0
+        for (i = 1; i <= N; i++) {
+          var xl = st.L2 * i / N;
+          var m2 = ssMoment(xl, st.L2, 0, st.P2, st.a2) + Mb * (1 - xl / st.L2);
+          pts.push({ x: st.L1 + xl, val: m2 });
+        }
+        return pts;
+      }
+
+      // ---- 図描画 ----
+      var dragH = null; // ドラッグハンドル（P2 位置）
+      function draw(carryAnimT) {
+        updateReadout();
+        if (!hasSV) return;
+        try {
+          SV.clear(svg);
+          dragH = null;
+          _arrowIds = {};   // clear で defs も消えるためマーカーキャッシュを毎回リセット
+          var Ltot = st.L1 + st.L2;
+          var f = SV.Frame(svg, {
+            xDomain: [-0.6, Ltot + 0.6],
+            yDomain: [-3.1, 2.6],
+            padding: { top: 22, right: 30, bottom: 30, left: 30 },
+            flipY: true, width: 760, height: 300
+          });
+          var xA = 0, xB = st.L1, xC = Ltot;
+          var xP = xB + st.a2;               // P2 の作用点
+
+          // 連続梁
+          SV.member(f, xA, 0, xC, 0, { color: "undeformed", width: 4 });
+          SV.support(f, xA, 0, "pin", { size: 15 });
+          SV.support(f, xB, 0, "roller", { size: 15 });
+          SV.support(f, xC, 0, "roller", { size: 15 });
+
+          // ノードラベル
+          SV.text(f.g, f.sx(xA), f.sy(0) + 40, "A", { anchor: "middle", size: 13, weight: 700 });
+          SV.text(f.g, f.sx(xB), f.sy(0) + 40, "B", { anchor: "middle", size: 13, weight: 700, color: "moment" });
+          SV.text(f.g, f.sx(xC), f.sy(0) + 40, "C", { anchor: "middle", size: 13, weight: 700 });
+
+          // ---- (2) 荷重矢印：値に比例した高さ/長さ ----
+          if (st.w1 > 0) {
+            var hUDL = clamp(UDL_ARROW_MODEL * st.w1 / UDL_REF_W, 0.18, 1.7);
+            // 自前の比例UDL（矢印高さ＝hUDL・モデル座標）。上辺＋等間隔の下向き矢印。
+            drawUDL(f, xA, xB, hUDL, "w₁");
+            // (4) 記号対応: 荷重に w₁ を式と同じ色(load)で
+            SV.leader(f, (xA + xB) / 2, hUDL + 0.05, (xA + xB) / 2, hUDL + 0.55,
+              { label: "w₁=" + st.w1 + " kN/m", color: "load", dashed: false });
+          }
+          if (st.P2 > 0) {
+            var lenP = clamp(P_ARROW_MODEL * st.P2 / P_REF, 0.25, 2.0);
+            drawPointDown(f, xP, lenP, "P₂");
+            SV.leader(f, xP, lenP + 0.05, xP, lenP + 0.5,
+              { label: "P₂=" + st.P2 + " kN", color: "load", dashed: false });
+          }
+
+          // 寸法（記号 L₁,L₂,a₂ を式と対応づけ）
+          SV.dimension(f, xA, xB, -0.62, "L₁=" + st.L1 + " m");
+          SV.dimension(f, xB, xC, -0.62, "L₂=" + st.L2 + " m");
+          if (st.P2 > 0) SV.dimension(f, xB, xP, -0.28, "a₂=" + fmt(st.a2, 2));
+
+          // ---- (2) 分配率 DF バー（節点B）：I₁/L₁, I₂/L₂ の比で幅が変わる ----
+          drawDFbar(f, xB, engine.DF[1], engine.DF[2]);
+
+          // ---- (2) 材端モーメント弧：半径が |M| に比例 ----
+          var endX = [xA, xB, xB, xC];
+          for (var i = 0; i < 4; i++) {
+            var m = engine.M[i];
+            if (Math.abs(m) < 0.3) continue;
+            var dir = (m >= 0) ? "cw" : "ccw";
+            var rr = clamp(9 + 20 * Math.abs(m) / ARC_REF_M, 6, 30);
+            var dx = (i === 0) ? 0.30 : (i === 1) ? -0.30 : (i === 2) ? 0.30 : -0.30;
+            SV.momentLoad(f, endX[i] + dx, 0.30, {
+              dir: dir, r: rr, color: "moment", label: fmt(m, 1)
+            });
+          }
+          // (4) 材端モーメント記号 M_BA,M_BC を弧に対応づけ
+          if (Math.abs(engine.M[1]) > 0.3)
+            SV.leader(f, xB - 0.30, 0.30, xB - 1.2, 1.45, { label: "M_BA", color: "moment" });
+          if (Math.abs(engine.M[2]) > 0.3)
+            SV.leader(f, xB + 0.30, 0.30, xB + 1.2, 1.45, { label: "M_BC", color: "moment" });
+
+          // 現在解放中の節点 B を強調
+          SV.el("circle", {
+            cx: f.sx(xB), cy: f.sy(0), r: 9,
+            fill: "none", stroke: "var(--c-moment)", "stroke-width": 2.5, opacity: 0.85
+          }, f.g);
+
+          // ---- 到達モーメントの飛跡（直近サイクル）----
+          if (lastCarry && lastCarry.length) {
+            var tt = (carryAnimT == null) ? 1 : carryAnimT;
+            for (var c = 0; c < lastCarry.length; c++) {
+              var cc = lastCarry[c];
+              if (Math.abs(cc.val) < 0.05) continue; // 収束後の微小到達は描かない
+              var xf = endX[cc.from], xt = endX[cc.to];
+              var xfr = xf + (cc.from === 0 ? 0.3 : cc.from === 1 ? -0.3 : cc.from === 2 ? 0.3 : -0.3);
+              var xto = xt + (cc.to === 0 ? 0.3 : cc.to === 1 ? -0.3 : cc.to === 2 ? 0.3 : -0.3);
+              var xmid = xfr + (xto - xfr) * tt;
+              SV.el("line", {
+                x1: f.sx(xfr), y1: f.sy(2.25), x2: f.sx(xmid), y2: f.sy(2.25),
+                stroke: "var(--c-reaction)", "stroke-width": 2.5, "stroke-dasharray": "5 4"
+              }, f.g);
+              SV.el("circle", { cx: f.sx(xmid), cy: f.sy(2.25), r: 4, fill: "var(--c-reaction)" }, f.g);
+              if (tt > 0.99) {
+                SV.text(f.g, f.sx((xfr + xto) / 2), f.sy(2.25) - 8,
+                  "½ 到達 " + fmt(cc.val, 1), { anchor: "middle", size: 10, color: "reaction", weight: 600, bg: true });
+              }
+            }
+          }
+
+          // ---- (2) 曲げモーメント図 M図：refMax 固定で高さが値に比例 ----
+          // frame の基線を y=-1.6 に置くため、別frameでM図を下側に描く。
+          var fM = SV.Frame(svg, {
+            xDomain: [-0.6, Ltot + 0.6],
+            yDomain: [-BMD_REF, BMD_REF],   // refMax と対応（固定スケール）
+            padding: { top: 168, right: 30, bottom: 22, left: 30 },
+            flipY: false, width: 760, height: 300
+          });
+          SV.diagram(fM, bmdPoints(), { type: "M", refMax: BMD_REF, valueLabels: false });
+          SV.text(fM.g, fM.sx(0.1), fM.sy(0) - 6, "M図 (サグ正・M図紫)", { anchor: "start", size: 10, color: "moment" });
+          // (4) M図の B ホギングピークに引出線
+          var Mb = supportMomentB();
+          SV.leader(fM, xB, Mb, xB + 1.0, Mb - 18, { label: "M_B=" + fmt(Math.abs(Mb), 1), color: "moment" });
+
+          // ---- (5) ドラッグハンドル：P2 位置 a2 を掴んで動かす ----
+          if (st.P2 > 0) {
+            dragH = SV.dragHandle(f, xP, 0, {
+              color: "load", r: 7, hitR: 20, label: "⇔ P₂",
+              axis: "x", bounds: { xMin: xB + 0.3, xMax: xC - 0.3 },
+              onDrag: function (mx) {
+                st.a2 = clamp(mx - st.L1, 0.3, st.L2 - 0.3);
+                resetFromInputs();
+              }
+            });
+          }
+
+          if (SV.renderMath) SV.renderMath(svg);
+        } catch (e) {
+          if (window.console) console.warn("[fig1] 描画失敗:", e);
+          hasSV = false; showFallback(svg, fb);
+        }
+      }
+
+      /* 比例UDL（矢印高さ h＝モデル座標）。荷重色。 */
+      function drawUDL(f, x1, x2, h, sym) {
+        var xa = f.sx(x1), xb = f.sx(x2), yb = f.sy(0), yt = f.sy(h);
+        var col = "var(--c-load)";
+        SV.el("line", { x1: xa, y1: yt, x2: xb, y2: yt, stroke: col, "stroke-width": 2 }, f.g);
+        var n = Math.max(2, Math.round((xb - xa) / 34));
+        for (var i = 0; i <= n; i++) {
+          var xx = xa + (xb - xa) * i / n;
+          SV.el("line", {
+            x1: xx, y1: yt, x2: xx, y2: yb - 2, stroke: col, "stroke-width": 1.6,
+            "marker-end": "url(#" + ensureArrow(col) + ")"
+          }, f.g);
+        }
+      }
+      /* 比例集中荷重（長さ len＝モデル座標, 下向き）。荷重色。 */
+      function drawPointDown(f, x, len, sym) {
+        var px = f.sx(x), y0 = f.sy(len), y1 = f.sy(0);
+        var col = "var(--c-load)";
+        SV.el("line", {
+          x1: px, y1: y0, x2: px, y2: y1 - 2, stroke: col, "stroke-width": 3,
+          "marker-end": "url(#" + ensureArrow(col) + ")"
+        }, f.g);
+      }
+      /* 分配率DFバー（B節点直下）。左=DF_BA(藍系accent), 右=DF_BC。幅がDFに比例。 */
+      function drawDFbar(f, xB, dfL, dfR) {
+        var cx = f.sx(xB), y = f.sy(0) - 2 + 60; // 梁の少し下
+        var full = 62; // 全幅px（DF合計1に対応）
+        var h = 9;
+        var wl = full * dfL, wr = full * dfR;
+        // 左セグメント
+        SV.el("rect", { x: cx - wl, y: y, width: Math.max(0, wl), height: h, fill: "var(--accent)", opacity: 0.85, rx: 1 }, f.g);
+        // 右セグメント
+        SV.el("rect", { x: cx, y: y, width: Math.max(0, wr), height: h, fill: "var(--c-shear)", opacity: 0.7, rx: 1 }, f.g);
+        SV.el("line", { x1: cx, y1: y - 2, x2: cx, y2: y + h + 2, stroke: "var(--text-muted)", "stroke-width": 1 }, f.g);
+        SV.text(f.g, cx - wl - 4, y + h, "DF_BA " + fmt(dfL, 2), { anchor: "end", size: 9, color: "accent", weight: 600 });
+        SV.text(f.g, cx + wr + 4, y + h, "DF_BC " + fmt(dfR, 2), { anchor: "start", size: 9, color: "shear", weight: 600 });
+      }
+      /* 章内でarrowマーカーを1度だけ定義（SVのarrowMarkerは内部関数のため自前で用意）。 */
+      var _arrowIds = {};
+      function ensureArrow(col) {
+        var key = col.replace(/[^a-z0-9]/gi, "");
+        if (_arrowIds[key]) return _arrowIds[key];
+        var id = "ch16arrow_" + key;
+        var defs = svg.querySelector("defs");
+        if (!defs) { defs = SV.el("defs", {}); svg.insertBefore(defs, svg.firstChild); }
+        var mk = SV.el("marker", {
+          id: id, viewBox: "0 0 10 10", refX: 8, refY: 5,
+          markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse"
+        }, defs);
+        SV.el("path", { d: "M0,0 L10,5 L0,10 z", fill: col }, mk);
+        _arrowIds[key] = id;
+        return id;
+      }
+
+      var anim = null;
+      // 1サイクル：表更新（分配→到達）＋到達アニメ
+      function doCycle() {
+        if (!engine || engine.done) { phaseEl.textContent = "収束（材端モーメント確定）"; return; }
+        stepCycle();
+        phaseEl.textContent = "分配 → 到達（½）を実行";
+        renderTable("carry");
+        if (hasSV && SV.animate) {
+          if (anim && anim.cancel) anim.cancel();
+          anim = SV.animate({
+            duration: 650, ease: "outCubic",
+            onUpdate: function (t, e) { draw(e); },
+            onDone: function () { draw(1); }
+          });
+        } else {
+          draw(1);
+        }
+      }
+
+      // 一気に収束
+      function solveAll() {
+        if (!engine) initEngine();
+        var guard = 0;
+        while (!engine.done && guard < 60) { stepCycle(); guard++; }
+        engine.done = true;
+        phaseEl.textContent = "収束（材端モーメント確定）";
+        renderTable(null);
+        draw(1);
+      }
+
+      // 荷重/剛比変更 → FEM/DF 再計算し最初から
+      function resetFromInputs() {
+        initEngine();
+        phaseEl.textContent = "初期状態（全節点固定）";
+        lastCarry = null;
+        renderTable("fem");
+        draw(1);
+      }
+
+      // 配線
+      function wireSlider(id, key, isFloat) {
+        var el = ctrls[id];
+        if (!el) return;
+        el.addEventListener("input", function () {
+          if (key === "L2") {
+            // a2 を旧L2に対する比で維持しつつ、新L2内にクランプ。
+            var newL2 = parseFloat(el.value);
+            var frac = st.a2 / st.L2;
+            st.L2 = newL2;
+            st.a2 = Math.min(Math.max(frac * newL2, 0.3), newL2 - 0.3);
+          } else {
+            st[key] = parseFloat(el.value);
+          }
+          resetFromInputs();
+        });
+      }
+      wireSlider("w1", "w1", false);
+      wireSlider("P2", "P2", false);
+      wireSlider("L1", "L1", true);
+      wireSlider("L2", "L2", true);
+      wireSlider("I1", "I1", true);
+      wireSlider("I2", "I2", true);
+
+      if (nextBtn) nextBtn.addEventListener("click", doCycle);
+      if (solveBtn) solveBtn.addEventListener("click", solveAll);
+      if (resetBtn) resetBtn.addEventListener("click", resetFromInputs);
+
+      function init() {
+        hasSV = svReady();
+        if (!hasSV) showFallback(svg, fb);
+        initEngine();
+        renderTable("fem");
+        draw(1);
+      }
+      ready(init);
+    })();
+
+    /* =========================================================================
+       共通ユーティリティ
+       ========================================================================= */
+    function showFallback(svg, fb) {
+      if (svg) svg.style.display = "none";
+      if (fb) fb.hidden = false;
+    }
+    function ready(fn) {
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", fn, { once: true });
+      } else { fn(); }
+    }
+
+    /* =========================================================================
+       演習の採点
+       ========================================================================= */
+    function wireQuiz(id, fbId, okMsg, ngMsg) {
+      var quiz = document.getElementById(id);
+      if (!quiz) return;
+      var fb = document.getElementById(fbId);
+      quiz.querySelectorAll(".quiz-opt").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var correct = btn.hasAttribute("data-correct");
+          btn.classList.add(correct ? "correct" : "wrong");
+          if (fb) fb.textContent = correct ? okMsg : ngMsg;
+        });
+      });
+    }
+    ready(function () {
+      wireQuiz("quiz1", "quiz1-fb",
+        "正解。等分布満載の両端固定梁は FEM = wL²/12（左−／右＋）。wL²/8 は単純梁の中央モーメント。",
+        "もう一度。等分布の FEM は wL²/12。wL²/8 は単純梁中央、PL/8 は集中荷重の FEM。");
+      wireQuiz("quiz2", "quiz2-fb",
+        "正解。DF₁ = K₁/(K₁+K₂) = 2/(2+3) = 2/5。剛度が小さい方が負担も小さい。",
+        "DF = 自分の K を節点の ΣK で割る。2/(2+3)=2/5。");
+      wireQuiz("quiz3", "quiz3-fb",
+        "正解。到達率は 1/2・同符号。+8 の分配に対し他端へ +4 が到達する。",
+        "遠端固定の到達率は 1/2（同符号）。+8 の半分 +4 が他端へ伝わる。");
+    });
+
+  })();
+  </script>
+
+</body>
+</html>

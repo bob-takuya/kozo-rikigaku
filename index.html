@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>構造力学ビジュアル教科書</title>
+  <!-- デザインシステム（別チーム納品済み。編集禁止） -->
+  <link rel="stylesheet" href="./assets/common.css">
+</head>
+<body>
+
+  <!-- ============================================================
+       ヒーロー
+       ============================================================ -->
+  <header class="hero">
+    <h1>構造力学ビジュアル教科書</h1>
+    <p class="sub">釣り合いから不静定・エネルギー原理・院試レベルまで、アニメーションとインタラクションで学ぶ</p>
+  </header>
+
+  <main class="container">
+
+    <!-- ========================================================
+         Part 0
+         ======================================================== -->
+    <section class="part">
+      <div class="part-head">
+        <span class="part-tag">Part 0</span>
+        <h2>導入 — 全体像をつかむ</h2>
+      </div>
+      <div class="card-grid">
+
+        <a class="ch-card" href="chapters/ch00_overview.html">
+          <span class="ch-num">Chapter 00</span>
+          <span class="ch-title">構造解析の全体像</span>
+          <span class="ch-desc">力→反力→応力→変形の地図。静定と不静定を直感で。</span>          <span class="ch-tags"><span class="tag">全体像</span><span class="tag">静定vs不静定</span></span>
+        </a>
+
+      </div>
+    </section>
+
+    <!-- ========================================================
+         Part I
+         ======================================================== -->
+    <section class="part">
+      <div class="part-head">
+        <span class="part-tag">Part I</span>
+        <h2>静定構造の力学 — 反力と断面力</h2>
+      </div>
+      <div class="card-grid">
+
+        <a class="ch-card" href="chapters/ch01_force-moment.html">
+          <span class="ch-num">Chapter 01</span>
+          <span class="ch-title">力とモーメント</span>
+          <span class="ch-desc">力の合成分解・偶力・モーメント。</span>          <span class="ch-tags"><span class="tag">ベクトル合成</span><span class="tag">偶力</span></span>
+        </a>
+
+        <a class="ch-card" href="chapters/ch02_reactions.html">
+          <span class="ch-num">Chapter 02</span>
+          <span class="ch-title">支点・反力・釣り合い</span>
+          <span class="ch-desc">支点の種類と釣り合い3式で反力を解く。</span>          <span class="ch-tags"><span class="tag">反力</span><span class="tag">釣り合い</span></span>
+        </a>
+
+        <a class="ch-card" href="chapters/ch03_determinacy.html">
+          <span class="ch-num">Chapter 03</span>
+          <span class="ch-title">静定・不静定・不安定の判別</span>
+          <span class="ch-desc">判別式と自由度で安定性を見抜く。</span>          <span class="ch-tags"><span class="tag">判別式</span><span class="tag">自由度</span></span>
+        </a>
+
+        <!-- 旗艦章：リンク有効 -->
+        <a class="ch-card" href="chapters/ch04_section-forces.html">
+          <span class="ch-num">Chapter 04</span>
+          <span class="ch-title">断面力 N·Q·M と応力図</span>
+          <span class="ch-desc">荷重を動かすとN/Q/M図がリアルタイム更新。</span>
+          <span class="ch-tags"><span class="tag">BMD</span><span class="tag">SFD</span><span class="tag">微分関係</span></span>
+        </a>
+
+        <a class="ch-card" href="chapters/ch05_beams.html">
+          <span class="ch-num">Chapter 05</span>
+          <span class="ch-title">各種はり</span>
+          <span class="ch-desc">単純・片持・張出・ゲルバーの解法。</span>          <span class="ch-tags"><span class="tag">ゲルバー分解</span><span class="tag">M図</span></span>
+        </a>
+
+        <a class="ch-card" href="chapters/ch06_frames.html">
+          <span class="ch-num">Chapter 06</span>
+          <span class="ch-title">静定ラーメン・3ヒンジ</span>
+          <span class="ch-desc">接合部でMが連続する骨組。</span>          <span class="ch-tags"><span class="tag">ラーメン</span><span class="tag">3ヒンジ</span></span>
+        </a>
+
+        <a class="ch-card" href="chapters/ch07_truss.html">
+          <span class="ch-num">Chapter 07</span>
+          <span class="ch-title">トラス（節点法・切断法）</span>
+          <span class="ch-desc">引張青/圧縮赤で部材力を可視化。</span>          <span class="ch-tags"><span class="tag">節点法</span><span class="tag">切断法</span></span>
+        </a>
+
+      </div>
+    </section>
+
+    <!-- ========================================================
+         Part II
+         ======================================================== -->
+    <section class="part">
+      <div class="part-head">
+        <span class="part-tag">Part II</span>
+        <h2>材料力学と断面 — 応力度・変形</h2>
+      </div>
+      <div class="card-grid">
+
+        <a class="ch-card" href="chapters/ch08_stress-strain.html">
+          <span class="ch-num">Chapter 08</span>
+          <span class="ch-title">応力度とひずみ</span>
+          <span class="ch-desc">σ=Eε・フックの法則。</span>          <span class="ch-tags"><span class="tag">応力度</span><span class="tag">ひずみ</span></span>
+        </a>
+
+        <a class="ch-card" href="chapters/ch09_section-properties.html">
+          <span class="ch-num">Chapter 09</span>
+          <span class="ch-title">断面の性質</span>
+          <span class="ch-desc">図心・断面二次モーメントI・Z・平行軸。</span>          <span class="ch-tags"><span class="tag">I/Z</span><span class="tag">平行軸</span></span>
+        </a>
+
+        <a class="ch-card" href="chapters/ch10_bending-shear-stress.html">
+          <span class="ch-num">Chapter 10</span>
+          <span class="ch-title">曲げ・せん断応力度</span>
+          <span class="ch-desc">σ=M/Z直線・τ=QS/Ib放物線。</span>          <span class="ch-tags"><span class="tag">曲げσ</span><span class="tag">せん断τ</span></span>
+        </a>
+
+        <!-- 旗艦章：リンク有効 -->
+        <a class="ch-card" href="chapters/ch11_deflection.html">
+          <span class="ch-num">Chapter 11</span>
+          <span class="ch-title">はりのたわみ</span>
+          <span class="ch-desc">弾性曲線・二重積分・モールの定理。</span>
+          <span class="ch-tags"><span class="tag">たわみ曲線</span><span class="tag">モールの定理</span></span>
+        </a>
+
+      </div>
+    </section>
+
+    <!-- ========================================================
+         Part III
+         ======================================================== -->
+    <section class="part">
+      <div class="part-head">
+        <span class="part-tag">Part III</span>
+        <h2>エネルギー原理 — 仕事とひずみエネルギー</h2>
+      </div>
+      <div class="card-grid">
+
+        <a class="ch-card" href="chapters/ch12_virtual-work.html">
+          <span class="ch-num">Chapter 12</span>
+          <span class="ch-title">仮想仕事の原理</span>
+          <span class="ch-desc">釣合系×適合系・仮想変位/仮想力。</span>          <span class="ch-tags"><span class="tag">仮想仕事</span><span class="tag">発散定理</span></span>
+        </a>
+
+        <a class="ch-card" href="chapters/ch13_unit-load.html">
+          <span class="ch-num">Chapter 13</span>
+          <span class="ch-title">単位荷重法・カスティリアノ・相反定理</span>
+          <span class="ch-desc">M図×m図の積分で変位算定。</span>          <span class="ch-tags"><span class="tag">単位荷重法</span><span class="tag">相反定理</span></span>
+        </a>
+
+      </div>
+    </section>
+
+    <!-- ========================================================
+         Part IV
+         ======================================================== -->
+    <section class="part">
+      <div class="part-head">
+        <span class="part-tag">Part IV</span>
+        <h2>不静定構造の解法</h2>
+      </div>
+      <div class="card-grid">
+
+        <a class="ch-card" href="chapters/ch14_force-method.html">
+          <span class="ch-num">Chapter 14</span>
+          <span class="ch-title">応力法（適合法）</span>
+          <span class="ch-desc">余力で静定化し適合条件。</span>          <span class="ch-tags"><span class="tag">適合法</span><span class="tag">重ね合わせ</span></span>
+        </a>
+
+        <a class="ch-card" href="chapters/ch15_slope-deflection.html">
+          <span class="ch-num">Chapter 15</span>
+          <span class="ch-title">たわみ角法</span>
+          <span class="ch-desc">材端モーメントと節点移動。</span>          <span class="ch-tags"><span class="tag">たわみ角法</span><span class="tag">材端M</span></span>
+        </a>
+
+        <a class="ch-card" href="chapters/ch16_moment-distribution.html">
+          <span class="ch-num">Chapter 16</span>
+          <span class="ch-title">固定モーメント法（Cross）</span>
+          <span class="ch-desc">分配率と到達率1/2の反復。</span>          <span class="ch-tags"><span class="tag">分配</span><span class="tag">到達</span></span>
+        </a>
+
+        <a class="ch-card" href="chapters/ch17_matrix-stiffness.html">
+          <span class="ch-num">Chapter 17</span>
+          <span class="ch-title">マトリクス変位法</span>
+          <span class="ch-desc">剛性行列の組立 [K]{u}={f}。</span>          <span class="ch-tags"><span class="tag">剛性行列</span><span class="tag">FEM入門</span></span>
+        </a>
+
+      </div>
+    </section>
+
+    <!-- ========================================================
+         Part V
+         ======================================================== -->
+    <section class="part">
+      <div class="part-head">
+        <span class="part-tag">Part V</span>
+        <h2>発展 — 座屈・ねじり・弾塑性</h2>
+      </div>
+      <div class="card-grid">
+
+        <a class="ch-card" href="chapters/ch18_buckling.html">
+          <span class="ch-num">Chapter 18</span>
+          <span class="ch-title">座屈（オイラー）</span>
+          <span class="ch-desc">座屈モードと有効座屈長さ。</span>          <span class="ch-tags"><span class="tag">オイラー座屈</span><span class="tag">座屈長さ</span></span>
+        </a>
+
+        <a class="ch-card" href="chapters/ch19_torsion.html">
+          <span class="ch-num">Chapter 19</span>
+          <span class="ch-title">サンブナンねじり</span>
+          <span class="ch-desc">開/閉断面・Bredtのせん断流。</span>          <span class="ch-tags"><span class="tag">ねじり</span><span class="tag">開vs閉</span></span>
+        </a>
+
+        <a class="ch-card" href="chapters/ch20_plastic.html">
+          <span class="ch-num">Chapter 20</span>
+          <span class="ch-title">弾塑性・全塑性M・崩壊荷重</span>
+          <span class="ch-desc">応力分布が三角→長方形へ。</span>          <span class="ch-tags"><span class="tag">全塑性M</span><span class="tag">崩壊荷重</span></span>
+        </a>
+
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="site-footer">
+    手を動かして「なぜそうなるか」を体感する構造力学。全20章、順次公開。
+  </footer>
+
+</body>
+</html>

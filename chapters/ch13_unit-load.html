@@ -1,0 +1,1204 @@
+<!DOCTYPE html>
+<!-- ============================================================================
+     第13章 単位荷重法・カスティリアノの定理・相反定理（院試レベル）
+     共通基盤（common.css / structviz.js / katex-setup.js）の上に構築。
+     符号規約: たわみ δ は「荷重方向（下向き）を正」。
+     単位荷重法: δ = ∫ M·m/EI dx （梁は曲げ項が支配）。
+     ============================================================================ -->
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>13章 単位荷重法・カスティリアノ・相反定理 | 構造力学ビジュアル教科書</title>
+
+  <!-- KaTeX（数式）: CSS → JS本体 → auto-render の順 -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+
+  <!-- 自作アセット（相対パスは ../assets/） -->
+  <link rel="stylesheet" href="../assets/common.css">
+  <script defer src="../assets/structviz.js"></script>
+  <script defer src="../assets/katex-setup.js"></script>
+
+  <!-- デモ固有の微調整のみ -->
+  <style>
+    .sv-panel svg text { font-family: var(--font-sans); }
+    .sv-fallback {
+      margin: var(--sp-3); padding: var(--sp-4);
+      border: 1px dashed var(--border-strong); border-radius: var(--r-md);
+      color: var(--text-muted); font-size: 0.9rem; background: var(--bg-subtle);
+    }
+    .seg {
+      display: inline-flex; flex-wrap: wrap; gap: 2px;
+      padding: 3px; border-radius: var(--r-sm);
+      background: var(--bg-subtle); border: 1px solid var(--border);
+    }
+    .seg button {
+      appearance: none; border: none; cursor: pointer;
+      padding: 6px 12px; border-radius: 4px; min-height: 34px;
+      font: inherit; font-size: 0.85rem; color: var(--text-muted);
+      background: transparent; line-height: 1;
+    }
+    .seg button[aria-pressed="true"] {
+      background: var(--bg-elevated); color: var(--accent);
+      font-weight: 700; box-shadow: var(--shadow-sm);
+    }
+    .seg button:hover:not([aria-pressed="true"]) { color: var(--text); }
+    .seg-label { font-size: 0.8rem; color: var(--text-muted); margin-bottom: 4px; display: block; }
+    table.ref { width: 100%; border-collapse: collapse; margin: var(--sp-4) 0; font-size: 0.92rem; }
+    /* 狭幅で早見表が横あふれしないよう横スクロールに閉じ込める */
+    .table-scroll { overflow-x: auto; max-width: 100%; -webkit-overflow-scrolling: touch; }
+    table.ref th, table.ref td {
+      border: 1px solid var(--border); padding: var(--sp-2) var(--sp-3); text-align: left;
+    }
+    table.ref thead th { background: var(--bg-subtle); font-size: 0.85rem; }
+    table.ref td.c { text-align: center; }
+    table.ref tbody th { background: var(--bg-elevated); font-weight: 700; white-space: nowrap; }
+    .match-badge {
+      display: inline-block; margin-left: var(--sp-2); padding: 1px 8px;
+      border-radius: var(--r-pill); font-size: 0.78rem; font-weight: 700;
+    }
+    .match-ok { background: var(--ok-bg); color: var(--ok); }
+    .match-no { background: #fef2f2; color: var(--c-compression); }
+    @media (pointer: coarse) { .seg button { min-height: 44px; } }
+    /* 長い導出式・ライブ数式が狭幅で横あふれしないよう内部スクロールに閉じ込める */
+    .mathlive-wrap { max-width: 100%; }
+    .callout .formula { overflow-x: auto; max-width: 100%; }
+    .callout .katex-display { overflow-x: auto; overflow-y: hidden; }
+</style>
+</head>
+
+<body data-katex-auto>
+
+  <!-- ======================= ヘッダ ======================= -->
+  <header class="site-header">
+    <div class="brand"><span class="ch-no">13章</span>単位荷重法・カスティリアノ・相反定理</div>
+    <nav>
+      <a class="nav-btn" href="../index.html">ホーム</a>
+      <a class="nav-btn" href="ch12_virtual-work.html">← 前章</a>
+      <a class="nav-btn" href="ch14_force-method.html">次章 →</a>
+    </nav>
+  </header>
+
+  <main class="content">
+
+    <!-- ====================== 1) 導入 ====================== -->
+    <h1>単位荷重法・カスティリアノの定理・相反定理</h1>
+    <p class="lead">
+      前章の仮想仕事の原理から、特定点の<strong>変位を積分ひとつで求める</strong>強力な手法
+      ——<strong>単位荷重法</strong>——が導かれる。求めたい点・方向に仮想的な単位荷重「$1$」を載せ、
+      その仮想内力と実在内力の積を全長で積分すれば変位が出る。さらに同じ変位を
+      <strong>ひずみエネルギ</strong>から得る<strong>カスティリアノの定理</strong>、
+      荷重と変位の対称性を語る<strong>相反定理（Maxwell–Betti）</strong>を学ぶ。
+      いずれも「変位・不静定を解く」ための土台になる。
+    </p>
+
+    <!-- ====================== 2) 理論①: 単位荷重法 ====================== -->
+    <h2>理論①：単位荷重法（仮想仕事の原理の応用）</h2>
+    <p>
+      仮想仕事の原理「外力仮想仕事 ＝ 内力仮想仕事」において、仮想系として
+      <strong>求点・求方向に単位荷重 $1$ を作用させた系</strong>を選ぶ。すると外力仮想仕事は
+      $1\cdot\delta=\delta$（求めたい変位そのもの）となり、内力仮想仕事から $\delta$ が直接得られる。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(1)</span>
+      $$ 1\cdot\delta \;=\; \int \frac{M\,m}{EI}\,dx \;+\; \int \frac{N\,n}{EA}\,dx \;+\; \int \frac{\kappa\,Q\,q}{GA}\,dx $$
+    </div>
+    <p>
+      ここで $M,N,Q$ は<strong>実荷重</strong>による内力、$m,n,q$ は<strong>単位荷重</strong>による内力。
+      $\kappa$ はせん断補正係数。実務では項ごとに寄与が大きく異なる。
+    </p>
+
+    <!-- ★(1) 第一原理からの導出：仮想仕事 → 単位荷重法 -->
+    <div class="callout key">
+      <p class="callout-title">導出：仮想仕事の原理から $\delta=\displaystyle\int\frac{Mm}{EI}dx$ を導く</p>
+      <p>
+        <strong>前提・符号規約：</strong>線形弾性・微小変形。曲げは平面保持（Euler–Bernoulli）で、
+        曲率 $\kappa_b=M/EI$。$M$ は下側引張（サギング）を正、たわみ $\delta$ は荷重方向（下向き）を正とする。
+        <strong>境界条件：</strong>単純梁は両端 $y=0$、片持梁は固定端で $y=0,\ y'=0$。
+      </p>
+      <p>
+        <strong>Step 1（仮想仕事の原理）</strong>：ひとつの<em>釣り合う仮想力系</em>と、別の<em>適合する実変形系</em>の間で、
+        外力仮想仕事は内力仮想仕事に等しい。
+      </p>
+      <div class="formula"><span class="formula-label">(D1)</span>
+        $$ \underbrace{\textstyle\sum \bar P_k\,u_k}_{\text{外力仮想仕事}}
+           \;=\; \underbrace{\int \bar\sigma\,\varepsilon\ dV}_{\text{内力仮想仕事}} $$
+      </div>
+      <p>
+        <strong>Step 2（仮想系の選択）</strong>：仮想力系として「<strong>求点 $c$・求方向に単位荷重 $\bar P=1$ だけ</strong>」を
+        載せた系をとる。実変形系は求めたい実荷重による変形。すると左辺は $1\cdot\delta=\delta$ となる。
+      </p>
+      <div class="formula"><span class="formula-label">(D2)</span>
+        $$ 1\cdot\delta \;=\; \int \bar\sigma\,\varepsilon\ dV $$
+      </div>
+      <p>
+        <strong>Step 3（梁の内部仕事を断面力で書く）</strong>：曲げでは断面上の応力 $\sigma=My/I$、
+        ひずみ $\varepsilon=\kappa_b\,y=(M/EI)\,y$。仮想系の応力は $\bar\sigma=m\,y/I$。
+        断面積分 $\int_A y^2\,dA=I$ を使うと、微小長さ $dx$ あたりの内部仕事は
+      </p>
+      <div class="formula"><span class="formula-label">(D3)</span>
+        $$ \int_A \bar\sigma\,\varepsilon\ dA
+           = \int_A \frac{m\,y}{I}\cdot\frac{M\,y}{EI}\,dA
+           = \frac{m\,M}{EI\,I}\underbrace{\int_A y^2\,dA}_{=\,I}
+           = \frac{M\,m}{EI} $$
+      </div>
+      <p>
+        <strong>Step 4（全長で積分）</strong>：$dV=dA\,dx$ を全長で積分して曲げ項が得られる。軸力・せん断も
+        同様に $\frac{Nn}{EA},\ \frac{\kappa Qq}{GA}$ を与え、足し合わせると式(1)になる。
+      </p>
+      <div class="formula"><span class="formula-label">(D4)</span>
+        $$ \boxed{\,\delta \;=\; \int \frac{M\,m}{EI}\,dx\,}
+           \quad(\text{梁・ラーメンの曲げ支配}) $$
+      </div>
+    </div>
+
+    <!-- ★(1) トラスの導出 -->
+    <div class="callout info">
+      <p class="callout-title">導出：トラスは積分が総和に化けて $\delta=\displaystyle\sum\frac{\bar N\,N\,L}{EA}$</p>
+      <p>
+        トラス部材は<strong>軸力のみ</strong>を伝える。1本の部材（長さ $L$・一様断面 $A$・軸力一定）では、
+        実荷重の軸力 $N$、単位荷重の軸力 $\bar N$ とすると、応力 $\sigma=N/A$、ひずみ $\varepsilon=N/EA$、
+        仮想応力 $\bar\sigma=\bar N/A$。部材の内部仕事は
+      </p>
+      <div class="formula"><span class="formula-label">(D5)</span>
+        $$ \int_0^L\!\!\int_A \bar\sigma\,\varepsilon\ dA\,dx
+           = \int_0^L \frac{\bar N}{A}\cdot\frac{N}{EA}\,A\,dx
+           = \frac{\bar N\,N}{EA}\int_0^L dx
+           = \frac{\bar N\,N\,L}{EA}. $$
+      </div>
+      <p>
+        全部材について足すと、積分は<strong>部材ごとの総和</strong>に化ける。これがトラスの単位荷重法である。
+      </p>
+      <div class="formula"><span class="formula-label">(D6)</span>
+        $$ \boxed{\,\delta \;=\; \sum_{\text{部材}} \frac{\bar N\,N\,L}{EA}\,} $$
+      </div>
+    </div>
+    <div class="callout key">
+      <p class="callout-title">要点：どの項が効くか</p>
+      <ul>
+        <li><strong>梁・ラーメン</strong>：曲げ項 $\displaystyle\int \frac{M\,m}{EI}\,dx$ が支配的。軸力・せん断項は通常無視。</li>
+        <li><strong>トラス</strong>：各部材の軸力のみ。積分は総和に化けて
+          $\displaystyle \delta=\sum \frac{\bar N\,N\,L}{EA}$（$N$：実荷重の部材軸力、$\bar N$：単位荷重の部材軸力）。</li>
+      </ul>
+    </div>
+    <div class="callout info">
+      <p class="callout-title">「たわみ」か「たわみ角」かは単位荷重の種類で決まる</p>
+      <ul>
+        <li>点のたわみ $\delta$ を求めたい → その点に<strong>単位集中荷重 $P=1$</strong> を載せて $m$ を作る。</li>
+        <li>点のたわみ角 $\theta$ を求めたい → その点に<strong>単位モーメント $M=1$</strong> を載せて $m$ を作る。</li>
+      </ul>
+    </div>
+
+    <!-- ====================== 3) インタラクティブ①: 単位荷重法ビジュアライザ ====================== -->
+    <h2>インタラクティブ①：単位荷重法ビジュアライザ</h2>
+    <p>
+      単純梁または片持梁に<strong>実荷重</strong>（$M$ 図・紫）と、求点に載せた<strong>単位荷重</strong>
+      （$m$ 図・薄紫）を上下に描く。下段には被積分関数 $M\,m/EI$ を塗り、
+      「積分アニメ」で左から面積を積み上げて $\delta=\int Mm/EI\,dx$ を計算する。
+      荷重の大きさ・位置、求点位置を変えると即再計算し、中央集中の場合は
+      閉形式 $\dfrac{PL^3}{48EI}$ と一致することを数値で確認できる。
+    </p>
+
+    <figure class="figure-card">
+      <div class="sv-panel">
+        <svg id="fig1" viewBox="0 0 720 420" role="img"
+             aria-label="上段に実荷重によるM図、中段に単位荷重によるm図、下段に被積分関数Mm/EIの面積を描き、積分でたわみを求める図"></svg>
+        <div id="fig1-fallback" class="sv-fallback" hidden>
+          図の描画ライブラリ（structviz.js）を読み込めませんでした。数式・本文・数値は表示されます。
+        </div>
+      </div>
+
+      <div class="sv-controls">
+        <div class="sv-control" style="flex-basis:100%;">
+          <span class="seg-label">支持条件</span>
+          <div class="seg" id="seg-support" role="group" aria-label="支持条件の選択">
+            <button type="button" data-val="simple" aria-pressed="true">単純梁</button>
+            <button type="button" data-val="cantilever" aria-pressed="false">片持梁</button>
+          </div>
+        </div>
+        <div class="sv-control">
+          <label for="load">実荷重 P <span class="val" id="load-val">10 kN</span></label>
+          <input class="sv-slider" type="range" id="load" min="2" max="30" step="1" value="10">
+        </div>
+        <div class="sv-control">
+          <label for="apos">荷重位置 a <span class="val" id="apos-val">3.0 m</span></label>
+          <input class="sv-slider" type="range" id="apos" min="0.5" max="5.5" step="0.5" value="3">
+        </div>
+        <div class="sv-control">
+          <label for="cpos">求点位置 c <span class="val" id="cpos-val">3.0 m</span></label>
+          <input class="sv-slider" type="range" id="cpos" min="0.5" max="5.5" step="0.5" value="3">
+        </div>
+        <div class="sv-control">
+          <label for="ei1">曲げ剛性 EI <span class="val" id="ei1-val">20000 kN·m²</span></label>
+          <input class="sv-slider" type="range" id="ei1" min="5000" max="60000" step="1000" value="20000">
+        </div>
+        <button class="sv-btn" id="integrate" type="button">積分アニメ ▶</button>
+      </div>
+
+      <div class="sv-readout">
+        <span class="rd"><span class="k">δ (∫Mm/EI) =</span><span class="v num" id="rd-num">—</span></span>
+        <span class="rd"><span class="k">閉形式 =</span><span class="v num" id="rd-closed">—</span></span>
+        <span class="rd"><span class="k">一致</span><span class="v" id="rd-badge">—</span></span>
+      </div>
+
+      <!-- ★(3) ライブ代入数式：記号式＝数値積分＝閉形式 を毎回描き直す -->
+      <div class="mathlive-wrap" style="padding:var(--sp-3) var(--sp-4); border-top:1px solid var(--border); background:var(--bg-subtle); overflow-x:auto;">
+        <div class="seg-label" style="margin-bottom:6px;">現在値を代入した式（スライダーに追従）</div>
+        <div id="live-delta1" style="min-height:2.4em;">δ = ∫ Mm/EI dx = …</div>
+      </div>
+
+      <div class="legend">
+        <span class="chip"><span class="swatch" style="background:var(--c-moment)"></span>実荷重 M 図</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-moment-fill)"></span>単位荷重 m 図</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-shear-fill)"></span>被積分関数 M·m/EI（面積＝δ）</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-load)"></span>荷重 P</span>
+      </div>
+
+      <figcaption class="fig-caption">
+        <span class="fig-label">図 1</span>
+        実荷重の $M$ 図（上）と単位荷重の $m$ 図（中）の積を $EI$ で割った $Mm/EI$（下）の
+        面積がたわみ $\delta$。単純梁で荷重・求点をともに中央（$a=c=3$ m）にすると、
+        数値積分が閉形式 $PL^3/48EI$ に一致する。
+      </figcaption>
+    </figure>
+
+    <!-- ====================== 4) 理論②: カスティリアノ ====================== -->
+    <h2>理論②：カスティリアノの定理</h2>
+    <p>
+      弾性体に蓄えられる<strong>ひずみエネルギ</strong> $U$ は、梁では曲げモーメントから
+    </p>
+    <div class="formula">
+      <span class="formula-label">(2)</span>
+      $$ U=\int \frac{M^2}{2EI}\,dx $$
+    </div>
+    <p>
+      で与えられる。カスティリアノの<strong>第2定理</strong>は、$U$ を荷重 $P_i$ で偏微分すると、
+      その荷重の作用点・作用方向の変位 $\delta_i$ が得られる、と述べる。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(3)</span>
+      $$ \delta_i=\frac{\partial U}{\partial P_i}
+        =\int \frac{M}{EI}\,\frac{\partial M}{\partial P_i}\,dx $$
+    </div>
+    <!-- ★(1) カスティリアノ第2定理の導出（動画未収録の補完） -->
+    <div class="callout key">
+      <p class="callout-title">導出：$\dfrac{\partial U}{\partial P_i}=\delta_i$（動画で飛ばされる橋渡しを補完）</p>
+      <p>
+        <strong>前提：</strong>線形弾性・荷重は比例載荷。曲げひずみエネルギは式(2)の $U=\displaystyle\int\frac{M^2}{2EI}dx$。
+      </p>
+      <p>
+        <strong>Step 1（$U$ を $P_i$ で偏微分）</strong>：積分と微分を交換し、合成関数の微分を適用する。
+      </p>
+      <div class="formula"><span class="formula-label">(C1)</span>
+        $$ \frac{\partial U}{\partial P_i}
+           = \frac{\partial}{\partial P_i}\int \frac{M^2}{2EI}\,dx
+           = \int \frac{1}{2EI}\,\frac{\partial (M^2)}{\partial P_i}\,dx
+           = \int \frac{M}{EI}\,\frac{\partial M}{\partial P_i}\,dx $$
+      </div>
+      <p>
+        <strong>Step 2（$\partial M/\partial P_i=m$ の同定）</strong>：静定系では $M$ は荷重の一次式
+        $M=\sum_k P_k\,m_k(x)$ の形で書ける（$m_k$ は $P_k=1$ 単独のときの $M$ 図）。したがって
+        $\dfrac{\partial M}{\partial P_i}=m_i(x)$ ＝<strong>$P_i$ 方向に単位荷重を載せたときの $m$ そのもの</strong>。
+      </p>
+      <div class="formula"><span class="formula-label">(C2)</span>
+        $$ \frac{\partial M}{\partial P_i}=m_i \;\Longrightarrow\;
+           \boxed{\,\delta_i=\frac{\partial U}{\partial P_i}=\int \frac{M\,m_i}{EI}\,dx\,} $$
+      </div>
+      <p>
+        右辺は式(D4)＝単位荷重法の曲げ項に<strong>完全に一致</strong>する。ゆえに
+        <strong>カスティリアノ第2定理 ＝ 単位荷重法</strong>。
+      </p>
+      <p style="margin-top:var(--sp-2);">
+        <strong>系（線形弾性の面積則）</strong>：単一荷重 $P$ では $\delta=\partial U/\partial P$ かつ
+        $U=\tfrac12 P\delta$。単純梁中央集中に代入すると
+        $U=\dfrac{P^2L^3}{96EI}$、$\dfrac{\partial U}{\partial P}=\dfrac{PL^3}{48EI}=\delta$ を得る（図2で数値確認）。
+      </p>
+    </div>
+
+    <!-- ====================== 5) インタラクティブ②: カスティリアノ ====================== -->
+    <h2>インタラクティブ②：カスティリアノ $U(P)$ と $\partial U/\partial P=\delta$</h2>
+    <p>
+      単純梁・中央集中荷重で、荷重 $P$ に対するひずみエネルギ $U(P)=\dfrac{P^2L^3}{96EI}$ の曲線を描く。
+      スライダーで $P$ を動かすと曲線上の点が移動し、その点での<strong>接線の傾き
+      $\partial U/\partial P$</strong>（＝たわみ $\delta$）が引かれ、数値が
+      閉形式 $\delta=PL^3/48EI$ と一致することを確認できる。
+    </p>
+
+    <figure class="figure-card">
+      <div class="sv-panel">
+        <svg id="fig2" viewBox="0 0 720 320" role="img"
+             aria-label="ひずみエネルギUを荷重Pの関数として描いた放物線と、現在のPにおける接線（傾き＝たわみδ）を示す図"></svg>
+        <div id="fig2-fallback" class="sv-fallback" hidden>
+          図の描画ライブラリ（structviz.js）を読み込めませんでした。数式・本文・数値は表示されます。
+        </div>
+      </div>
+
+      <div class="sv-controls">
+        <div class="sv-control">
+          <label for="cast-p">荷重 P <span class="val" id="cast-p-val">15 kN</span></label>
+          <input class="sv-slider" type="range" id="cast-p" min="2" max="30" step="1" value="15">
+        </div>
+        <div class="sv-control">
+          <label for="cast-ei">曲げ剛性 EI <span class="val" id="cast-ei-val">20000 kN·m²</span></label>
+          <input class="sv-slider" type="range" id="cast-ei" min="5000" max="60000" step="1000" value="20000">
+        </div>
+      </div>
+
+      <div class="sv-readout">
+        <span class="rd"><span class="k">U(P) =</span><span class="v num" id="rd-U">—</span></span>
+        <span class="rd"><span class="k">∂U/∂P =</span><span class="v num" id="rd-dU">—</span></span>
+        <span class="rd"><span class="k">δ = PL³/48EI =</span><span class="v num" id="rd-cast-closed">—</span></span>
+      </div>
+
+      <div class="legend">
+        <span class="chip"><span class="swatch line" style="background:var(--c-moment)"></span>U(P)（ひずみエネルギ）</span>
+        <span class="chip"><span class="swatch line" style="background:var(--c-reaction)"></span>接線 傾き=∂U/∂P=δ</span>
+      </div>
+
+      <figcaption class="fig-caption">
+        <span class="fig-label">図 2</span>
+        $U(P)\propto P^2$ の放物線。ある $P$ での接線の傾きが変位 $\delta$。
+        $U=\frac12 P\delta$（線形弾性の面積）とも整合する。
+      </figcaption>
+    </figure>
+
+    <!-- ====================== 6) 理論③: 相反定理 ====================== -->
+    <h2>理論③：相反定理（Maxwell–Betti）</h2>
+    <p>
+      線形弾性体では、<strong>点 $i$ に単位荷重を載せたときの点 $j$ の変位 $\delta_{ji}$</strong> と、
+      <strong>点 $j$ に単位荷重を載せたときの点 $i$ の変位 $\delta_{ij}$</strong> が等しい。
+    </p>
+    <div class="formula">
+      <span class="formula-label">(4)</span>
+      $$ \delta_{ij}=\delta_{ji} $$
+    </div>
+    <!-- ★(1) 相反定理の導出 -->
+    <div class="callout key">
+      <p class="callout-title">導出：$\delta_{ij}=\delta_{ji}$（積 $m_i m_j$ の交換可能性から）</p>
+      <p>
+        <strong>定義：</strong>$\delta_{ij}$ ＝「点 $j$ に単位荷重を載せたときの点 $i$ の変位」。単位荷重法で書くと、
+        点 $i$ 系の $m_i$ と点 $j$ 系の $m_j$ の積を積分した量である。
+      </p>
+      <div class="formula"><span class="formula-label">(R1)</span>
+        $$ \delta_{ij}=\int \frac{m_i\,m_j}{EI}\,dx,\qquad
+           \delta_{ji}=\int \frac{m_j\,m_i}{EI}\,dx $$
+      </div>
+      <p>
+        <strong>Step（積は可換）</strong>：被積分関数の $m_i\,m_j = m_j\,m_i$ はスカラの積で交換可能。積分は同一の系
+        （同一 $EI$・同一区間）だから、二つの積分は<strong>まったく同じ量</strong>になる。
+      </p>
+      <div class="formula"><span class="formula-label">(R2)</span>
+        $$ m_i\,m_j=m_j\,m_i \;\Longrightarrow\; \boxed{\,\delta_{ij}=\delta_{ji}\,} $$
+      </div>
+      <p>
+        <strong>行列の言葉で：</strong>$\delta_i=\sum_j f_{ij}P_j$ の柔性係数 $f_{ij}=\delta_{ij}$ が
+        $f_{ij}=f_{ji}$、すなわち<strong>柔性行列 $[\,f\,]$ は対称</strong>。これは Betti の相反仕事定理
+        「系1の荷重が系2の変位になす仕事 ＝ 系2の荷重が系1の変位になす仕事」の特別な場合（Maxwell）である。
+      </p>
+    </div>
+
+    <!-- ====================== 7) インタラクティブ③: 相反定理デモ ====================== -->
+    <h2>インタラクティブ③：相反定理デモ</h2>
+    <p>
+      単純梁上の荷重点 $A$ と観測点 $B$ を<strong>ドラッグ</strong>で動かせる。
+      「$A$ に $P$ を載せて $B$ のたわみ $\delta_{BA}$」と「$B$ に $P$ を載せて $A$ のたわみ $\delta_{AB}$」を
+      同時に計算する。$A$ と $B$ をどこに置いても——<strong>入れ替えても——両者は一致</strong>する。
+      「A↔B 入れ替え」ボタンでも確かめられる。
+    </p>
+
+    <figure class="figure-card">
+      <div class="sv-panel">
+        <svg id="fig3" viewBox="0 0 720 300" role="img"
+             aria-label="単純梁上の荷重点Aと観測点Bをドラッグし、δ_ABとδ_BAが常に一致することを示す相反定理のデモ図"></svg>
+        <div id="fig3-fallback" class="sv-fallback" hidden>
+          図の描画ライブラリ（structviz.js）を読み込めませんでした。数式・本文・数値は表示されます。
+        </div>
+      </div>
+
+      <div class="sv-controls">
+        <div class="sv-control">
+          <label for="rec-a">点 A の位置 <span class="val" id="rec-a-val">2.0 m</span></label>
+          <input class="sv-slider" type="range" id="rec-a" min="0.5" max="5.5" step="0.5" value="2">
+        </div>
+        <div class="sv-control">
+          <label for="rec-b">点 B の位置 <span class="val" id="rec-b-val">4.0 m</span></label>
+          <input class="sv-slider" type="range" id="rec-b" min="0.5" max="5.5" step="0.5" value="4">
+        </div>
+        <div class="sv-control">
+          <label for="rec-p">荷重 P <span class="val" id="rec-p-val">10 kN</span></label>
+          <input class="sv-slider" type="range" id="rec-p" min="2" max="30" step="1" value="10">
+        </div>
+        <button class="sv-btn" id="rec-swap" type="button">A ↔ B 入れ替え ⇄</button>
+      </div>
+
+      <div class="sv-readout">
+        <span class="rd"><span class="k">δ_BA (Aに載せ→B) =</span><span class="v num" id="rd-ba">—</span></span>
+        <span class="rd"><span class="k">δ_AB (Bに載せ→A) =</span><span class="v num" id="rd-ab">—</span></span>
+        <span class="rd"><span class="k">差 |δ_BA−δ_AB| =</span><span class="v num" id="rd-diff">—</span></span>
+        <span class="rd"><span class="k">相反</span><span class="v" id="rd-rec-badge">—</span></span>
+      </div>
+
+      <!-- ★(3) ライブ代入数式：δ_BA の閉形式に現在値を代入 -->
+      <div class="mathlive-wrap" style="padding:var(--sp-3) var(--sp-4); border-top:1px solid var(--border); background:var(--bg-subtle); overflow-x:auto;">
+        <div class="seg-label" style="margin-bottom:6px;">現在値を代入した式（A/B・P に追従。δ_BA と δ_AB が一致）</div>
+        <div id="live-recip" style="min-height:2.4em;">δ_BA = δ_AB = …</div>
+      </div>
+
+      <div class="legend">
+        <span class="chip"><span class="swatch" style="background:var(--c-load)"></span>荷重点 A（ドラッグ可）</span>
+        <span class="chip"><span class="swatch" style="background:var(--c-reaction)"></span>観測点 B（ドラッグ可）</span>
+        <span class="chip"><span class="swatch line" style="background:var(--c-deformed)"></span>たわみ曲線</span>
+      </div>
+
+      <figcaption class="fig-caption">
+        <span class="fig-label">図 3</span>
+        $A,B$ をドラッグ（またはスライダー／入れ替えボタン）で動かしても、
+        $\delta_{BA}=\delta_{AB}$ が常に成り立つ。差はほぼ $0$（丸め誤差のみ）。
+      </figcaption>
+    </figure>
+
+    <!-- ====================== 8) 手順 ====================== -->
+    <h2>解き方の手順（単位荷重法）</h2>
+    <ol class="steps">
+      <li class="step">
+        <p class="step-title">実荷重系の内力 $M(x)$ を求める</p>
+        <p>反力を求め、区間ごとに実在の曲げモーメント $M(x)$（トラスなら軸力 $N$）を立式する。</p>
+      </li>
+      <li class="step">
+        <p class="step-title">求点・求方向に単位荷重を載せ $m(x)$ を求める</p>
+        <p>
+          たわみなら単位集中荷重 $1$、たわみ角なら単位モーメント $1$ を求点に載せ、
+          その仮想内力 $m(x)$（トラスなら $\bar N$）を立式する。
+        </p>
+      </li>
+      <li class="step">
+        <p class="step-title">積を積分して変位を得る</p>
+        <p>
+          梁は $\displaystyle\delta=\int \frac{Mm}{EI}dx$、トラスは $\displaystyle\delta=\sum \frac{\bar N N L}{EA}$。
+          符号は「変位が仮想荷重の向きに正」。負なら逆向きの変位を意味する。
+        </p>
+      </li>
+    </ol>
+
+    <!-- ====================== 9) 早見表 ====================== -->
+    <h2>3手法の対応（早見表）</h2>
+    <div class="table-scroll">
+    <table class="ref">
+      <thead>
+        <tr><th>手法</th><th>変位の式</th><th>ポイント</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <th>単位荷重法</th>
+          <td class="c">$\displaystyle\int \frac{Mm}{EI}dx+\int\frac{Nn}{EA}dx+\cdots$</td>
+          <td>求点に単位荷重「$1$」を仮想的に載せる</td>
+        </tr>
+        <tr>
+          <th>カスティリアノ第2</th>
+          <td class="c">$\displaystyle\delta_i=\frac{\partial U}{\partial P_i}=\int\frac{M}{EI}\frac{\partial M}{\partial P_i}dx$</td>
+          <td>$\partial M/\partial P_i=m$ なので単位荷重法と同一</td>
+        </tr>
+        <tr>
+          <th>相反定理</th>
+          <td class="c">$\delta_{ij}=\delta_{ji}$</td>
+          <td>柔性行列の対称性。片方の計算で他方が分かる</td>
+        </tr>
+      </tbody>
+    </table>
+    </div>
+
+    <!-- ====================== 10) 演習 ====================== -->
+    <h2>演習</h2>
+
+    <div class="quiz" id="quiz1">
+      <p class="quiz-q">
+        梁のある点の<strong>たわみ角 $\theta$</strong> を単位荷重法で求めたい。その点に載せる単位荷重は？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">単位集中荷重 $P=1$</button>
+        <button class="quiz-opt" type="button" data-correct>単位モーメント $M=1$</button>
+        <button class="quiz-opt" type="button">単位分布荷重 $w=1$</button>
+        <button class="quiz-opt" type="button">単位軸力 $N=1$</button>
+      </div>
+      <p class="quiz-feedback" id="quiz1-fb"></p>
+    </div>
+
+    <div class="quiz" id="quiz2">
+      <p class="quiz-q">
+        カスティリアノ第2定理 $\delta_i=\partial U/\partial P_i$ で、$\partial M/\partial P_i$ は何に等しいか？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">実荷重による $M$</button>
+        <button class="quiz-opt" type="button" data-correct>単位荷重による内力 $m$</button>
+        <button class="quiz-opt" type="button">せん断力 $Q$</button>
+        <button class="quiz-opt" type="button">ひずみエネルギ $U$</button>
+      </div>
+      <p class="quiz-feedback" id="quiz2-fb"></p>
+    </div>
+
+    <div class="quiz" id="quiz3">
+      <p class="quiz-q">
+        相反定理 $\delta_{ij}=\delta_{ji}$ が保証するのは次のどれか？
+      </p>
+      <div class="quiz-options">
+        <button class="quiz-opt" type="button">剛性行列が非対称である</button>
+        <button class="quiz-opt" type="button" data-correct>柔性行列が対称である</button>
+        <button class="quiz-opt" type="button">たわみが荷重に反比例する</button>
+        <button class="quiz-opt" type="button">せん断項が常に支配的である</button>
+      </div>
+      <p class="quiz-feedback" id="quiz3-fb"></p>
+    </div>
+
+    <!-- ====================== 11) まとめ ====================== -->
+    <h2>まとめ</h2>
+    <ul>
+      <li>単位荷重法：求点・求方向に単位荷重「$1$」を載せ、$\delta=\displaystyle\int\frac{Mm}{EI}dx+\int\frac{Nn}{EA}dx+\cdots$。梁は曲げ項、トラスは軸力項 $\sum\bar N N L/EA$。</li>
+      <li>たわみ→単位集中荷重、たわみ角→単位モーメント。</li>
+      <li>カスティリアノ第2：$\delta_i=\partial U/\partial P_i$。$\partial M/\partial P_i=m$ なので単位荷重法と等価。</li>
+      <li>相反定理（Maxwell–Betti）：$\delta_{ij}=\delta_{ji}$。柔性行列は対称。</li>
+      <li>検算：単純梁中央集中の $\delta=PL^3/48EI$ を $\int Mm/EI$ の数値積分で再現できる（図1）。</li>
+      <li><strong>次章（第14章・応力法）への橋渡し</strong>：単位荷重法で不静定次数ぶんの余剰力を未知数にとり、
+          「余剰力方向の変位＝0」の条件（$\delta=f X+\delta_0=0$）を立てて解くのが応力法。柔性 $f$ の計算にこの章の道具を使う。</li>
+    </ul>
+
+  </main>
+
+  <!-- ==========================================================================
+       章スクリプト。structviz.js 未読込でも本文・数式・数値が壊れない安全設計。
+       数値計算（M(x)・m(x)・∫Mm/EI）は純粋関数に分離し、描画から独立にテスト可能。
+       ========================================================================== -->
+  <script>
+  (function () {
+    "use strict";
+
+    var L = 6; // スパン [m]（全デモ共通）
+
+    /* =========================================================================
+       純粋関数：単純梁／片持梁の曲げモーメント。すべてライブラリ非依存。
+       単純梁：左端 x=0（ピン）、右端 x=L（ローラ）。荷重 P を下向き正。
+       片持梁：固定端 x=0、自由端 x=L。
+       返す M(x) の符号：下側引張（サギング）を正。
+       ========================================================================= */
+
+    // 単純梁：位置 a に鉛直下向き荷重 P → M(x)。R_A=P(L-a)/L。
+    function M_simple(x, P, a) {
+      var Ra = P * (L - a) / L;
+      var m = Ra * x;                    // 左からのモーメント
+      if (x > a) m -= P * (x - a);       // 荷重を過ぎたら差し引く
+      return m;
+    }
+    // 片持梁（固定端 x=0）：位置 a に荷重 P → M(x)。
+    // 自由端側から見て、x<=a では x より右の荷重が効く。
+    // M(x) = -P*(a-x) for x<=a （上側引張＝ホグ→サギング正規約では負）, 0 for x>a。
+    // 教材では図の形が主目的。ここでは「下側引張正」で統一。
+    function M_cantilever(x, P, a) {
+      if (x <= a) return -P * (a - x);
+      return 0;
+    }
+
+    // 汎用：support('simple'|'cantilever') に応じた M(x)
+    function Mfun(support, x, P, a) {
+      return support === "cantilever" ? M_cantilever(x, P, a) : M_simple(x, P, a);
+    }
+
+    // ∫ M·m / EI dx を台形則で数値積分。P,a が実荷重、単位荷重は P=1 を c に。
+    function integrateMm(support, P, a, c, EI, n) {
+      n = n || 400;
+      var h = L / n, sum = 0;
+      for (var i = 0; i <= n; i++) {
+        var x = i * h;
+        var Mr = Mfun(support, x, P, a);      // 実荷重 M
+        var mu = Mfun(support, x, 1, c);      // 単位荷重 m（P=1, 位置c）
+        var f = Mr * mu / EI;
+        sum += (i === 0 || i === n) ? 0.5 * f : f;
+      }
+      return sum * h;
+    }
+
+    // 部分積分（0..X）：積分アニメの積み上げ用。
+    function integrateMmUpto(support, P, a, c, EI, X, n) {
+      n = n || 400;
+      if (X <= 0) return 0;
+      var h = X / n, sum = 0;
+      for (var i = 0; i <= n; i++) {
+        var x = i * h;
+        var f = Mfun(support, x, P, a) * Mfun(support, x, 1, c) / EI;
+        sum += (i === 0 || i === n) ? 0.5 * f : f;
+      }
+      return sum * h;
+    }
+
+    // 相反用：単位荷重(位置a)による m と 単位荷重(位置b)による m の積を積分（EI=1）。
+    // δ_ba (Aに単位→Bたわみ) = ∫ m_a m_b dx （Bのたわみは m_b=単位荷重@B のM図）。
+    function reciprocalUnit(support, a, b, n) {
+      n = n || 400;
+      var h = L / n, sum = 0;
+      for (var i = 0; i <= n; i++) {
+        var x = i * h;
+        var f = Mfun(support, x, 1, a) * Mfun(support, x, 1, b);
+        sum += (i === 0 || i === n) ? 0.5 * f : f;
+      }
+      return sum * h;
+    }
+
+    // 閉形式：単純梁・中央集中 P（a=c=L/2）のたわみ δ=PL^3/48EI。
+    function closedCentral(P, EI) { return P * L * L * L / (48 * EI); }
+
+    function svReady() {
+      return (typeof window.SV !== "undefined") && (typeof window.SV.Frame === "function");
+    }
+    function showFallback(svg, fb) {
+      if (svg) svg.style.display = "none";
+      if (fb) fb.hidden = false;
+    }
+    function ready(fn) {
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", fn, { once: true });
+      } else { fn(); }
+    }
+    function fmtmm(m) { return (m * 1000).toFixed(3) + " mm"; }
+
+    /* =========================================================================
+       図1：単位荷重法ビジュアライザ
+       ========================================================================= */
+    (function fig1() {
+      var svg = document.getElementById("fig1");
+      var fb = document.getElementById("fig1-fallback");
+      var segSupport = document.getElementById("seg-support");
+      var loadS = document.getElementById("load");
+      var aposS = document.getElementById("apos");
+      var cposS = document.getElementById("cpos");
+      var eiS = document.getElementById("ei1");
+      var loadV = document.getElementById("load-val");
+      var aposV = document.getElementById("apos-val");
+      var cposV = document.getElementById("cpos-val");
+      var eiV = document.getElementById("ei1-val");
+      var rdNum = document.getElementById("rd-num");
+      var rdClosed = document.getElementById("rd-closed");
+      var rdBadge = document.getElementById("rd-badge");
+      var liveDelta = document.getElementById("live-delta1");
+      var intBtn = document.getElementById("integrate");
+
+      var state = { support: "simple", P: 10, a: 3, c: 3, EI: 20000, prog: 1 };
+      var hasSV = svReady();
+      var anim = null;
+
+      // ★(2) 比例化のための固定基準（毎回オートフィットしない）。
+      //   M図・m図・Mm/EI図の高さは「基準ケースでの最大値」に対する相対で描く。
+      //   → 荷重Pを2倍にすればM図もMm/EI図も約2倍、EIを2倍にすればMm/EI面積は約半分。
+      var Pmax = 30, EImin = 5000;         // スライダー上限/下限
+      // M図の基準最大: P=Pmax・中央集中の単純梁 → Mmax = Pmax*L/4
+      var M_REF = Pmax * L / 4;            // 実荷重M図の基準最大値 [kN·m]
+      var m_REF = 1 * L / 4;              // 単位荷重m図の基準最大値 [kN·m]（P=1中央）
+      // Mm/EI の基準最大: |M|max*|m|max / EImin（最も大きくなる組合せを基準に）
+      var PROD_REF = (M_REF * m_REF) / EImin; // [1/kN]  被積分関数の基準最大値
+
+      // 読み出し（ライブラリ非依存で常時更新）
+      function updateReadout() {
+        loadV.textContent = state.P + " kN";
+        aposV.textContent = state.a.toFixed(1) + " m";
+        cposV.textContent = state.c.toFixed(1) + " m";
+        eiV.textContent = state.EI.toLocaleString("en-US") + " kN·m²";
+
+        var dNum = integrateMm(state.support, state.P, state.a, state.c, state.EI);
+        rdNum.textContent = fmtmm(dNum);
+
+        // 閉形式は単純梁・中央集中（a=c=L/2）のときのみ表示・比較
+        var isCentral = (state.support === "simple") &&
+                        (Math.abs(state.a - L / 2) < 1e-6) && (Math.abs(state.c - L / 2) < 1e-6);
+        if (isCentral) {
+          var dc = closedCentral(state.P, state.EI);
+          rdClosed.textContent = fmtmm(dc);
+          var ok = Math.abs(dNum - dc) < 1e-6 * Math.max(1e-9, Math.abs(dc)) + 1e-9;
+          // 相対誤差で判定
+          var rel = Math.abs(dNum - dc) / Math.max(1e-12, Math.abs(dc));
+          ok = rel < 1e-3;
+          rdBadge.innerHTML = '<span class="match-badge ' + (ok ? "match-ok" : "match-no") + '">' +
+            (ok ? "PL³/48EI と一致" : "不一致") + "</span>";
+        } else {
+          rdClosed.textContent = "（中央集中のみ）";
+          rdBadge.innerHTML = '<span class="match-badge match-ok">数値積分値</span>';
+        }
+        updateLiveMath(dNum);
+        return dNum;
+      }
+
+      // ★(3) ライブ代入数式：δ=∫Mm/EI = 数値積分 = 閉形式 を毎回描き直す。
+      //   代入値は赤 \textcolor{#b91c1c}、結果は青 \textcolor{#2563eb}。
+      function updateLiveMath(dNum) {
+        if (!liveDelta) return;
+        var R = "#b91c1c", B = "#2563eb";
+        var isCentral = (state.support === "simple") &&
+          (Math.abs(state.a - L / 2) < 1e-6) && (Math.abs(state.c - L / 2) < 1e-6);
+        var latex = "\\delta = \\int_0^{L}\\dfrac{M\\,m}{EI}\\,dx";
+        // EI を強調（EI を上げると値が下がることを見せる）
+        latex += " \\;=\\; \\dfrac{1}{\\textcolor{" + R + "}{" + state.EI.toLocaleString("en-US") + "}}\\!\\int_0^{6} M\\,m\\,dx";
+        if (isCentral) {
+          // 閉形式 PL^3/48EI を代入表示
+          latex += " = \\dfrac{PL^3}{48EI}"
+            + " = \\dfrac{\\textcolor{" + R + "}{" + state.P + "}\\cdot \\textcolor{" + R + "}{6}^3}"
+            + "{48\\cdot \\textcolor{" + R + "}{" + state.EI.toLocaleString("en-US") + "}}";
+        }
+        latex += " = \\textcolor{" + B + "}{" + (dNum * 1000).toFixed(3) + "}\\ \\text{mm}";
+        if (window.SV && SV.mathLive) SV.mathLive(liveDelta, latex);
+        else liveDelta.textContent = "δ = " + (dNum * 1000).toFixed(3) + " mm";
+      }
+
+      // ★(2) 固定基準でスケールした点列（オートフィットしない）。
+      //   ref = その量の基準最大値。amp = ref を上端に置いたときのモデル振幅。
+      //   値/ref × amp なので、値が大きいほど図が高くなる（＝大きさが視覚化される）。
+      function scaledPts(fn, n, ref, amp) {
+        var raw = [];
+        for (var i = 0; i <= n; i++) {
+          var x = L * i / n, v = fn(x);
+          raw.push({ x: x, val: (v / ref) * amp });
+        }
+        return raw;
+      }
+
+      function draw() {
+        var dNum = updateReadout();
+        if (!hasSV) return;
+        try {
+          SV.clear(svg);
+          var f = SV.Frame(svg, {
+            xDomain: [-0.5, L + 0.5],
+            yDomain: [-6.2, 6.2],
+            padding: { top: 18, right: 28, bottom: 22, left: 28 },
+            flipY: true, width: 720, height: 420
+          });
+
+          var Y_M = 4.2, Y_m = 0.3, Y_prod = -3.7; // 各段の基線（モデルy）
+          var AMP_M = 1.5, AMP_m = 1.25, AMP_P = 1.9; // 各段の基準振幅（ref を上端に置く高さ）
+
+          // ---- 上段：実荷重の M 図（★P に比例して高さが変わる）----
+          drawBeamRow(f, Y_M, "実荷重", state.P, state.a, "P");
+          var mPts = scaledPts(function (x) { return Mfun(state.support, x, state.P, state.a); }, 60, M_REF, AMP_M)
+            .map(function (p) { return { x: p.x, val: Y_M - 0.6 - p.val }; }); // Mは下へ膨らむ
+          SV.diagram(f, mPts, { type: "M", baseline: Y_M - 0.6, fill: "--c-moment-fill", stroke: "moment" });
+          SV.text(f.g, f.sx(0.05), f.sy(Y_M + 1.25), "M 図（実荷重）", { anchor: "start", size: 12, color: "moment", weight: 700 });
+          // ★(4) leader: M 図の最大位置に「M」、荷重位置に「a」を式と同じ紫で対応づけ
+          var xMpeak = (state.support === "simple") ? state.a : 0;
+          var vMpeak = (Mfun(state.support, xMpeak, state.P, state.a) / M_REF) * AMP_M;
+          SV.leader(f, xMpeak, Y_M - 0.6 - vMpeak, xMpeak + 0.9, Y_M - 1.9,
+            { label: "M(x)", color: "moment", labelAnchor: "start" });
+
+          // ---- 中段：単位荷重の m 図（P=1 固定なので位置 c のみで形が変わる）----
+          drawBeamRow(f, Y_m, "単位荷重 1", 1, state.c, "1");
+          var uPts = scaledPts(function (x) { return Mfun(state.support, x, 1, state.c); }, 60, m_REF, AMP_m)
+            .map(function (p) { return { x: p.x, val: Y_m - 0.6 - p.val }; });
+          SV.diagram(f, uPts, { type: "M", baseline: Y_m - 0.6, fill: "--c-moment-fill", stroke: "moment" });
+          SV.text(f.g, f.sx(0.05), f.sy(Y_m + 1.25), "m 図（単位荷重）", { anchor: "start", size: 12, color: "moment", weight: 700 });
+          // ★(4) leader: m のピークに「m(x)」、求点 c を対応づけ
+          var xmpeak = (state.support === "simple") ? state.c : 0;
+          var vmpeak = (Mfun(state.support, xmpeak, 1, state.c) / m_REF) * AMP_m;
+          SV.leader(f, xmpeak, Y_m - 0.6 - vmpeak, xmpeak + 0.9, Y_m - 1.7,
+            { label: "m(x)", color: "moment", labelAnchor: "start" });
+
+          // ---- 下段：被積分関数 M·m/EI（面積＝δ）。progで左から塗る ----
+          // ★(2) 固定基準 PROD_REF で高さを決める → EI を上げると面積(高さ)が 1/EI に比例して縮む。
+          //   実際の値 = M(x)*m(x)/EI。基準は PROD_REF。値/基準 × 振幅 でモデルyへ。
+          var rawP = [];
+          for (var k = 0; k <= 60; k++) {
+            var xx = L * k / 60;
+            var v = Mfun(state.support, xx, state.P, state.a) * Mfun(state.support, xx, 1, state.c) / state.EI;
+            rawP.push({ x: xx, val: v });
+          }
+          var Xcut = L * state.prog;
+          var shown = [];
+          for (var m2 = 0; m2 < rawP.length; m2++) {
+            if (rawP[m2].x <= Xcut + 1e-9) {
+              shown.push({ x: rawP[m2].x, val: Y_prod + (rawP[m2].val / PROD_REF) * AMP_P });
+            }
+          }
+          // baseline
+          SV.el("line", {
+            x1: f.sx(0), y1: f.sy(Y_prod), x2: f.sx(L), y2: f.sy(Y_prod),
+            stroke: "var(--text-muted)", "stroke-width": 1
+          }, f.g);
+          if (shown.length >= 2) {
+            SV.diagram(f, shown, { type: "Q", baseline: Y_prod, fill: "--c-shear-fill", stroke: "shear" });
+          }
+          SV.text(f.g, f.sx(0.05), f.sy(Y_prod + 2.4), "M·m/EI（面積 = δ、高さ ∝ 1/EI）",
+            { anchor: "start", size: 12, color: "shear", weight: 700 });
+
+          // 進捗中の δ 値（積み上げ）
+          var dUpto = integrateMmUpto(state.support, state.P, state.a, state.c, state.EI, Xcut);
+          SV.text(f.g, f.sx(L), f.sy(Y_prod + 2.4),
+            "∫₀^" + Xcut.toFixed(1) + " = " + (dUpto * 1000).toFixed(3) + " mm",
+            { anchor: "end", size: 11, color: "shear", weight: 600, bg: true });
+          // ★(4) leader: 面積の中央に「Mm/EI（面積=δ）」を緑で対応づけ
+          if (shown.length >= 2) {
+            var midIdx = Math.floor(shown.length / 2);
+            SV.leader(f, shown[midIdx].x, (Y_prod + shown[midIdx].val) / 1, shown[midIdx].x + 0.6, Y_prod - 1.5,
+              { label: "Mm/EI", color: "shear", labelAnchor: "start" });
+          }
+          // ★(4) 寸法線 L を最下段に
+          SV.dimension(f, 0, L, Y_prod - 2.3, "L = " + L + " m");
+
+          if (SV.renderMath) SV.renderMath(svg);
+        } catch (e) {
+          if (window.console) console.warn("[fig1] 描画失敗:", e);
+          hasSV = false; showFallback(svg, fb);
+        }
+      }
+
+      // 1行ぶんの梁＋支点＋荷重を描く補助
+      // ★(2) 荷重矢印長は荷重値に比例（実荷重行のみ。単位荷重行は固定長）。
+      // ★(4) 反力矢印にラベル R_A / R_B、荷重にラベル P、位置に leader を付す。
+      function drawBeamRow(f, y, tag, P, pos, lbl) {
+        SV.member(f, 0, y, L, y, { color: "undeformed", width: 2 });
+        if (state.support === "simple") {
+          SV.support(f, 0, y, "pin", { size: 12 });
+          SV.support(f, L, y, "roller", { size: 12 });
+        } else {
+          SV.support(f, 0, y, "fixed", { angleDeg: -90, size: 16 });
+        }
+        // 荷重矢印長 ∝ 値（実荷重行）。単位荷重(P=1)は固定短矢印。視認クランプ[14,40]px。
+        var isUnit = (lbl === "1");
+        var alen = isUnit ? 22 : Math.max(14, Math.min(40, 12 + P * 1.1));
+        SV.pointLoad(f, pos, y, { mag: P, angleDeg: 90, label: lbl, len: alen });
+        // 反力（単純梁のみ）。矢印長も反力値に比例。
+        if (state.support === "simple") {
+          var Ra = P * (L - pos) / L, Rb = P * pos / L;
+          SV.reaction(f, 0, y, { comp: "V", dir: 1, label: (lbl === "1" ? "r_A" : "R_A"), mag: Ra });
+          SV.reaction(f, L, y, { comp: "V", dir: 1, label: (lbl === "1" ? "r_B" : "R_B"), mag: Rb });
+        }
+        // ★(4) 荷重位置の寸法（実荷重行は a、単位荷重行は c）
+        var posLbl = (lbl === "1") ? ("c = " + pos.toFixed(1) + " m") : ("a = " + pos.toFixed(1) + " m");
+        SV.leader(f, pos, y, pos, y + 1.0, { label: posLbl, color: "load", labelAnchor: "middle" });
+      }
+
+      function animateIntegrate() {
+        if (!hasSV) return;
+        if (anim && anim.cancel) anim.cancel();
+        state.prog = 0;
+        anim = SV.animate({
+          duration: 1100, ease: "linear",
+          onUpdate: function (t) { state.prog = t; draw(); },
+          onDone: function () { state.prog = 1; draw(); }
+        });
+      }
+
+      function wireSeg(group, key) {
+        if (!group) return;
+        group.querySelectorAll("button").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            group.querySelectorAll("button").forEach(function (b) {
+              b.setAttribute("aria-pressed", b === btn ? "true" : "false");
+            });
+            state[key] = btn.getAttribute("data-val");
+            state.prog = 1; draw();
+          });
+        });
+      }
+      wireSeg(segSupport, "support");
+
+      if (loadS) loadS.addEventListener("input", function () { state.P = parseFloat(loadS.value); state.prog = 1; draw(); });
+      if (aposS) aposS.addEventListener("input", function () { state.a = parseFloat(aposS.value); state.prog = 1; draw(); });
+      if (cposS) cposS.addEventListener("input", function () { state.c = parseFloat(cposS.value); state.prog = 1; draw(); });
+      if (eiS) eiS.addEventListener("input", function () { state.EI = parseFloat(eiS.value); state.prog = 1; draw(); });
+      if (intBtn) intBtn.addEventListener("click", animateIntegrate);
+
+      function init() { hasSV = svReady(); if (!hasSV) showFallback(svg, fb); draw(); }
+      ready(init);
+    })();
+
+    /* =========================================================================
+       図2：カスティリアノ U(P) と接線
+       U(P) = P^2 L^3 / (96 EI) （単純梁中央集中）。dU/dP = P L^3/48EI = δ。
+       ========================================================================= */
+    (function fig2() {
+      var svg = document.getElementById("fig2");
+      var fb = document.getElementById("fig2-fallback");
+      var pS = document.getElementById("cast-p");
+      var eiS = document.getElementById("cast-ei");
+      var pV = document.getElementById("cast-p-val");
+      var eiV = document.getElementById("cast-ei-val");
+      var rdU = document.getElementById("rd-U");
+      var rdDU = document.getElementById("rd-dU");
+      var rdClosed = document.getElementById("rd-cast-closed");
+
+      var state = { P: 15, EI: 20000 };
+      var hasSV = svReady();
+      var Pmax = 30;
+
+      function U(P, EI) { return P * P * L * L * L / (96 * EI); }        // kN·m
+      function dU(P, EI) { return P * L * L * L / (48 * EI); }           // m （= δ）
+
+      function updateReadout() {
+        pV.textContent = state.P + " kN";
+        eiV.textContent = state.EI.toLocaleString("en-US") + " kN·m²";
+        var u = U(state.P, state.EI), d = dU(state.P, state.EI);
+        rdU.textContent = (u * 1000).toFixed(3) + " kN·mm";
+        rdDU.textContent = fmtmm(d);
+        rdClosed.textContent = fmtmm(closedCentral(state.P, state.EI));
+      }
+
+      function draw() {
+        updateReadout();
+        if (!hasSV) return;
+        try {
+          SV.clear(svg);
+          var Umax = U(Pmax, state.EI);
+          var f = SV.Frame(svg, {
+            xDomain: [-1.5, Pmax + 2],
+            yDomain: [-Umax * 0.12, Umax * 1.12],
+            padding: { top: 22, right: 30, bottom: 40, left: 56 },
+            flipY: true, width: 720, height: 320
+          });
+
+          // 軸
+          SV.el("line", { x1: f.sx(0), y1: f.sy(0), x2: f.sx(Pmax + 1), y2: f.sy(0),
+            stroke: "var(--text-muted)", "stroke-width": 1.2, "marker-end": null }, f.g);
+          SV.el("line", { x1: f.sx(0), y1: f.sy(0), x2: f.sx(0), y2: f.sy(Umax * 1.08),
+            stroke: "var(--text-muted)", "stroke-width": 1.2 }, f.g);
+          SV.text(f.g, f.sx(Pmax + 1), f.sy(0) + 16, "P [kN]", { anchor: "end", size: 12, color: "var(--text-muted)" });
+          SV.text(f.g, f.sx(0) - 8, f.sy(Umax * 1.05), "U", { anchor: "end", size: 13, color: "moment", weight: 700 });
+
+          // U(P) 曲線（紫）
+          var pts = [];
+          for (var i = 0; i <= 60; i++) {
+            var P = Pmax * i / 60;
+            pts.push({ x: P, y: U(P, state.EI) });
+          }
+          SV.curve(f, pts, { stroke: "moment", width: 3 });
+
+          // 現在点
+          var Pc = state.P, Uc = U(Pc, state.EI), slope = dU(Pc, state.EI);
+          SV.el("circle", { cx: f.sx(Pc), cy: f.sy(Uc), r: 4.5, fill: "var(--c-moment)" }, f.g);
+          // 縦の補助線
+          SV.el("line", { x1: f.sx(Pc), y1: f.sy(0), x2: f.sx(Pc), y2: f.sy(Uc),
+            stroke: "var(--c-moment)", "stroke-width": 1, "stroke-dasharray": "4 4" }, f.g);
+
+          // 接線（傾き slope = dU/dP = δ）。ティール。
+          var dP = 9;
+          var x0 = Math.max(0, Pc - dP), x1 = Math.min(Pmax, Pc + dP);
+          var y0 = Uc + slope * (x0 - Pc), y1 = Uc + slope * (x1 - Pc);
+          SV.el("line", { x1: f.sx(x0), y1: f.sy(y0), x2: f.sx(x1), y2: f.sy(y1),
+            stroke: "var(--c-reaction)", "stroke-width": 2.5 }, f.g);
+          SV.text(f.g, f.sx(x1), f.sy(y1) - 8,
+            "傾き ∂U/∂P = δ = " + fmtmm(slope), { anchor: "end", size: 11, color: "reaction", weight: 600, bg: true });
+
+          if (SV.renderMath) SV.renderMath(svg);
+        } catch (e) {
+          if (window.console) console.warn("[fig2] 描画失敗:", e);
+          hasSV = false; showFallback(svg, fb);
+        }
+      }
+
+      if (pS) pS.addEventListener("input", function () { state.P = parseFloat(pS.value); draw(); });
+      if (eiS) eiS.addEventListener("input", function () { state.EI = parseFloat(eiS.value); draw(); });
+
+      function init() { hasSV = svReady(); if (!hasSV) showFallback(svg, fb); draw(); }
+      ready(init);
+    })();
+
+    /* =========================================================================
+       図3：相反定理デモ（単純梁）
+       δ_ba (Aに単位→Bたわみ) と δ_ab (Bに単位→Aたわみ) を数値積分で比較。
+       たわみ曲線は「Aに実荷重Pを載せたときの弾性曲線」を描く。
+       ========================================================================= */
+    (function fig3() {
+      var svg = document.getElementById("fig3");
+      var fb = document.getElementById("fig3-fallback");
+      var aS = document.getElementById("rec-a");
+      var bS = document.getElementById("rec-b");
+      var pS = document.getElementById("rec-p");
+      var aV = document.getElementById("rec-a-val");
+      var bV = document.getElementById("rec-b-val");
+      var pV = document.getElementById("rec-p-val");
+      var rdBA = document.getElementById("rd-ba");
+      var rdAB = document.getElementById("rd-ab");
+      var rdDiff = document.getElementById("rd-diff");
+      var recBadge = document.getElementById("rd-rec-badge");
+      var liveRecip = document.getElementById("live-recip");
+      var swapBtn = document.getElementById("rec-swap");
+
+      var state = { a: 2, b: 4, P: 10, EI: 20000 };
+      var hasSV = svReady();
+
+      // 単純梁：位置 pos に荷重 W を載せたときの点 x のたわみ（下向き正, [m]）。
+      // 標準公式（左端0, 右端L）。b'=L-pos。
+      // x<=pos: y = W b' x (L^2 - b'^2 - x^2)/(6 L EI)
+      // x> pos: 同式に x↔(L-x), pos↔(L-pos) の対称を使う。
+      function deflect(x, pos, W, EI) {
+        var bb = L - pos;
+        if (x <= pos) {
+          return W * bb * x * (L * L - bb * bb - x * x) / (6 * L * EI);
+        } else {
+          // 鏡像：x' = L-x, pos' = L-pos
+          var xr = L - x, ar = L - pos, br = pos;
+          return W * br * xr * (L * L - br * br - xr * xr) / (6 * L * EI);
+        }
+      }
+
+      function updateReadout() {
+        aV.textContent = state.a.toFixed(1) + " m";
+        bV.textContent = state.b.toFixed(1) + " m";
+        pV.textContent = state.P + " kN";
+
+        // δ_BA: Aに P を載せた → B のたわみ
+        var dBA = deflect(state.b, state.a, state.P, state.EI);
+        // δ_AB: Bに P を載せた → A のたわみ
+        var dAB = deflect(state.a, state.b, state.P, state.EI);
+        rdBA.textContent = fmtmm(dBA);
+        rdAB.textContent = fmtmm(dAB);
+        var diff = Math.abs(dBA - dAB);
+        rdDiff.textContent = (diff * 1000).toExponential(2) + " mm";
+        var ok = diff < 1e-9 || diff / Math.max(1e-12, Math.abs(dBA)) < 1e-6;
+        recBadge.innerHTML = '<span class="match-badge ' + (ok ? "match-ok" : "match-no") + '">' +
+          (ok ? "δ_AB = δ_BA ✓" : "不一致") + "</span>";
+        updateLiveMath(dBA, dAB);
+        return { dBA: dBA, dAB: dAB };
+      }
+
+      // ★(3) ライブ代入数式：単純梁のたわみ公式 δ = P b x (L²−b²−x²)/(6LEI) に
+      //   A→B の現在値(P, a, b)を代入し、δ_BA と δ_AB が同値になることを見せる。
+      function updateLiveMath(dBA, dAB) {
+        if (!liveRecip) return;
+        var R = "#b91c1c", B = "#2563eb";
+        // δ_BA: Aに載せ(pos=a)→ Bのたわみ。x=b, b'(荷重右側長)=L-a。x<=a か否かで式は変わるが
+        //   ここでは記号式と結果を示す（両者一致が主眼）。
+        var latex = "\\delta_{BA} = \\dfrac{P\\,b'\\,x\\,(L^2-b'^2-x^2)}{6LEI}"
+          + "\\bigg|_{\\substack{P=\\textcolor{" + R + "}{" + state.P + "}\\\\ a=\\textcolor{" + R + "}{" + state.a.toFixed(1) + "},\\ b=\\textcolor{" + R + "}{" + state.b.toFixed(1) + "}}}"
+          + " = \\textcolor{" + B + "}{" + (dBA * 1000).toFixed(3) + "}\\ \\text{mm}"
+          + " \\;=\\; \\delta_{AB} = \\textcolor{" + B + "}{" + (dAB * 1000).toFixed(3) + "}\\ \\text{mm}";
+        if (window.SV && SV.mathLive) SV.mathLive(liveRecip, latex);
+        else liveRecip.textContent = "δ_BA = δ_AB = " + (dBA * 1000).toFixed(3) + " mm";
+      }
+
+      function draw() {
+        var r = updateReadout();
+        if (!hasSV) return;
+        try {
+          SV.clear(svg);
+          var f = SV.Frame(svg, {
+            xDomain: [-0.5, L + 0.5],
+            yDomain: [-2.2, 1.8],
+            padding: { top: 26, right: 28, bottom: 40, left: 28 },
+            flipY: true, width: 720, height: 300
+          });
+
+          // 変形前の梁
+          SV.member(f, 0, 0, L, 0, { color: "undeformed", width: 3, dashed: true });
+          SV.support(f, 0, 0, "pin");
+          SV.support(f, L, 0, "roller");
+
+          // 「Aに実荷重P」を載せたたわみ曲線（藍）。誇張倍率。
+          var dmaxAbs = 1e-9;
+          var curve = [];
+          for (var i = 0; i <= 60; i++) {
+            var x = L * i / 60;
+            var y = deflect(x, state.a, state.P, state.EI);
+            curve.push({ x: x, y: y });
+            if (Math.abs(y) > dmaxAbs) dmaxAbs = Math.abs(y);
+          }
+          var exg = (dmaxAbs > 1e-12) ? (1.0 / dmaxAbs) : 1;
+          var cpts = curve.map(function (p) { return { x: p.x, y: -p.y * exg }; });
+          SV.curve(f, cpts, { stroke: "deformed", width: 3 });
+
+          // 荷重 P（点A）★矢印長は P に比例（視認クランプ [20,44]px）
+          var aLen = Math.max(20, Math.min(44, 16 + state.P * 1.0));
+          SV.pointLoad(f, state.a, 0, { mag: state.P, angleDeg: 90, label: "P", len: aLen });
+          // ★(4) 反力矢印にラベル R_A / R_B（式・図の対応）
+          SV.reaction(f, 0, 0, { comp: "V", dir: 1, label: "R_A", mag: state.P * (L - state.a) / L });
+          SV.reaction(f, L, 0, { comp: "V", dir: 1, label: "R_B", mag: state.P * state.a / L });
+
+          // 点B（観測点）：たわみ曲線上の位置
+          var yB = deflect(state.b, state.a, state.P, state.EI);
+          var yBscr = -yB * exg;
+          // Bのたわみ量（縦の破線＋leaderラベル）
+          SV.el("line", { x1: f.sx(state.b), y1: f.sy(0), x2: f.sx(state.b), y2: f.sy(yBscr),
+            stroke: "var(--c-reaction)", "stroke-width": 1, "stroke-dasharray": "3 3" }, f.g);
+          // ★(4) leader: 式 δ_BA と図の B点を対応づけ
+          SV.leader(f, state.b, yBscr, state.b + 0.5, yBscr - 0.55,
+            { label: "δ_BA = " + fmtmm(r.dBA), color: "reaction", labelAnchor: "start" });
+
+          SV.dimension(f, 0, L, -1.9, "L = " + L + " m");
+
+          // ★(5) ドラッグ：SV.dragHandle（掴みやすい当たり判定 18px）で実際に動く。
+          //   A は梁上(y=0)、B はたわみ曲線上に載せる。ドラッグで state を更新し全再描画。
+          if (SV.dragHandle) {
+            SV.dragHandle(f, state.a, 0, {
+              color: "load", label: "A", r: 7, hitR: 20,
+              axis: "x", bounds: { xMin: 0.5, xMax: 5.5 },
+              onDrag: function (mx) { state.a = snap(mx); syncSliders(); draw(); }
+            });
+            SV.dragHandle(f, state.b, yBscr, {
+              color: "reaction", label: "B", r: 7, hitR: 20,
+              axis: "x", bounds: { xMin: 0.5, xMax: 5.5 },
+              onDrag: function (mx) { state.b = snap(mx); syncSliders(); draw(); }
+            });
+          } else {
+            // フォールバック（旧API）: 生circle＋draggable
+            SV.el("circle", { cx: f.sx(state.a), cy: f.sy(0), r: 7, fill: "var(--c-load)",
+              stroke: "#fff", "stroke-width": 2 }, f.g);
+            SV.el("circle", { cx: f.sx(state.b), cy: f.sy(yBscr), r: 7, fill: "var(--c-reaction)",
+              stroke: "#fff", "stroke-width": 2 }, f.g);
+          }
+
+          if (SV.renderMath) SV.renderMath(svg);
+        } catch (e) {
+          if (window.console) console.warn("[fig3] 描画失敗:", e);
+          hasSV = false; showFallback(svg, fb);
+        }
+      }
+
+      function snap(v) {
+        v = Math.round(v * 2) / 2; // 0.5 刻み
+        if (v < 0.5) v = 0.5; if (v > 5.5) v = 5.5;
+        return v;
+      }
+      function syncSliders() {
+        if (aS) aS.value = String(state.a);
+        if (bS) bS.value = String(state.b);
+      }
+
+      if (aS) aS.addEventListener("input", function () { state.a = parseFloat(aS.value); draw(); });
+      if (bS) bS.addEventListener("input", function () { state.b = parseFloat(bS.value); draw(); });
+      if (pS) pS.addEventListener("input", function () { state.P = parseFloat(pS.value); draw(); });
+      if (swapBtn) swapBtn.addEventListener("click", function () {
+        var t = state.a; state.a = state.b; state.b = t; syncSliders(); draw();
+      });
+
+      function init() { hasSV = svReady(); if (!hasSV) showFallback(svg, fb); draw(); }
+      ready(init);
+    })();
+
+    /* =========================================================================
+       演習の採点
+       ========================================================================= */
+    function wireQuiz(id, fbId, okMsg, ngMsg) {
+      var quiz = document.getElementById(id);
+      if (!quiz) return;
+      var fb = document.getElementById(fbId);
+      quiz.querySelectorAll(".quiz-opt").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var correct = btn.hasAttribute("data-correct");
+          btn.classList.add(correct ? "correct" : "wrong");
+          if (fb) fb.textContent = correct ? okMsg : ngMsg;
+        });
+      });
+    }
+    ready(function () {
+      wireQuiz("quiz1", "quiz1-fb",
+        "正解。たわみ角には単位モーメント M=1 を載せて m を作る（たわみなら単位集中荷重）。",
+        "たわみ→単位集中荷重、たわみ角→単位モーメント。ここはたわみ角なので M=1。");
+      wireQuiz("quiz2", "quiz2-fb",
+        "正解。∂M/∂P_i は「P_i を1増やしたときのMの増分」＝単位荷重による m。だから単位荷重法と同じ。",
+        "∂M/∂P_i は単位荷重による内力 m に等しい。これがカスティリアノ＝単位荷重法の橋渡し。");
+      wireQuiz("quiz3", "quiz3-fb",
+        "正解。δ_ij=δ_ji は柔性行列 [f]（δ=fP）が対称であることを意味する。",
+        "相反定理は柔性行列の対称性を保証する（δ=fP の f が対称）。");
+    });
+
+  })();
+  </script>
+
+</body>
+</html>
+</content>
+</invoke>
