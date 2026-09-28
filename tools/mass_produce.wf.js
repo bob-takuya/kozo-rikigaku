@@ -8,7 +8,8 @@ export const meta = {
 };
 
 // 作業ルート（構造力学アプリ）
-const APP = '.';
+// Repo root (this file lives in tools/).
+const APP = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 
 // ---- 全章の共通執筆ルール ----
 const COMMON = `

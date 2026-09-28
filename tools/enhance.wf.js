@@ -7,7 +7,8 @@ export const meta = {
   ],
 };
 
-const APP = '.';
+// Repo root (this file lives in tools/).
+const APP = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 
 const COMMON = `
 あなたは構造力学教材アプリ「構造力学ビジュアル教科書」の既存1章を"作り込み強化"するエンジニア兼教材設計者です。ビルド不要・単一HTML+CDN。既存章を土台に、下記5点を満たすよう改善します(全面書き直しでなく強化。ただし妥協しない)。
